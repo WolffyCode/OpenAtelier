@@ -14,6 +14,7 @@ const layoutSnapshot = layoutWrite.extend({ layout: layout.nullable() })
   .refine(value => (value.revision === 0) === (value.layout === null))
 
 const frames = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('oa:ping') }),
   z.strictObject({ type: z.literal('oa:hello'), protocol: z.literal(protocol) }),
   z.strictObject({ type: z.literal('oa:call'), requestId: id, method: id, args: z.unknown() }),
   z.strictObject({

@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import {
-  apiIds, apiWire, publicManifest, type ApiDeclaration, type Json, type PluginCatalog,
+  apiIds, apiWire, chatApis, publicManifest, type ApiDeclaration, type Json, type PluginCatalog,
 } from '@openatelier/contracts-plugin'
 import { execute, runCommand } from '../src/index.ts'
 import { CommandError, type Request } from '../src/transport.ts'
@@ -16,7 +16,7 @@ const echo: ApiDeclaration = {
     x:{type:'integer',description:'整数'},label:{type:'string'},active:{type:'boolean'},
   },required:['x']},output:{type:'integer'},permission:'oa:user.demo.read',summary:'返回整数',command:['demo','echo'],
 }
-const snapshot: PluginCatalog = {revision:3,plugins:[],apis:publicManifest.apis,preferences:{}}
+const snapshot: PluginCatalog = {revision:3,plugins:[],apis:[...Object.values(chatApis),...publicManifest.apis],preferences:{}}
 
 test('the active catalog alone drives commands, help and removal', async () => {
   const requests: Request[] = []

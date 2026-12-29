@@ -38,7 +38,7 @@ test('a selection is a closed file set with byte limits and no filesystem path s
 test('inspection is read-only and an explicit commit rechecks bytes, revision, owner and grants', async (t) => {
   const root = realpathSync(mkdtempSync('/tmp/oa-import-'))
   let launches = 0
-  const owner = createPluginManager(root, [], async () => { launches++; throw new Error('unexpected') })
+  const owner = createPluginManager(root, [], async () => { launches++; throw new Error('unexpected') }, [])
   t.after(async () => {
     await owner.close()
     rmSync(root, { recursive: true, force: true })
@@ -76,7 +76,7 @@ test('inspection is read-only and an explicit commit rechecks bytes, revision, o
 
 test('a broken source directory never blocks independent file selection', async (t) => {
   const root = realpathSync(mkdtempSync('/tmp/oa-import-'))
-  const owner = createPluginManager(root, [], async () => { throw new Error('unexpected') })
+  const owner = createPluginManager(root, [], async () => { throw new Error('unexpected') }, [])
   t.after(async () => {
     await owner.close()
     rmSync(root, { recursive: true, force: true })

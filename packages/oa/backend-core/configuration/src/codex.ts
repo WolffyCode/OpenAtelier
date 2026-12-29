@@ -4,7 +4,8 @@ import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync,
 } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
-import { BackendError, type ProviderSelection } from '@openatelier/contracts-backend'
+import { BackendError } from '@openatelier/contracts-backend'
+import type { ProviderSelection } from './providers.ts'
 import type { Configuration } from './index.ts'
 
 const settings = '[features]\nshell_snapshot = false\n'

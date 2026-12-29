@@ -61,7 +61,7 @@ test('100 observations allow calls and a pending release never blocks new observ
   assert.ok(fixture.watches.every(watch => watch.count() === 1))
 })
 
-test('64 in-flight calls allow open and close, reject only excess calls and reuse freed capacity', async (t) => {
+test('more than 64 in-flight calls still allow requests, opening, closing and independent completion', async (t) => {
   const { fixture, backend, ended } = await ready(t)
   const drain = Promise.withResolvers<void>()
   const slot = Promise.withResolvers<void>()
@@ -83,10 +83,12 @@ test('64 in-flight calls allow open and close, reject only excess calls and reus
     assert.equal(entered, 64)
     await watch.release()
     await fixture.watches[0]!.released
-    const overflow = { code: 'oa:error.overflow', message: 'Concurrent call limit reached' }
-    await assert.rejects(backend[methods.bootstrap](), overflow)
-    await assert.rejects(backend[methods.send](a, text, { messageId: 'excess' }), overflow)
-    assert.equal(fixture.calls.filter(([name]) => name === methods.send).length, 0)
+    others.push(read())
+    assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
+    assert.equal(entered, 65)
+    assert.deepEqual(await backend[methods.send](a, text, { messageId: 'excess' }),
+      { deliveryStatus: 'queued', messageId: 'excess' })
+    assert.deepEqual(fixture.calls.filter(([name]) => name === methods.send), [[methods.send, a, text, { messageId: 'excess' }]])
     assert.equal(fixture.watches[1]!.count(), 0)
     slot.resolve()
     assert.equal(await firstRead, a)
@@ -100,7 +102,7 @@ test('64 in-flight calls allow open and close, reject only excess calls and reus
     slot.resolve()
     drain.resolve()
   }
-  assert.deepEqual(await Promise.all(others), Array(63).fill(a))
+  assert.deepEqual(await Promise.all(others), Array(64).fill(a))
   assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
   assert.ok(fixture.watches.every(watch => watch.count() === 1))
 })

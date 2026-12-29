@@ -9,6 +9,7 @@ import {
 import { listen, store, type Subscription } from './streams.ts'
 
 type Duplex = Open<Json, Json, Json>
+type Outlet = Parameters<Duplex>[1] & { signal: AbortSignal }
 type Direct<Type extends DirectApi['type']> = Pick<DirectCapability, 'max' | 'options'> & {
   api: DirectApi & { type: Type; method: DirectCapability['method'] }
 }
@@ -51,9 +52,9 @@ function bind(row: Binding): Registered {
   } }
 }
 
-function output(schema: Schema, out: Parameters<Duplex>[1]): Parameters<Duplex>[1] {
+function output(schema: Schema, out: Outlet): Parameters<Duplex>[1] {
   return {
-    send(value) { out.send(checked(schema, value)) }, end: out.end,
+    send(value) { if (!out.signal.aborted) out.send(checked(schema, value)) }, end: out.end,
     get buffered() { return out.buffered },
   }
 }
@@ -95,8 +96,8 @@ export class Access {
 
   dispatch(id: string, type: 'call', input: unknown): Promise<unknown>
   dispatch(id: string, type: 'subscribe', input: unknown): Subscription
-  dispatch(id: string, type: 'duplex', input: unknown, out: Parameters<Duplex>[1]): ReturnType<Duplex>
-  dispatch(id: string, type: ApiDeclaration['type'], input: unknown, out?: Parameters<Duplex>[1]) {
+  dispatch(id: string, type: 'duplex', input: unknown, out: Outlet): ReturnType<Duplex>
+  dispatch(id: string, type: ApiDeclaration['type'], input: unknown, out?: Outlet) {
     const row = this.table.get(id)
     if (!row) throw new BackendError('oa:error.not-found')
     const { kind, api } = row

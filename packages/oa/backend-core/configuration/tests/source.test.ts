@@ -45,9 +45,8 @@ test('only selected definitions reach their own overrides and the summary contai
   write(definitions)
   const { config, overrides } = readConfiguration(input)
   assert.deepEqual(overrides, { [left.id]: alpha, [right.id]: beta })
-  assert.deepEqual(summarize(config, 'instance', 'work', new Set([left.id])), {
+  assert.deepEqual(summarize(config, 'instance', 'work'), {
     instanceId: 'instance', status: 'oa:ready', workspace: { id: 'work', cwd: input.workspacePath },
-    providers: [{ ...left, available: true }, { ...right, available: false }],
   })
   assert.doesNotMatch(JSON.stringify(config), /sentinel|invalid|source\.json|description|Alpha|Beta/u)
   assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!, { recursive: true }).sort(), ['home', 'oa-root.json'])

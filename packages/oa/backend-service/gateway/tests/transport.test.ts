@@ -1,13 +1,13 @@
 /** End-to-end behavior of the browser client and loopback gateway. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, type CreateInput } from '@openatelier/contracts-backend'
+import { BackendError, methods, type Args } from '@openatelier/contracts-backend'
 import { a, b, first, observation, page, setup, snapshot, text, update } from './fixture.ts'
 
-const create: CreateInput = {
+const create: Args<typeof methods.create>[0] = {
   agentId: a, initialPrompt: text, provider: 'codex', workspaceId: 'work', idempotencyKey: 'create', clientMessageId: 'first',
 }
-const denied = { code: 'oa:error.forbidden' }
+const lost = { code: 'oa:error.disconnected', outcome: 'unknown' }
 
 test('one create, native observation and history, queued follow-up, permission and explicit stop', async (t) => {
   const f = await setup(t)
@@ -34,20 +34,25 @@ test('one create, native observation and history, queued follow-up, permission a
   assert.deepEqual(f.calls.at(-1), [methods.cancel, a])
 })
 
-test('a peer needs its own ready summary and proof of the selected agent, even on session reuse', async (t) => {
+test('authenticated peers can call before bootstrap and still own separate observations', async (t) => {
   const f = await setup(t)
   const one = await f.connect()
-  await assert.rejects(one.backend[methods.get]({ agentId: a }), denied)
+  assert.deepEqual(await one.backend[methods.get]({ agentId: a }), { agent: snapshot(a), project: null })
   await one.backend[methods.bootstrap]()
   await one.backend[methods.get]({ agentId: a })
   const two = await f.connect(f.gateway.origin)
-  await two.backend[methods.bootstrap]()
-  await assert.rejects(two.backend[methods.cancel](a), denied)
-  await assert.rejects(two.backend[methods.send](a, text, { messageId: 'x' }), denied)
-  await assert.rejects(two.backend[methods.respond](a, 'request', { behavior: 'allow' }), denied)
-  await assert.rejects(two.backend[methods.fetch](a, page), denied)
-  await assert.rejects(two.backend[methods.watch]([a])[Symbol.asyncIterator]().next(), denied)
-  assert.equal(f.calls.length, 0)
+  assert.equal(await two.backend[methods.cancel](a), undefined)
+  assert.deepEqual(await two.backend[methods.send](a, text, { messageId: 'x' }), { deliveryStatus: 'queued', messageId: 'x' })
+  assert.deepEqual(await two.backend[methods.respond](a, 'request', { behavior: 'allow' }),
+    { agentId: a, requestId: 'request', resolution: { behavior: 'allow' } })
+  assert.deepEqual(await two.backend[methods.fetch](a, page), await f.backend[methods.fetch](a, page))
+  const beforeLookup = two.backend[methods.watch]([a])
+  assert.deepEqual(await beforeLookup[Symbol.asyncIterator]().next(), { done: false, value: first(a) })
+  await beforeLookup.release()
+  await f.watches[0]!.released
+  assert.equal(f.watches[0]!.count(), 1)
+  assert.deepEqual(f.calls, [[methods.cancel, a], [methods.send, a, text, { messageId: 'x' }],
+    [methods.respond, a, 'request', { behavior: 'allow' }], [methods.watch, a, undefined]])
   await two.backend[methods.get]({ agentId: b })
   const old = one.backend[methods.watch]([a])
   const other = two.backend[methods.watch]([b])
@@ -55,61 +60,60 @@ test('a peer needs its own ready summary and proof of the selected agent, even o
   assert.deepEqual((await old[Symbol.asyncIterator]().next()).value, first(a))
   assert.deepEqual((await second.next()).value, first(b))
   await old.release()
-  await f.watches[0]!.released
-  assert.equal(f.watches[1]!.count(), 0)
+  await f.watches[1]!.released
+  assert.equal(f.watches[2]!.count(), 0)
   await one.backend[methods.get]({ agentId: b })
   const current = one.backend[methods.watch]([b])
   assert.deepEqual((await current[Symbol.asyncIterator]().next()).value, first(b))
   one.close()
-  await f.watches[2]!.released
+  await f.watches[3]!.released
   assert.deepEqual((await second.next()).value, update(b))
-  assert.equal(f.watches[1]!.count(), 0)
+  assert.equal(f.watches[2]!.count(), 0)
   await f.gateway.close()
-  assert.equal(f.watches[1]!.count(), 1)
-  assert.equal(f.calls.some(([name]) => name === methods.cancel), false)
+  assert.equal(f.watches[2]!.count(), 1)
+  assert.equal(f.calls.filter(([name]) => name === methods.cancel).length, 1)
 })
 
-test('scope, provider, agent and returned page cannot be substituted', async (t) => {
+test('native identities and pages are not filtered against the startup workspace or provider', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
   await backend[methods.bootstrap]()
-  await assert.rejects(backend[methods.create]({ ...create, workspaceId: 'other' }), denied)
-  await assert.rejects(backend[methods.create]({ ...create, provider: 'claude' }), { code: 'oa:error.unavailable' })
-  f.backend[methods.get] = async () => ({ agent: snapshot(b), project: null })
-  await assert.rejects(backend[methods.get]({ agentId: a }), denied)
-  f.backend[methods.get] = async () => ({ agent: { ...snapshot(a), workspaceId: 'other' }, project: null })
-  await assert.rejects(backend[methods.get]({ agentId: a }), denied)
-  await assert.rejects(backend[methods.cancel](a), denied)
-  assert.equal(f.calls.length, 0)
+  const other = { ...create, workspaceId: 'other' }
+  const claude = { ...create, provider: 'claude' }
+  assert.deepEqual(await backend[methods.create](other), snapshot(a))
+  assert.deepEqual(await backend[methods.create](claude), snapshot(a))
+  for (const agent of [snapshot(b), { ...snapshot(a), workspaceId: 'other' }]) {
+    f.backend[methods.get] = async () => ({ agent, project: null })
+    assert.deepEqual(await backend[methods.get]({ agentId: a }), { agent, project: null })
+  }
+  assert.equal(await backend[methods.cancel](a), undefined)
+  assert.deepEqual(f.calls, [[methods.create, other], [methods.create, claude], [methods.cancel, a]])
   await backend[methods.create](create)
   const fetch = f.backend[methods.fetch]
   f.backend[methods.fetch] = (_, options) => fetch(b, options)
-  await assert.rejects(backend[methods.fetch](a, page), denied)
+  assert.deepEqual(await backend[methods.fetch](a, page), await fetch(b, page))
   f.summary.workspace!.id = 'changed'
-  await assert.rejects(backend[methods.cancel](a), denied)
+  assert.equal(await backend[methods.cancel](a), undefined)
   f.summary.workspace!.id = 'work'
   f.summary.instanceId = 'changed'
-  await assert.rejects(backend[methods.cancel](a), denied)
+  assert.equal(await backend[methods.cancel](a), undefined)
   const refreshed = await f.connect(f.gateway.origin)
-  await assert.rejects(refreshed.backend[methods.bootstrap](), denied)
-  assert.deepEqual(f.calls, [[methods.create, create]])
+  assert.deepEqual(await refreshed.backend[methods.bootstrap](), f.summary)
+  assert.deepEqual(f.calls, [[methods.create, other], [methods.create, claude], [methods.cancel, a],
+    [methods.create, create], [methods.cancel, a], [methods.cancel, a]])
 })
 
-test('wrong stream scope and update before snapshot end only the offending stream', async (t) => {
+test('native watch items retain their original targets and order', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
-  await backend[methods.bootstrap]()
-  await backend[methods.get]({ agentId: a })
-  for (const [items, code] of [
-    [[first(b)], 'oa:error.forbidden'], [[update(a)], 'oa:error.invalid'],
-    [[first(a), update(b)], 'oa:error.forbidden'],
-  ] as const) {
-    const source = observation([...items])
+  for (const items of [[first(b)], [update(a)], [first(a), update(b)]]) {
+    const source = observation(items)
     f.backend[methods.watch] = () => source.watch
     const stream = backend[methods.watch]([a])
-    await assert.rejects(async () => {
-      for await (const item of stream) assert.deepEqual(item, first(a))
-    }, { code })
+    const reader = stream[Symbol.asyncIterator]()
+    for (const value of items) assert.deepEqual(await reader.next(), { done: false, value })
+    await stream.release()
+    await source.released
     assert.equal(source.count(), 1)
   }
 })
@@ -129,59 +133,55 @@ test('lost write receipt is unconfirmed, unsent writes are offline and reconnect
   const request = one.backend[methods.create](create)
   await started.promise
   f.sockets[0]!.terminate()
-  await assert.rejects(request, { code: 'oa:error.unconfirmed' })
+  await assert.rejects(request, lost)
   assert.ok(one.ended.aborted)
   await assert.rejects(one.backend[methods.create](create), { code: 'oa:error.offline' })
   const next = await f.connect(f.gateway.origin)
   await next.backend[methods.bootstrap]()
   receipt.resolve(snapshot(a))
-  await assert.rejects(next.backend[methods.cancel](a), denied)
+  assert.equal(await next.backend[methods.cancel](a), undefined)
   assert.deepEqual((await next.backend[methods.get]({ agentId: a }))?.agent, snapshot(a))
   assert.equal(count, 1)
 })
 
-test('disconnect during authorization prevents later dispatch, backend failures stay public', async (t) => {
+test('native failures keep their diagnostics; disconnect never repeats work or waits for bootstrap', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
-  await backend[methods.bootstrap]()
   f.backend[methods.get] = async () => { throw new Error('private') }
-  await assert.rejects(backend[methods.get]({ agentId: a }), { code: 'oa:error.internal', message: 'Internal service error' })
+  await assert.rejects(backend[methods.get]({ agentId: a }), { name: 'Error', message: 'private' })
   f.backend[methods.get] = async () => { throw new BackendError('oa:error.rejected') }
-  await assert.rejects(backend[methods.get]({ agentId: a }), { code: 'oa:error.rejected' })
+  await assert.rejects(backend[methods.get]({ agentId: a }), { code: 'oa:error.rejected', message: 'Request rejected' })
   const started = Promise.withResolvers<void>()
   const ready = Promise.withResolvers<typeof f.summary>()
-  f.backend[methods.bootstrap] = () => {
-    started.resolve()
-    return ready.promise
-  }
-  const result = assert.rejects(backend[methods.create](create), { code: 'oa:error.unconfirmed' })
+  f.backend[methods.bootstrap] = () => { started.resolve(); return ready.promise }
+  const result = assert.rejects(backend[methods.bootstrap](), lost)
   await started.promise
+  assert.deepEqual(await backend[methods.create](create), snapshot(a))
   await f.gateway.close()
   ready.resolve(f.summary)
   await result
-  assert.equal(f.calls.length, 0)
+  assert.deepEqual(f.calls, [[methods.create, create]])
 })
 
-test('closing during authorization prevents a late open without blocking subsequent calls', async (t) => {
+test('a stalled bootstrap neither blocks a stream nor causes a late reopen after release', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
-  await backend[methods.bootstrap]()
-  await backend[methods.get]({ agentId: a })
   const started = Promise.withResolvers<void>()
   const ready = Promise.withResolvers<typeof f.summary>()
   const summary = f.backend[methods.bootstrap]
-  f.backend[methods.bootstrap] = () => {
-    started.resolve()
-    return ready.promise
-  }
-  const watch = backend[methods.watch]([a])
+  f.backend[methods.bootstrap] = () => { started.resolve(); return ready.promise }
+  const slow = backend[methods.bootstrap]()
   await started.promise
+  const watch = backend[methods.watch]([a])
+  assert.deepEqual(await watch[Symbol.asyncIterator]().next(), { done: false, value: first(a) })
   await watch.release()
+  await f.watches[0]!.released
   f.backend[methods.bootstrap] = summary
-  await backend[methods.bootstrap]()
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
   ready.resolve(f.summary)
-  await backend[methods.bootstrap]()
-  assert.equal(f.watches.length, 0)
+  assert.deepEqual(await slow, f.summary)
+  assert.equal(f.watches.length, 1)
+  assert.equal(f.watches[0]!.count(), 1)
 })
 
 test('shutdown waits for an in-progress release and never stops the agent', async (t) => {
@@ -212,35 +212,42 @@ test('shutdown waits for an in-progress release and never stops the agent', asyn
   assert.equal(f.calls.length, 0)
 })
 
-test('the authenticated scope pins selected identities and never substitutes a base adapter', async (t) => {
+test('no implicit provider check substitutes or rejects a selected identity', async (t) => {
   const f = await setup(t)
   const selected = { id: 'example-chat', family: 'claude', model: 'example[1m]', available: true } as const
-  f.summary.providers = [selected]
   const { backend } = await f.connect()
-  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
-  for (const provider of ['claude', 'other']) {
-    await assert.rejects(backend[methods.create]({ ...create, provider }), { code: 'oa:error.unavailable' })
+  let providerReads = 0
+  let provider: { id: string; family: string; model: string; available: boolean } = selected
+  f.backend[methods.providers] = async () => {
+    providerReads++
+    throw Error('Unavailable: ' + provider.id)
   }
-  assert.equal(f.calls.length, 0)
-  await assert.rejects(backend[methods.get]({ agentId: a }), denied)
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
+  for (const name of ['claude', 'other']) {
+    assert.deepEqual(await backend[methods.create]({ ...create, provider: name }), snapshot(a))
+    assert.deepEqual(f.calls.at(-1), [methods.create, { ...create, provider: name }])
+  }
+  assert.equal(f.calls.length, 2)
+  assert.deepEqual(await backend[methods.get]({ agentId: a }), { agent: snapshot(a), project: null })
   const input = { ...create, provider: selected.id }
-  await assert.rejects(backend[methods.create](input), denied)
+  assert.deepEqual(await backend[methods.create](input), snapshot(a))
   const agent = { ...snapshot(a), provider: selected.id, model: selected.model }
   f.backend[methods.create] = async () => agent
   assert.deepEqual(await backend[methods.create](input), agent)
-  f.summary.providers = [{ ...selected, available: false }]
+  provider = { ...selected, available: false }
   assert.deepEqual(await backend[methods.bootstrap](), f.summary)
-  for (const patch of [{ id: 'replacement' }, { family: 'codex' as const }, { model: 'different' }]) {
-    f.summary.providers = [{ ...selected, ...patch }]
-    await assert.rejects(backend[methods.send](a, text, { messageId: 'never' }), denied)
+  for (const patch of [{ id: 'replacement' }, { family: 'codex' }, { model: 'different' }]) {
+    provider = { ...selected, ...patch }
+    assert.deepEqual(await backend[methods.send](a, text, { messageId: 'never' }), { messageId: 'never', deliveryStatus: 'queued' })
   }
+  assert.equal(providerReads, 0)
 })
 
-test('layout and history use the authenticated workspace and never grant agent access', async (t) => {
+test('layout is validated but never waits for bootstrap and history can span providers', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
-  await assert.rejects(backend[methods.history](), denied)
-  await assert.rejects(backend[methods.loadLayout](), denied)
+  assert.deepEqual(await backend[methods.history](), f.history)
+  assert.deepEqual(await backend[methods.loadLayout](), { revision: 0, layout: null })
   await backend[methods.bootstrap]()
   const initial = await backend[methods.loadLayout]()
   assert.deepEqual(initial, { revision: 0, layout: null })
@@ -251,8 +258,8 @@ test('layout and history use the authenticated workspace and never grant agent a
   }
   assert.equal(write.mock.callCount(), 0)
   assert.deepEqual(await backend[methods.saveLayout](save), { ...save, revision: 1 })
-  assert.deepEqual(await backend[methods.history](), { agents: [{ id: a, title: null, provider: 'codex' }] })
-  await assert.rejects(backend[methods.cancel](a), denied)
+  assert.deepEqual(await backend[methods.history](), f.history)
+  assert.equal(await backend[methods.cancel](a), undefined)
   const load = f.backend[methods.loadLayout]
   f.backend[methods.loadLayout] = async () => ({ ...initial, workspaceId: 'another' })
   await assert.rejects(backend[methods.loadLayout](), { code: 'oa:error.invalid' })
@@ -260,6 +267,7 @@ test('layout and history use the authenticated workspace and never grant agent a
   f.backend[methods.bootstrap] = async () => { throw new Error('offline') }
   assert.deepEqual(await backend[methods.loadLayout](), initial)
   f.backend[methods.bootstrap] = async () => f.summary
-  f.backend[methods.history] = async () => ({ agents: [{ id: a, title: null, provider: 'claude' }] })
-  await assert.rejects(backend[methods.history](), denied)
+  const native = { ...f.history, entries: [{ agent: { ...snapshot(a), provider: 'claude' }, project: null }] }
+  f.backend[methods.history] = async () => native
+  assert.deepEqual(await backend[methods.history](), native)
 })

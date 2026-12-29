@@ -1,7 +1,8 @@
 /** Private deployment settings and their public, per-workspace projection. */
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { delimiter, isAbsolute, join, sep } from 'node:path'
-import { BackendError, parseBootstrap, parseProviderSelections, type Bootstrap, type Provider, type ProviderSelection } from '@openatelier/contracts-backend'
+import { BackendError, parseBootstrap, type Bootstrap } from '@openatelier/contracts-backend'
+import { parseProviderSelections, type ProviderSelection } from './providers.ts'
 import { z } from 'zod'
 import { readOverrides } from './source.ts'
 import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
@@ -81,13 +82,10 @@ export type Configuration = ReturnType<typeof readConfiguration>['config']
  * @param config Validated local deployment.
  * @param instanceId Verified identity of the private server.
  * @param workspaceId Native workspace for the configured directory.
- * @param available Providers whose live catalog allows the configured model.
  * @returns Only the fields allowed in the bootstrap response.
  */
-export function summarize(config: Configuration, instanceId: string, workspaceId: string,
-  available: ReadonlySet<Provider>): Bootstrap {
+export function summarize(config: Configuration, instanceId: string, workspaceId: string): Bootstrap {
   return parseBootstrap({
     instanceId, status: 'oa:ready', workspace: { id: workspaceId, cwd: config.workspacePath },
-    providers: config.providers.map(({ id, family, model }) => ({ id, family, model, available: available.has(id) })),
   })
 }

@@ -78,10 +78,12 @@ export async function pluginService(root: string, official: PluginManifest[], ac
         const { provider, api, process } = resolve(caller, id, 'subscribe')
         let stream: Subscription
         if (provider.kind === 'public') {
-          stream = access.dispatch(id, 'subscribe', access.pluginArguments(api, input))
+          stream = access.dispatch(id, 'subscribe', web ? input : access.pluginArguments(api, input))
         } else {
           if (!process || 'method' in api) throw new BackendError('oa:error.unavailable')
-          stream = process.subscribe(id, checked(api.input, input === undefined ? {} : input))
+          if (web && (!Array.isArray(input) || input.length > 1)) throw new BackendError('oa:error.invalid')
+          const value = web ? (input as unknown[])[0] : input
+          stream = process.subscribe(id, checked(api.input, value === undefined ? {} : value))
         }
         let done: Promise<void> | undefined
         function release(): Promise<void> {
@@ -128,15 +130,14 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     },
     list: () => invoke('web', apiIds.list, {}),
     changes: manager.changes,
-    invoke: (id: string, input: unknown, pluginId?: string) => invoke(webCaller(pluginId), id, input),
+    invoke: async (id: string, input: unknown, pluginId?: string) => invoke(webCaller(pluginId), id, input),
     subscribe: (id: string, input: unknown, pluginId?: string) => endpoint(webCaller(pluginId), true).subscribe(id, input),
     connect(id: string, input: unknown, pluginId: string | undefined, signal: AbortSignal,
       out: Parameters<Open<Json, Json, Json>>[1], revoke: () => Promise<void>) {
       const caller = webCaller(pluginId)
-      const { api } = resolve(caller, id, 'duplex')
-      const port = access.dispatch(id, 'duplex', access.pluginArguments(api, input), {
-        send(value) { if (!signal.aborted) out.send(value) }, end: out.end,
-        get buffered() { return out.buffered },
+      resolve(caller, id, 'duplex')
+      const port = access.dispatch(id, 'duplex', input, {
+        signal, send: out.send, end: out.end, get buffered() { return out.buffered },
       })
       const untrack = typeof caller === 'string' ? undefined : manager.track(caller, revoke)
       return {
