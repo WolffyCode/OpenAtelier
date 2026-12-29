@@ -15,6 +15,7 @@
   "dependencies": {
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/backend-core-configuration": "workspace:*",
+    "@openatelier/backend-core-layout": "workspace:*",
     "@openatelier/paseo-service-runtime": "workspace:*"
   }
 }

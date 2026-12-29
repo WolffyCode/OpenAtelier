@@ -1,0 +1,106 @@
+/** Synchronous compare-and-save under the private runtime's exclusive data-root lease. */
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync,
+  renameSync, unlinkSync, writeFileSync, type Stats,
+} from 'node:fs'
+import { join } from 'node:path'
+import { BackendError, parseLayoutSnapshot, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
+
+function digest(text: string) {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+function owned(stat: Stats) {
+  return stat.uid === process.getuid?.() && !(stat.mode & 0o077)
+}
+
+function protect<T>(operation: () => T): T {
+  try {
+    return operation()
+  } catch (error) {
+    if (error instanceof BackendError) throw error
+    throw new BackendError('oa:error.unavailable')
+  }
+}
+
+/** @param root Canonical directory protected by the runtime's exclusive lease.
+ * @param instanceId Private service identity.
+ * @param workspaceId Workspace on that service.
+ * @returns Operations for this document. Stop using them before releasing the lease.
+ */
+export function openLayout(root: string, instanceId: string, workspaceId: string) {
+  const identity = protect(() => lstatSync(root))
+  const key = digest(JSON.stringify([instanceId, workspaceId]))
+  const file = join(root, 'layout-' + key + '.json')
+  let latest = 0
+
+  function checkRoot() {
+    const stat = lstatSync(root)
+    if (!stat.isDirectory() || !owned(stat) || stat.dev !== identity.dev || stat.ino !== identity.ino || realpathSync(root) !== root) {
+      throw new BackendError('oa:error.forbidden')
+    }
+  }
+
+  function checkScope(value: LayoutSnapshot) {
+    if (value.workspaceId !== workspaceId || value.instanceId !== instanceId) throw new BackendError('oa:error.forbidden')
+  }
+
+  function read(): LayoutSnapshot {
+    checkRoot()
+    const existing = lstatSync(file, { throwIfNoEntry: false })
+    if (!existing) {
+      if (latest !== 0) throw new BackendError('oa:error.conflict')
+      return { instanceId, workspaceId, revision: 0, layout: null }
+    }
+    if (!existing.isFile() || !owned(existing) || existing.nlink !== 1) throw new BackendError('oa:error.forbidden')
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      const stat = fstatSync(fd)
+      if (stat.dev !== existing.dev || stat.ino !== existing.ino || !owned(stat) || stat.nlink !== 1) {
+        throw new BackendError('oa:error.forbidden')
+      }
+      if (stat.size > 8 * 1024 * 1024) throw new BackendError('oa:error.invalid')
+      const { schema, checksum, snapshot } = JSON.parse(readFileSync(fd, 'utf8'))
+      if (schema !== 'oa:layout.1' || checksum !== digest(JSON.stringify(snapshot))) throw new BackendError('oa:error.invalid')
+      const value = parseLayoutSnapshot(snapshot)
+      checkScope(value)
+      if (!value.revision || value.revision < latest) throw new BackendError('oa:error.conflict')
+      latest = value.revision
+      return value
+    } finally {
+      closeSync(fd)
+    }
+  }
+
+  function write(input: LayoutWrite) {
+    checkScope(input)
+    const previous = read()
+    if (input.revision !== previous.revision) throw new BackendError('oa:error.conflict')
+    const snapshot = parseLayoutSnapshot({ ...input, revision: previous.revision + 1 })
+    const body = JSON.stringify({ schema: 'oa:layout.1', checksum: digest(JSON.stringify(snapshot)), snapshot })
+    const temporary = file + '.' + randomUUID()
+    const fd = openSync(temporary, 'wx', 0o600)
+    try {
+      try {
+        writeFileSync(fd, body)
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+      checkRoot()
+      renameSync(temporary, file)
+    } catch (error) {
+      checkRoot()
+      unlinkSync(temporary)
+      throw error
+    }
+    latest = snapshot.revision
+    return snapshot
+  }
+
+  return {
+    load: () => protect(read),
+    save: (input: LayoutWrite) => protect(() => write(input)),
+  }
+}

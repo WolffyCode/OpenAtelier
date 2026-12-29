@@ -1,0 +1,25 @@
+{
+  "name": "@openatelier/frontend-shell",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-concurrency=2 tests/*.test.ts"
+  },
+  "dependencies": {
+    "@openatelier/contracts-backend": "workspace:*",
+    "@openatelier/frontend-ui-base": "workspace:*",
+    "@openatelier/frontend-canvas": "workspace:*",
+    "fuzzysort": "4.0.2",
+    "pinyin-pro": "3.29.5"
+  }
+}

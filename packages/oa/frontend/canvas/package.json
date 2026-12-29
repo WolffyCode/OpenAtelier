@@ -1,0 +1,23 @@
+{
+  "name": "@openatelier/frontend-canvas",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "vitest run --maxWorkers=2"
+  },
+  "dependencies": {
+    "@openatelier/contracts-backend": "workspace:*",
+    "@openatelier/frontend-ui-base": "workspace:*",
+    "@openatelier/frontend-card": "workspace:*"
+  }
+}

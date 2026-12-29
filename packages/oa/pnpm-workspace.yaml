@@ -2,9 +2,14 @@ packages:
   - contracts/backend
   - paseo-service/runtime
   - backend-core/configuration
+  - backend-core/layout
   - backend-core/paseo-bridge
   - backend-service/gateway
   - frontend/backend-client
+  - frontend/ui-base
+  - frontend/card
+  - frontend/canvas
+  - frontend/shell
   - plugins/chat
   - ../../openatelier/apps/web
 

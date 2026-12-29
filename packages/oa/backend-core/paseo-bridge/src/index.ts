@@ -8,7 +8,7 @@ export type { LocalConfiguration, PaseoBridge }
 
 /**
  * @param options Trusted local application settings. No ambient variables are inherited.
- * @returns The eight backend capabilities and their exclusive shutdown handle.
+ * @returns The workspace and conversation capabilities and their exclusive shutdown handle.
  */
 export async function startPaseoBridge(options: LocalConfiguration): Promise<PaseoBridge> {
   const { config, overrides } = readConfiguration(options)

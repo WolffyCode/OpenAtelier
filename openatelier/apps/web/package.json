@@ -15,6 +15,9 @@
     "@openatelier/backend-service-gateway": "workspace:*",
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/frontend-backend-client": "workspace:*",
+    "@openatelier/frontend-ui-base": "workspace:*",
+    "@openatelier/frontend-canvas": "workspace:*",
+    "@openatelier/frontend-shell": "workspace:*",
     "@openatelier/plugin-chat": "workspace:*"
   },
   "devDependencies": {

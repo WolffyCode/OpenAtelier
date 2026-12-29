@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 
 export const webDir = '../../openatelier/apps/web'
-export const browserEntries = ['browser', 'launch', 'page', 'navigation', 'connection']
+export const browserEntries = ['browser', 'launch', 'page', 'navigation', 'connection', 'sessions']
 export const fonts = [
   'inter-latin-wght-normal.woff2', 'Inter-OFL.txt',
   'jetbrains-mono-latin-wght-normal.woff2', 'JetBrainsMono-OFL.txt',
@@ -15,10 +15,11 @@ function checkBundle(root, app) {
   const files = Object.keys(meta.inputs)
   const local = browserEntries.map(name => 'lib/' + name + '.js')
   const modules = ['contracts/backend/lib', 'frontend/backend-client/lib', 'plugins/chat/lib/client/model',
-    'plugins/chat/lib/client/views']
-  const zod = realpathSync(join(root, 'contracts/backend/node_modules/zod'))
-  assert(zod.startsWith(join(root, 'node_modules/.pnpm') + sep))
-  const roots = [...modules.map(dir => join(root, dir)), zod]
+    'plugins/chat/lib/client/views', 'frontend/ui-base/lib', 'frontend/card/lib', 'frontend/canvas/lib', 'frontend/shell/lib']
+  const external = ['contracts/backend/node_modules/zod', 'frontend/shell/node_modules/fuzzysort',
+    'frontend/shell/node_modules/pinyin-pro'].map(dir => realpathSync(join(root, dir)))
+  for (const dir of external) assert(dir.startsWith(join(root, 'node_modules/.pnpm') + sep))
+  const roots = [...modules.map(dir => join(root, dir)), ...external]
   const inputs = new Set()
   for (const name of files) {
     const path = resolve(app, name)

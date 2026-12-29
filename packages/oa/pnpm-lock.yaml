@@ -35,6 +35,15 @@ importers:
       '@openatelier/frontend-backend-client':
         specifier: workspace:*
         version: link:../../../packages/oa/frontend/backend-client
+      '@openatelier/frontend-canvas':
+        specifier: workspace:*
+        version: link:../../../packages/oa/frontend/canvas
+      '@openatelier/frontend-shell':
+        specifier: workspace:*
+        version: link:../../../packages/oa/frontend/shell
+      '@openatelier/frontend-ui-base':
+        specifier: workspace:*
+        version: link:../../../packages/oa/frontend/ui-base
       '@openatelier/plugin-chat':
         specifier: workspace:*
         version: link:../../../packages/oa/plugins/chat
@@ -58,11 +67,20 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  backend-core/layout:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+
   backend-core/paseo-bridge:
     dependencies:
       '@openatelier/backend-core-configuration':
         specifier: workspace:*
         version: link:../configuration
+      '@openatelier/backend-core-layout':
+        specifier: workspace:*
+        version: link:../layout
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
@@ -104,6 +122,47 @@ importers:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
+
+  frontend/canvas:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/frontend-card':
+        specifier: workspace:*
+        version: link:../card
+      '@openatelier/frontend-ui-base':
+        specifier: workspace:*
+        version: link:../ui-base
+
+  frontend/card:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/frontend-ui-base':
+        specifier: workspace:*
+        version: link:../ui-base
+
+  frontend/shell:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/frontend-canvas':
+        specifier: workspace:*
+        version: link:../canvas
+      '@openatelier/frontend-ui-base':
+        specifier: workspace:*
+        version: link:../ui-base
+      fuzzysort:
+        specifier: 4.0.2
+        version: 4.0.2
+      pinyin-pro:
+        specifier: 3.29.5
+        version: 3.29.5
+
+  frontend/ui-base: {}
 
   paseo-service/runtime:
     dependencies:
@@ -1075,6 +1134,9 @@ packages:
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
 
+  fuzzysort@4.0.2:
+    resolution: {integrity: sha512-3c7yD6rK1EXIsqpcu1ZVzXJugODWNMzvUij6yTiziaAHrpNS8kzFOI9mJLE8pmG4K9JOaVgzQRgklfOEk8f4Tg==}
+
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
@@ -1471,6 +1533,9 @@ packages:
   pino@10.3.1:
     resolution: {integrity: sha512-r34yH/GlQpKZbU1BvFFqOjhISRo1MNx1tWYsYvmj6KIRHSPMT2+yHOEb1SG6NMvRoHRF0a07kCOox/9yakl1vg==}
     hasBin: true
+
+  pinyin-pro@3.29.5:
+    resolution: {integrity: sha512-Fk5YoRmtdHqJWqAuzYVG/NzvzeCbaG+ZEwbY6Nbps3QAIrvQQEtcm49frcyCM8i2b5najnzPDtYqrHRYTTiuwQ==}
 
   pkce-challenge@5.0.2:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
@@ -2953,6 +3018,8 @@ snapshots:
 
   function-bind@1.1.2: {}
 
+  fuzzysort@4.0.2: {}
+
   get-caller-file@2.0.5: {}
 
   get-intrinsic@1.3.0:
@@ -3290,6 +3357,8 @@ snapshots:
       safe-stable-stringify: 2.5.0
       sonic-boom: 4.2.1
       thread-stream: 4.2.1
+
+  pinyin-pro@3.29.5: {}
 
   pkce-challenge@5.0.2: {}
 

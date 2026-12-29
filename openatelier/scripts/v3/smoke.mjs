@@ -80,8 +80,11 @@ const contract = '@openatelier/contracts-backend'
 const configuration = '@openatelier/backend-core-configuration'
 const config = await loadPackage('backend-core/configuration', configuration, { modules: [contract, 'zod'], builtins: true })
 assert.throws(() => config.readConfiguration({}), api.BackendError)
+const layout = '@openatelier/backend-core-layout'
+const storage = await loadPackage('backend-core/layout', layout, { modules: [contract], builtins: true })
+assert.equal(typeof storage.openLayout, 'function')
 const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/backend-core-paseo-bridge', {
-  modules: [contract, configuration, '@openatelier/paseo-service-runtime'],
+  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime'],
 })
 await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')
@@ -111,5 +114,10 @@ try {
 console.log('Checked built OpenAtelier chat model')
 
 const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', { modules: [contract] })
-assert.equal(typeof views.mountChatPage, 'function')
+assert.equal(typeof views.mountChatContent, 'function')
 console.log('Checked built OpenAtelier chat views')
+
+const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base')
+assert.equal(typeof ui.Shortcuts, 'function')
+assert.equal(typeof ui.menu, 'function')
+console.log('Checked built OpenAtelier front-end primitives')

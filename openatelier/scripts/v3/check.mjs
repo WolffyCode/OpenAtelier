@@ -31,6 +31,23 @@ const model = chat + '/model'
 const views = chat + '/views'
 const bridge = '@openatelier/backend-core-paseo-bridge'
 const gateway = '@openatelier/backend-service-gateway'
+const layout = '@openatelier/backend-core-layout'
+const ui = '@openatelier/frontend-ui-base'
+const card = '@openatelier/frontend-card'
+const canvas = '@openatelier/frontend-canvas'
+const shell = '@openatelier/frontend-shell'
+
+function frontend(name, local, vitest = false, external = {}) {
+  const imports = [...local, ...Object.keys(external)]
+  return {
+    name,
+    dependencies: { ...Object.fromEntries(local.map(key => [key, 'workspace:*'])), ...external },
+    imports,
+    tests: [...imports, ...nodeTests, ...(vitest ? ['vitest'] : [])],
+    test: vitest ? 'vitest run --maxWorkers=2' : test,
+  }
+}
+
 const packages = {
   'contracts/backend': {
     name: contract,
@@ -65,10 +82,17 @@ const packages = {
     tests: [...nodeTests, 'node:fs', 'node:path'],
     test,
   },
+  'backend-core/layout': {
+    name: layout,
+    dependencies: { [contract]: 'workspace:*' },
+    imports: [...files, contract],
+    tests: [...nodeTests, ...files, contract],
+    test,
+  },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
-    imports: [contract, runtime, configuration],
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*', [layout]: 'workspace:*' },
+    imports: [contract, runtime, configuration, layout],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
     fixtures: ['tests/provider.mjs'],
     test,
@@ -88,6 +112,10 @@ const packages = {
     tests: [...nodeTests, contract],
     test,
   },
+  'frontend/ui-base': frontend(ui, []),
+  'frontend/card': frontend(card, [contract, ui], true),
+  'frontend/canvas': frontend(canvas, [contract, ui, card], true),
+  'frontend/shell': frontend(shell, [contract, ui, canvas], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
   'plugins/chat': {
     name: chat,
     dependencies: { [contract]: 'workspace:*' },
@@ -106,12 +134,12 @@ const packages = {
   },
   [webDir]: {
     name: '@openatelier/web',
-    dependencies: Object.fromEntries([bridge, gateway, contract, backendClient, chat].map(name => [name, 'workspace:*'])),
+    dependencies: Object.fromEntries([bridge, gateway, contract, backendClient, ui, canvas, shell, chat].map(name => [name, 'workspace:*'])),
     devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
     build: 'tsc -p tsconfig.json && node lib/build.js',
     test,
     imports: [],
-    tests: [...nodeTests, 'node:fs', contract, model],
+    tests: [...nodeTests, 'node:fs', contract, model, shell, canvas, ui],
     testTypes: [backendClient, bridge],
     fileImports: {
       'src/start.ts': ['node:child_process', 'node:readline', contract, './server.ts'],
@@ -121,7 +149,8 @@ const packages = {
       'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
       ...Object.fromEntries(browserEntries.map(name => [
         'src/' + name + '.ts',
-        [contract, backendClient, model, views, ...browserEntries.map(entry => './' + entry + '.ts')],
+        [contract, backendClient, model, views, ...(['page', 'sessions'].includes(name) ? [shell, canvas, ui] : []),
+          ...browserEntries.map(entry => './' + entry + '.ts')],
       ])),
     },
   },
@@ -229,7 +258,9 @@ function checkPackage(dir, policy) {
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.scripts.build, policy.build ?? 'tsc -p tsconfig.json')
   assert.equal(pkg.scripts.test, policy.test)
-  if (dir === webDir || policy.name === chat) assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.test.json')
+  if (dir === webDir || policy.name === chat || dir.startsWith('frontend/') || policy.name === layout) {
+    assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.test.json')
+  }
   if (dir === webDir) {
     assert.equal(pkg.exports, undefined)
     assert.equal(pkg.scripts.start, 'node lib/start.js')
@@ -271,6 +302,11 @@ function check() {
     allowBuilds: { esbuild: false, 'msgpackr-extract': false, 'node-pty': false },
   })
   assert.deepEqual(Object.keys(lock.importers).sort(), ['.', ...workspace.packages].sort())
+  for (const name of ['shell/NOTICE', 'ui-base/NOTICE', 'ui-base/LICENSE-Apache-2.0.txt', 'ui-base/LICENSE-one-dark-pro-MIT.txt']) {
+    const path = join(root, 'frontend', name)
+    assert.equal(realpathSync(path), path)
+    assert(readFileSync(path).length > 0, 'Missing UI attribution: ' + name)
+  }
   checkPackage('.', {
     name: '@openatelier/workspace',
     devDependencies: { '@types/node': '24.13.3', typescript: '6.0.3', vitest: '4.1.11', yaml: '2.9.1' },

@@ -15,3 +15,9 @@ When you send, the selected provider receives your prompt and workspace context 
 A lost write receipt requires checking the original agent before deciding whether to retry. After disconnection, bootstrap again, verify the target, open a new observation and fetch history with the last confirmed cursor. Each observation has a single reader and buffers up to 128 items or 8 MiB of serialized data. Overflow ends that observation. Explicit release is idempotent.
 
 The service tests use a local stdio fixture with the official client and daemon. They require no provider account.
+
+## Workspace data
+
+The private runtime exclusively leases its data root. Each layout request verifies that the original service and workspace are still connected before accessing [workspace layout storage](../layout/README.md). Reopening a saved tab must pass the usual agent authorization.
+
+The history directory queries native agents ordered by update time and filters each entry against the same workspace, directory, provider and mode rules as a direct open. It exposes only IDs, titles up to 2048 characters and provider names. Over 20 pages of 100 native entries returns an overflow error.

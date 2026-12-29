@@ -5,6 +5,8 @@ import {
 import type { verifyCodex, Configuration } from '@openatelier/backend-core-configuration'
 import type { PaseoRuntime, PaseoConnection } from '@openatelier/paseo-service-runtime'
 import { authorize, bootstrap, connectionError, invoke, mode } from './access.ts'
+import { openLayout } from '@openatelier/backend-core-layout'
+import { history } from './history.ts'
 import { watch } from './timeline.ts'
 
 /** The gateway receives only backend. The application retains the lifetime handle. */
@@ -45,7 +47,9 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
     return closing ??= shutdown()
   }
 
-  const { serverId, workspaceId } = await connect().catch(async (error) => {
+  const { serverId, workspaceId, layout } = await connect().then(({ serverId, workspaceId }) => ({
+    serverId, workspaceId, layout: openLayout(config.dataRoot, serverId, workspaceId),
+  })).catch(async (error) => {
     await close()
     throw error
   })
@@ -88,6 +92,17 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
   const backend: Backend = {
     async [methods.bootstrap]() {
       return catalog(await current())
+    },
+    async [methods.loadLayout]() {
+      await current()
+      return layout.load()
+    },
+    async [methods.saveLayout](input) {
+      await current()
+      return layout.save(input)
+    },
+    async [methods.history]() {
+      return history(config, await current())
     },
     async [methods.get]({ agentId }) {
       return (await lookup(await current(), agentId))?.result ?? null

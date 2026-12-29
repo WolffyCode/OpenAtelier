@@ -71,6 +71,15 @@ test('the private service receives one first prompt across retries, reconnects a
     const state = await backend[methods.bootstrap]()
     assert.deepEqual(state.providers, [{ id: 'codex', family: 'codex', model: 'fixture', available: true }])
     assert.equal(await backend[methods.get]({ agentId }), null)
+    const previous = await backend[methods.loadLayout]()
+    assert.equal(previous.layout, null)
+    assert.equal(previous.instanceId, state.instanceId)
+    assert.equal(previous.workspaceId, state.workspace?.id)
+    assert.deepEqual(await backend[methods.history](), { agents: [] })
+    const inputLayout = { ...previous, layout: JSON.stringify({ active: 'first', agentId }) }
+    const edits = await Promise.allSettled([backend[methods.saveLayout](inputLayout), backend[methods.saveLayout](inputLayout)])
+    assert.equal(edits.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal(edits.filter(result => result.status === 'rejected' && result.reason.code === 'oa:error.conflict').length, 1)
     const client = (await runtime.connect()).client
     const create = t.mock.method(client, 'createAgent')
     const agents = await Promise.all([backend[methods.create](input), backend[methods.create](input)])
@@ -136,6 +145,10 @@ test('the private service receives one first prompt across retries, reconnects a
       assert.equal(boot.instanceId, state.instanceId)
       assert.deepEqual(boot.workspace, state.workspace)
       assert.equal((await restored[methods.get]({ agentId }))?.agent.id, agentId)
+      assert.deepEqual(await restored[methods.loadLayout](), { ...inputLayout, revision: 1 })
+      const directory = await restored[methods.history]()
+      assert.deepEqual(directory.agents.map(item => item.id), [agentId])
+      assert.equal(directory.agents[0]?.provider, input.provider)
       const history = await restored[methods.fetch](agentId, tail)
       assert.equal(history.entries.filter(entry => entry.item.type === 'user_message').length, 2)
       assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2)
@@ -205,10 +218,28 @@ test('every operation checks the current connection, workspace and native object
     await backend[methods.create](input)
     const result = await backend[methods.get]({ agentId })
     assert.ok(result)
+    const directory = await client.fetchAgents()
+    const item = directory.entries.find(entry => entry.agent.id === agentId)
+    assert.ok(item)
+    const foreign = { ...item, agent: { ...item.agent, id: randomUUID(), workspaceId: 'foreign', title: 'private' } }
+    const disabled = { ...item, agent: { ...item.agent, id: randomUUID(), provider: 'claude' } }
+    const next = { ...directory.pageInfo, hasMore: true, nextCursor: 'next' }
+    const reader: { fetchAgents: (...args: Parameters<typeof client.fetchAgents>) => ReturnType<typeof client.fetchAgents> } = client
+    const listing = t.mock.method(reader, 'fetchAgents')
+    listing.mock.mockImplementation(async options => options?.page?.cursor === 'next'
+      ? { ...directory, entries: [item] }
+      : { ...directory, entries: [foreign, disabled], pageInfo: next })
+    assert.deepEqual(await backend[methods.history](), { agents: [{ id: agentId, title: item.agent.title, provider: 'codex' }] })
+    assert.equal(listing.mock.callCount(), 2)
+    listing.mock.mockImplementation(async () => ({ ...directory, pageInfo: next }))
+    await assert.rejects(backend[methods.history](), { code: 'oa:error.invalid' })
+    listing.mock.restore()
     const connecting = t.mock.method(runtime, 'connect')
     for (const fields of [{ serverId: randomUUID() }, { workspaceId: randomUUID() }]) {
       connecting.mock.mockImplementation(async () => ({ ...connection, ...fields }))
       await assert.rejects(backend[methods.get]({ agentId }), forbidden)
+      await assert.rejects(backend[methods.history](), forbidden)
+      await assert.rejects(backend[methods.loadLayout](), forbidden)
     }
     connecting.mock.restore()
     const lookup = t.mock.method(client, 'fetchAgent')
