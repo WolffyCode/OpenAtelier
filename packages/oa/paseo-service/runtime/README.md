@@ -25,3 +25,5 @@ Before stopping the daemon, the worker verifies the private directory and both b
 ## Known limitations
 
 The application account must keep the runtime directory private throughout startup and shutdown. A replacement during the native close itself cannot be excluded by a preflight check. This package requires POSIX ownership checks and Unix sockets. A pre-existing lease or daemon record blocks launch. If both owners are lost, startup fails before handoff or the files have been replaced, automatic cleanup may be impossible. The runtime never takes over a process from disk. A shutdown error means exit or cleanup could not be confirmed.
+
+`lockBackend(dataRoot)` takes the macOS exclusive lock for an already validated data directory. Keep its release function until the gateway and runtime have shut down, even if connecting to Paseo fails. A competing backend receives `oa:runtime.occupied` with the directory, PID and start time. The owner record is diagnostic only. Never remove or replace `backend.lock`.

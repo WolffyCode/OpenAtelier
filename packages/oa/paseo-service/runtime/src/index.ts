@@ -7,6 +7,7 @@ import { PaseoRuntimeError, type PaseoConnection, type PaseoRuntime, type PaseoR
 import { release } from './installation.ts'
 import { launch } from './supervisor.ts'
 
+export { lockBackend } from './lease.ts'
 export { PaseoRuntimeError, type PaseoConnection, type PaseoRuntime, type PaseoRuntimeOptions } from './api.ts'
 
 async function wait<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
