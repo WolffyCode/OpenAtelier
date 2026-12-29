@@ -31,9 +31,9 @@ function fixture() {
   }
   const element = { getBoundingClientRect: () => ({ left: 0, top: 0 }) } as HTMLElement
   const views = createViews(element, options, {
-    action: vi.fn(), change: vi.fn(), closeSelf: vi.fn(), open: vi.fn(), invalidate: vi.fn(),
+    action: vi.fn(), change: vi.fn(), closeSelf: vi.fn(), open: vi.fn(), invalidate: vi.fn(), enter: vi.fn(),
   })
-  const stage: Stage = { element, options, views, geo, current: () => canvas, commit: options.change, reveal: vi.fn() }
+  const stage: Stage = { element, options, views, geo, current: () => canvas, commit: options.change, reveal: vi.fn(), enter: vi.fn() }
   const actions = cardActions(stage, vi.fn(), () => false)
   return { actions, stage, card, tab, unfinished }
 }

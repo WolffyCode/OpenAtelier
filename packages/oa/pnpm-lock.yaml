@@ -289,6 +289,13 @@ importers:
       pinyin-pro:
         specifier: 3.29.5
         version: 3.29.5
+    devDependencies:
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
+      playwright-core:
+        specifier: 1.65.2
+        version: 1.65.2
 
   frontend/ui-base:
     dependencies:

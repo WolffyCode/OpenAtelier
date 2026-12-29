@@ -33,6 +33,7 @@ export interface ComponentEvents {
 
 export interface ComponentView {
   dispose(): void
+  /** Take the caret. Called once the tab shows, after the user opened it or went to it. */
   focus?(): void
   onShow?(): void
   onHide?(): void

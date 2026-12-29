@@ -208,10 +208,10 @@ test('titles and the orange dot are reported on every reconcile and roster, hidd
   const { backend, page, pool } = open(t, [tab('one'), tab('two', { state: { cwd: '/work/api' } })])
   assert.deepEqual([...page.statuses.values()], [['终端', ''], ['api', '']])
   await backend.list([info('one', { title: '会话', attention: true }), info('two', { title: 'npm run dev' })])
-  assert.deepEqual([...page.statuses.values()], [['会话', '等你批准'], ['npm run dev', '']])
+  assert.deepEqual([...page.statuses.values()], [['会话', '要你看'], ['npm run dev', '']])
   page.statuses.clear()
   pool.reconcile([tab('one'), tab('two')])
-  assert.deepEqual([...page.statuses.values()], [['会话', '等你批准'], ['npm run dev', '']])
+  assert.deepEqual([...page.statuses.values()], [['会话', '要你看'], ['npm run dev', '']])
 })
 
 test('a new tab name is sent once, a failed one with the next roster', async (t) => {

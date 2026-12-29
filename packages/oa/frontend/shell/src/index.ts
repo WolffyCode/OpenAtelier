@@ -80,7 +80,7 @@ export function mountShell(root: HTMLElement, options: Options) {
   const get = () => doc
   const board = () => active(doc)
   let canvas: CanvasController
-  let showZoom: (() => void) | undefined
+  let openedZoom: ReturnType<typeof zoomMenu> | undefined
   const memory = { group: 0, query: '' }
   function tone(color: string) {
     const value = projectColorVar(projectColorOf(color))
@@ -118,7 +118,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     if (focused()?.id !== previousFocus?.id || focused()?.target !== previousFocus?.target) extensions.sync()
     plugins.reconcile(openTabs(doc))
     chrome.draw()
-    showZoom?.()
+    openedZoom?.show()
     canvas?.sync(current)
     if (canvas && before.id !== current.id) restoreTabStatus(board(), canvas, titles, states)
     options.navigate(focused())
@@ -161,10 +161,10 @@ export function mountShell(root: HTMLElement, options: Options) {
   selector.onclick = select
   selector.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); select() }
   function zoom(opener: HTMLElement) {
-    showZoom = zoomMenu(opener, {
+    openedZoom = zoomMenu(opener, {
       canvas, get: () => board().canvas,
       hint: id => keys.actions.find(action => action.id === id)?.hint,
-      closed: () => { showZoom = undefined },
+      closed: () => { openedZoom = undefined },
     })
   }
   function available(id: string) {
@@ -229,7 +229,10 @@ export function mountShell(root: HTMLElement, options: Options) {
     },
   })
   const keys = commands({
-    invoke: name => canvas.command(name),
+    invoke(name) {
+      openedZoom?.drop()
+      canvas.command(name)
+    },
     create: () => picker.create(), remove: () => picker.remove(board()), select,
     search: () => find(), history: () => find(), newChat,
     toggle: chrome.toggle, settings: chrome.edit,
