@@ -35,8 +35,6 @@ function terminals({ dataRoot, layout, guard }: Application): ReturnType<Domain>
       { api: terminalApis.changes, kind: 'feed', source: () => terminal.changes as unknown as Source<Json> },
       { api: terminalApis.attach, kind: 'duplex', open: terminal.attach as unknown as (Binding & { kind: 'duplex' })['open'] },
       own(terminalApis.rename, terminal.rename),
-      own(terminalApis.shells, terminal.shells),
-      own(terminalApis.fonts, terminal.fonts),
       own(lifecycleApis.interrupted, () => ({ terminals: terminal.interrupted() })),
       own(lifecycleApis.quit, async () => {
         await client.quit()

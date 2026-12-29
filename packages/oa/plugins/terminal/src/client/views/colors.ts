@@ -15,17 +15,5 @@ export function xtermTheme(colors: TerminalColors): ITheme {
   }
 }
 
-/** @param host - An element below the application theme. @returns The palette that matches the application. */
-export function applicationColors(host: HTMLElement): TerminalColors {
-  const style = getComputedStyle(host)
-  const color = (name: string) => style.getPropertyValue('--oa-' + name).trim()
-  const foreground = color('alias-label-primary')
-  const background = color('alias-bg-base')
-  return {
-    indexed: ansiNames.map(name => color('ansi-' + name)), foreground, background,
-    cursor: foreground, cursorText: background, selection: foreground, selectionText: background,
-  }
-}
-
 /** Search text stays black even when the matched text carries ANSI colors. */
 export const matchColors = { foreground: '#000000', background: '#ffff00', active: solarizedDark.indexed[9]! }

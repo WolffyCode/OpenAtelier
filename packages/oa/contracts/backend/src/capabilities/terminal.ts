@@ -15,7 +15,7 @@ export interface TerminalInfo {
   startedAt: string
 }
 
-/** Empty values choose the home directory, the configured shell and the automatic title. */
+/** Empty values choose the home directory, the shell of the account and the automatic title. */
 export interface TerminalCreateInput {
   id: string
   cwd: string
@@ -67,39 +67,12 @@ export const solarizedDark: TerminalColors = {
   selection: '#073642', selectionText: '#93a1a1',
 }
 
-/** Lines a new terminal can scroll back. */
-export const terminalHistory = { min: 1000, max: 50_000 }
-/** Pixels, shared by the settings page and the zoom keys. */
-export const terminalFontSize = { min: 8, max: 32 }
-
-export interface TerminalSettings {
-  font: string
-  fontSize: number
-  theme: 'solarized-dark' | 'app'
-  /** Resolved by the page that chose the theme, because the backend does not know the application theme. */
-  colors: TerminalColors
-  brightenDimText: boolean
-  /** Null follows the account. */
-  shell: string | null
-  history: number
-  copyOnSelect: boolean
-}
-
-export const terminalDefaults: TerminalSettings = {
-  font: 'Monaco', fontSize: 12, theme: 'solarized-dark', colors: solarizedDark,
-  brightenDimText: false, shell: null, history: 10_000, copyOnSelect: true,
-}
-
-export interface TerminalShells {
-  /** Absolute paths. */
-  shells: string[]
-  default: string
-}
+/** Lines a terminal can scroll back, in its own process and on the page. */
+export const terminalHistory = 10_000
 
 const text: Schema = { type: 'string' }
 const integer: Schema = { type: 'integer' }
 const none: Schema = { type: 'object', properties: {} }
-const texts: Schema = { type: 'array', items: text }
 
 function object(properties: Record<string, Schema>, required = Object.keys(properties)): Schema {
   return { type: 'object', properties, required }
@@ -143,8 +116,4 @@ export const terminalApis = {
   }, ['type'])),
   /** An empty title restores the automatic one. */
   rename: declare('call', 'oa:terminal.rename', '给终端改名，空的恢复自动', 'write', object({ id: text, title: text }), none),
-  /** Output {@link TerminalShells}. */
-  shells: declare('call', 'oa:terminal.shells', '列出装了哪些 shell', 'read', none, object({ shells: texts, default: text })),
-  /** Family names, Monaco first. */
-  fonts: declare('call', 'oa:terminal.fonts', '列出装了哪些等宽字体', 'read', none, texts),
 }

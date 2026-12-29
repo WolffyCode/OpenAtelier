@@ -237,12 +237,9 @@ test('only mouse selection copies automatically; explicit copy still works', asy
   await page.evaluate(() => window.screenView.terminal.select(0, 0, 5))
   assert.deepEqual(await page.evaluate(() => window.inputLog.copied), [])
   await page.keyboard.press('Meta+c')
-  await page.evaluate(() => { window.inputLog.copyOnSelect = false })
-  await page.mouse.dblclick(60, 10)
   assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello'])
-  await page.evaluate(() => { window.inputLog.copyOnSelect = true })
-  await page.mouse.dblclick(10, 10)
-  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello', 'hello'])
+  await page.mouse.dblclick(60, 10)
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello', 'world'])
 })
 
 test('clipboard failures report Chinese messages without raw exception text', async (t) => {

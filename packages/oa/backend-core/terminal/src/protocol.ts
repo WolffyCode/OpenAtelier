@@ -19,7 +19,6 @@ export type TerminalCommand =
   // A null tab list means the layout is unknown, not that every tab was closed.
   | { type: 'hello'; token: string; protocol: number; tabs: string[] | null; palette: TerminalPalette }
   | { type: 'tabs'; tabs: string[] | null }
-  | { type: 'palette'; palette: TerminalPalette }
   // Full means 64 live terminals across all hosts. Render the reason without spawning a shell.
   | { type: 'create'; options: TerminalCreate; full: boolean }
   | { type: 'attach'; id: string }

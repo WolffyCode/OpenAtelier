@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkApiNames, parseApi, validateValue } from '@openatelier/contracts-plugin'
 import {
-  lifecycleApis, terminalApis, terminalDefaults, terminalFontSize, terminalHistory,
-  type Interrupted, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalShells,
+  lifecycleApis, solarizedDark, terminalApis,
+  type Interrupted, type TerminalCreateInput, type TerminalDown, type TerminalInfo,
 } from '../src/index.ts'
 
 const running: TerminalInfo = {
@@ -26,14 +26,11 @@ test('declared formats accept each value the implementation sends', () => {
     { type: 'output', sequence: 1, text: '\u2028' },
     { type: 'size', cols: 123, rows: 36, mine: true },
   ]
-  const shells: TerminalShells = { shells: ['/bin/zsh'], default: '/bin/zsh' }
   const interrupted: Interrupted = { terminals: [running] }
   validateValue(terminalApis.create.input, create)
   validateValue(terminalApis.create.output, failed)
   validateValue(terminalApis.changes.output, [running, failed])
   for (const frame of frames) validateValue(terminalApis.attach.output, frame)
-  validateValue(terminalApis.shells.output, shells)
-  validateValue(terminalApis.fonts.output, ['Monaco'])
   validateValue(lifecycleApis.interrupted.output, interrupted)
 })
 
@@ -43,9 +40,6 @@ test('declared formats reject a missing terminal ID and an unknown frame', () =>
   assert.throws(() => validateValue(terminalApis.attach.output, { type: 'closed' }))
 })
 
-test('defaults are inside the ranges offered to the user', () => {
-  const { fontSize, history, colors } = terminalDefaults
-  assert.ok(fontSize >= terminalFontSize.min && fontSize <= terminalFontSize.max)
-  assert.ok(history >= terminalHistory.min && history <= terminalHistory.max)
-  assert.equal(colors.indexed.length, 16)
+test('the palette answers for all sixteen colors', () => {
+  assert.equal(solarizedDark.indexed.length, 16)
 })

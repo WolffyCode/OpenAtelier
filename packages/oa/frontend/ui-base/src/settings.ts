@@ -143,14 +143,7 @@ export function settingSelect<T>(options: Value<T> & { items: readonly SettingCh
   return binding
 }
 
-interface Limits {
-  min: number
-  max?: number
-  /** Accuracy of a typed number. */
-  step?: number
-  /** Change made by the buttons and the arrow keys, a multiple of `step`. Defaults to one step. */
-  jump?: number
-}
+interface Limits { min: number; max?: number; step?: number }
 
 function decimal(value: number) {
   const [base, power] = String(value).split('e')
@@ -163,7 +156,7 @@ export function numberValue(text: string, previous: number, limits: Limits, dire
   const parsed = Number(text)
   const input = text.trim() && Number.isFinite(parsed) ? parsed : previous
   // Work in decimal units: dividing binary 0.15 by 0.1 puts the midpoint just below 1.5.
-  const values = [limits.min, limits.step ?? 1, input, limits.jump ?? limits.step ?? 1]
+  const values = [limits.min, limits.step ?? 1, input]
   if (limits.max !== undefined) values.push(limits.max)
   const parts = values.map(decimal)
   const places = Math.max(0, ...parts.map(part => part.places))
@@ -171,9 +164,9 @@ export function numberValue(text: string, previous: number, limits: Limits, dire
   const lower = units(0)
   const step = units(1)
   const offset = units(2) - lower
-  let index = (2n * offset + step) / (2n * step) + BigInt(direction) * (units(3) / step)
+  let index = (2n * offset + step) / (2n * step) + BigInt(direction)
   if (limits.max !== undefined) {
-    const last = (units(4) - lower) / step
+    const last = (units(3) - lower) / step
     if (index > last) index = last
   }
   return Number(String(lower + (index < 0n ? 0n : index) * step) + 'e-' + places)

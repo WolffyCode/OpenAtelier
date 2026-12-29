@@ -17,7 +17,7 @@ test('one damaged field does not cost the others', () => {
   assert.deepEqual(readTabState({ cwd: 'work', shell: 'zsh' }), {})
 })
 
-test('a font size outside the range of the settings, or a fraction, follows the settings', () => {
+test('a font size outside the zoom range, or a fraction, follows the default', () => {
   for (const fontSize of [7, 33, 12.5, NaN, '12', null]) assert.deepEqual(readTabState({ fontSize }), {})
   for (const fontSize of [8, 32]) assert.deepEqual(readTabState({ fontSize }), { fontSize })
 })

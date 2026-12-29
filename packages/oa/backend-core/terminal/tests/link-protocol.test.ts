@@ -45,7 +45,7 @@ test('hello precedes traffic, hidden IDs stay routable and successful input send
   assert.deepEqual(frames.find(reply => reply.type === 'end'), { type: 'end', stream: 9 })
 })
 
-test('new terminals get the requested history and notice, existing ones receive live palette changes', async (t) => {
+test('new terminals get the requested history and notice, and answer with the palette of the backend', async (t) => {
   const app = await linkFixture(t)
   const link = await app.open('one', ['color'])
   await link.create({ ...app.options('color'), history: 2, notice: 'first-line-notice' })
@@ -56,7 +56,6 @@ test('new terminals get the requested history and notice, existing ones receive 
   assert.ok(initial?.type === 'screen')
   assert.match(initial.text, /first-line-notice/)
   await view.input({ type: 'processed', sequence: initial.sequence })
-  await link.setPalette({ ...palette, background: '#123456' })
   await readColor(link, app, 'color')
   await view.input({ type: 'text', text: 'for i in {1..60}; do print -r -- "line-$i@"; done\r' })
   await until(() => frames.some(frame => frame.type === 'output' && frame.text.includes('line-60@')))
