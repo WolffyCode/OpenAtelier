@@ -1,38 +1,17 @@
 import { spawnSync } from 'node:child_process'
 /** Deployment and authentication checks with a disposable private instance and no real provider. */
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
-import type { LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startWeb } from '../src/server.ts'
+import { deployment } from './deployment.ts'
 import { fonts } from '../src/assets.ts'
 
 function fixture(t: TestContext, family?: 'claude' | 'codex') {
   const root = mkdtempSync('/tmp/oa-web-')
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const dataRoot = root + '/data'
-  const workspacePath = root + '/work'
-  const executablePath = root + '/bin'
-  for (const path of [dataRoot, workspacePath, executablePath]) mkdirSync(path, { mode: 0o700 })
-  for (const id of ['codex', 'claude']) {
-    writeFileSync(executablePath + '/' + id, '#!/bin/sh\nexit 1\n', { mode: 0o700 })
-  }
-  const file = root + '/local.json'
-  const template: LocalConfiguration = JSON.parse(readFileSync(new URL('../local.example.json', import.meta.url), 'utf8'))
-  const providerSource = root + '/providers.json'
-  const selected = template.providers.filter(entry => !family || entry.family === family)
-  assert.equal(selected.length, family ? 1 : 2)
+  const { dataRoot, file, settings } = deployment(root, family)
   process.env.OA_DATA_ROOT = dataRoot
-  const settings = { ...template, workspacePath, executablePath, providerSource, providers: selected }
-  const providers = Object.fromEntries(template.providers.map(({ id, family, model }) => [id, {
-    enabled: true, extends: family, label: 'private-' + id,
-    models: [{ id: model, label: 'Test', isDefault: true }],
-    env: family === 'claude'
-      ? { ANTHROPIC_AUTH_TOKEN: 'synthetic-alpha', ANTHROPIC_BASE_URL: 'https://alpha.invalid' }
-      : { OPENAI_API_KEY: 'synthetic-beta', OPENAI_BASE_URL: 'https://beta.invalid' },
-  }]))
-  writeFileSync(providerSource, JSON.stringify({ agents: { providers } }), { mode: 0o600 })
-  writeFileSync(file, JSON.stringify(settings), { mode: 0o600 })
   return { root, file, settings }
 }
 
