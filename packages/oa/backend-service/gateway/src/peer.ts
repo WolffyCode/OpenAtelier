@@ -83,7 +83,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
           send(item) { emit({ type: 'oa:stream.item', subscriptionId, item }) },
           end(error) { finish(subscriptionId, error && publicError(error)) },
           get buffered() { return ws.bufferedAmount },
-        }, async () => finish(subscriptionId))
+        }, async () => finish(subscriptionId, publicError(new BackendError('oa:error.forbidden'))))
         stream.release = () => port.closed()
         stream.receive = value => port.receive(value)
         if (!signal.aborted) emit({ type: 'oa:stream.opened', subscriptionId })
