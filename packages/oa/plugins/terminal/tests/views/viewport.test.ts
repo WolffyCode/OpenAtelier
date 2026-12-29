@@ -306,12 +306,42 @@ for (const gpu of [true, false]) {
       const before = await dimensions()
       await page.mouse.move(before.x(56.1), before.y)
       await page.mouse.down()
-      assert.equal(await page.evaluate(() => window.screenView.terminal.options.fontSize), scale * 12)
-      await page.waitForFunction(s => window.screenView.terminal.options.fontSize === 12 * s, target)
+      assert.equal(await page.evaluate(() => window.screenView.terminal.options.fontSize), target * 12)
       const after = await dimensions()
       await page.mouse.move(after.x(61.9), after.y)
       await page.mouse.up()
-      assert.equal(await selection(), 'R18C08', 'drag across redraw')
+      assert.equal(await selection(), 'R18C08', 'drag started before the pending redraw')
+    })
+  }
+}
+
+for (const gpu of [true, false]) {
+  // xterm ends a selection at the line edge once the pointer is below the height it last drew.
+  for (const [from, to, row] of [[0.57, 0.7, 34], [0.57, 1, 34], [1, 1.4, 34], [1, 2, 18]] as const) {
+    test(`press before the redraw selects one word, ${from} to ${to}, row ${row + 1}, gpu=${gpu}`, async (t) => {
+      const page = await openPage()
+      t.after(() => page.close())
+      await page.setViewportSize({ width: 1760, height: 1240 })
+      await page.evaluate(async ({ gpu, from }) => {
+        const host = document.body.appendChild(document.createElement('div'))
+        host.style.cssText = `width:871px;height:616px;transform-origin:0 0;transform:scale(${from})`
+        const view = window.screenView = new window.TerminalScreen(host, { gpu, onSize() {}, onText() {} }, from)
+        const line = ' '.repeat(56) + 'TARGET' + ' '.repeat(10) + 'AFTER'
+        await view.screen(123, 36, Array(36).fill(line).join('\r\n'))
+      }, { gpu, from })
+      await page.evaluate((to) => {
+        window.screenView.element.parentElement!.style.transform = `scale(${to})`
+        window.screenView.setScale(to)
+      }, to)
+      const rect = (await page.locator('.xterm-screen').boundingBox())!
+      const y = rect.y + (row + 0.5) * rect.height / 36
+      await page.mouse.move(rect.x + 56.1 * rect.width / 123, y)
+      await page.mouse.down()
+      const font = await page.evaluate(() => window.screenView.terminal.options.fontSize)
+      await page.mouse.move(rect.x + 61.9 * rect.width / 123, y)
+      const selected = await page.evaluate(() => window.screenView.terminal.getSelection())
+      await page.mouse.up()
+      assert.deepEqual([font, selected], [12 * to, 'TARGET'])
     })
   }
 }

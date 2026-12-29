@@ -60,6 +60,8 @@ export class TerminalScreen {
     fitRaster(terminal, this.cell)
     terminal.onResize(() => fitRaster(terminal, this.cell))
     terminal.onData(options.onText)
+    // xterm bounds a selection by the height it last drew. Redraw before its own handler sees the press.
+    this.element.addEventListener('mousedown', () => this.applyScale(), { capture: true })
     this.observer = new ResizeObserver(() => this.reportSize())
     this.observer.observe(this.element)
     this.reportSize()
@@ -99,10 +101,7 @@ export class TerminalScreen {
 
   setDragging(dragging: boolean) {
     this.dragging = dragging
-    if (dragging) {
-      clearTimeout(this.redraw)
-      return
-    }
+    if (dragging) return
     this.reportSize()
     this.setScale(this.requestedScale)
   }
@@ -110,11 +109,14 @@ export class TerminalScreen {
   setScale(scale: number) {
     this.requestedScale = scale
     clearTimeout(this.redraw)
-    if (this.dragging || scale === this.scale) return
-    this.redraw = window.setTimeout(() => {
-      this.scale = scale
-      this.renderFont()
-    }, 150)
+    this.redraw = window.setTimeout(() => this.applyScale(), 150)
+  }
+
+  private applyScale() {
+    clearTimeout(this.redraw)
+    if (this.dragging || this.requestedScale === this.scale) return
+    this.scale = this.requestedScale
+    this.renderFont()
   }
 
   /** @param theme - Terminal colors, including the surface outside the character grid. */
