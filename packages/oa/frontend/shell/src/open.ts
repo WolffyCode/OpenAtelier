@@ -1,5 +1,5 @@
-import { BackendError, type TabRecord } from '@openatelier/contracts-backend'
-import { focus, placeTab, tabAt, validTab, withoutTab, type AreaSize, type CanvasRecord } from '@openatelier/frontend-canvas'
+import { BackendError, validTab, type TabRecord } from '@openatelier/contracts-backend'
+import { focus, placeTab, tabAt, withoutTab, type AreaSize, type CanvasRecord } from '@openatelier/frontend-canvas'
 import type { OpenRequest } from '@openatelier/frontend-plugin-kernel'
 import { updateBoard, validateLayout, type Layout } from './layout.ts'
 

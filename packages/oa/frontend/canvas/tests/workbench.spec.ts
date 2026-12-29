@@ -161,3 +161,8 @@ it('keeps uninstalled official tabs, targets and nested JSON but rejects non-JSO
     expect(isCanvas(sample(value))).toBe(false)
   }
 })
+
+it('a standalone canvas and its tabs share one id space', () => {
+  expect(isCanvas({ ...a, id: first.id })).toBe(false)
+  expect(isCanvas({ ...a, id: left.id })).toBe(false)
+})

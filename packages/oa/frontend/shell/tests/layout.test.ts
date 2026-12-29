@@ -172,12 +172,12 @@ test('notice retention never persists actionable requests or evicts an unread it
   assert.deepEqual(retained([{ ...base, time: 0 }], now), [])
 })
 
-test('an unreadable edit stays dirty and never replaces the last saved layout', async () => {
+async function rejectEdit(change: (doc: ReturnType<typeof parseLayout>) => void) {
   const { doc } = fixture()
   const saved = { revision: 1, layout: JSON.stringify(doc) }
   const pending = parseLayout(saved)
-  pending.boards[1]!.canvas.cards[0]!.tabs[0]!.id = pending.primary
-  pending.boards[1]!.canvas.cards[0]!.selected = pending.primary
+  change(pending)
+  assert.throws(() => parseLayout({ ...saved, layout: JSON.stringify(pending) }), { code: 'oa:error.invalid' })
   const errors: unknown[] = []
   const calls: LayoutWrite[] = []
   const writer = new LayoutWriter(saved, {
@@ -192,4 +192,16 @@ test('an unreadable edit stays dirty and never replaces the last saved layout', 
   assert.deepEqual(errors, [new BackendError('oa:error.invalid')])
   assert.equal(writer.dirty, true)
   assert.deepEqual(parseLayout(saved), doc)
-})
+}
+
+test('an unreadable edit stays dirty and never replaces the last saved layout', () => rejectEdit((pending) => {
+  const card = pending.boards[1]!.canvas.cards[0]!
+  card.tabs[0]!.id = pending.primary
+  card.selected = pending.primary
+}))
+
+test('visual corruption in a deleted board blocks saving even when every tab is valid', () => rejectEdit((pending) => {
+  const board = pending.boards.pop()!
+  board.canvas.camera.zoom = 0
+  pending.deleted.push({ board, index: 1, time: 0 })
+}))

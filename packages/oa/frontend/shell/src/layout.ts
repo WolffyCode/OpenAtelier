@@ -1,5 +1,5 @@
-import { BackendError, methods, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
-import { createCanvas, isCanvas, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
+import { BackendError, methods, validLayoutTabs, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
+import { createCanvas, validCanvasAppearance, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
 import { PROJECT_COLOR_NAMES } from '@openatelier/frontend-ui-base'
 import { DEFAULT_BAR_LAYOUT, layoutOf, type BarLayout } from './bar-layout.ts'
 
@@ -60,28 +60,14 @@ export function parseLayout(snapshot: LayoutSnapshot): Layout {
 
 export function validateLayout(doc: Layout): Layout {
   const invalid = () => new BackendError('oa:error.invalid')
-  if (doc?.version !== 1 || !Array.isArray(doc.boards) || !Array.isArray(doc.deleted) || typeof doc.muted !== 'boolean') throw invalid()
+  if (!validLayoutTabs(doc)) throw invalid()
   if (doc.defaults !== undefined && (!doc.defaults || !layoutOf(doc.defaults.bars) ||
       !['free', 'right', 'down', 'fixed'].includes(doc.defaults.mode))) throw invalid()
-  const ids = new Set<string>()
-  function unique(id: string) {
-    if (ids.has(id)) throw invalid()
-    ids.add(id)
-  }
-  function check(board: Board) {
-    if (!isCanvas(board?.canvas) || (board.bars !== undefined && !layoutOf(board.bars)) || typeof board.hidden !== 'boolean') throw invalid()
-    unique(board.canvas.id)
-    for (const card of [...board.canvas.cards, ...board.canvas.closed]) {
-      unique(card.id)
-      for (const tab of card.tabs) unique(tab.id)
-    }
+  function check({ canvas, bars }: Board) {
+    if (!validCanvasAppearance(canvas) || (bars !== undefined && !layoutOf(bars))) throw invalid()
   }
   for (const board of doc.boards) check(board)
-  if (!active(doc) || !doc.boards.some(board => board.canvas.id === doc.primary)) throw invalid()
-  for (const item of doc.deleted) {
-    if (!Number.isSafeInteger(item?.index) || item.index < 0 || !Number.isSafeInteger(item.time)) throw invalid()
-    check(item.board)
-  }
+  for (const item of doc.deleted) check(item.board)
   return doc
 }
 

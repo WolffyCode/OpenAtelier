@@ -1,4 +1,6 @@
-import { BackendError, parseAgentHistory, type AgentHistory, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
+import {
+  BackendError, parseAgentHistory, tabKind, type AgentHistory, type PluginClient, type PluginStream,
+} from '@openatelier/contracts-backend'
 import { apiIds, parseCatalog, pluginIcon, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { toast, type MenuItem } from '@openatelier/frontend-ui-base'
@@ -8,10 +10,6 @@ import { loadModule } from './module.ts'
 import { RegistrationScope, ensure, scopedUI, type Entry } from './registration.ts'
 import { view } from './view.ts'
 import type { Models, ActionInput, Activate, Builtin, Context, Dispose, PluginConnection, PluginWindow } from './types.ts'
-
-function tabKind(id: string): id is Tile['kind'] {
-  return /^oa:[a-z][a-z0-9-]*$/u.test(id) || /^oa:user\.[a-z][a-z0-9-]{0,62}\.[a-zA-Z0-9._-]+$/u.test(id)
-}
 
 /** A window binds a private client, an immutable set of shipped modules, and a revocable user catalog. */
 export function createPluginHost(connection: PluginConnection, builtins: Builtin[], report: (message: string) => void = toast) {
