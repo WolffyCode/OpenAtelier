@@ -60,24 +60,28 @@ function identity(error: object): RemoteError {
   return 'code' in error && typeof error.code === 'string' ? { name, message, code: error.code } : { name, message }
 }
 
-function properties(error: object, parents: Set<object>): RemoteError {
-  if (parents.has(error)) throw new TypeError('Circular error cause')
-  parents.add(error)
+function fields(error: object) {
   const keys = Object.getOwnPropertyNames(error).filter(key => key !== 'stack')
-  const fields = Object.fromEntries(keys.map(key => [key, Reflect.get(error, key)]))
-  if (fields.cause && typeof fields.cause === 'object' && 'message' in fields.cause) {
-    fields.cause = properties(fields.cause, parents)
-  }
-  return { ...fields, ...identity(error) }
+  return Object.fromEntries(keys.map(key => [key, Reflect.get(error, key)]))
 }
 
 /** Include non-enumerable diagnostics but never disclose server stack paths. */
 export function remoteError(error: unknown): RemoteError {
   if (!error || typeof error !== 'object') return { name: 'Error', message: String(error) }
   try {
-    const result = properties(error, new Set())
-    JSON.stringify(result)
-    return result
+    // Reuse the same projection for repeated errors so JSON still detects cycles.
+    const records = new Map<object, object>()
+    const root = error instanceof Error ? error : { ...error, ...identity(error) }
+    const encoded = JSON.stringify(root, function (key, value) {
+      // JSON calls toJSON before the replacer. Only the original object identifies a stack trace.
+      const original = this[key]
+      if (!(original instanceof Error)) return value
+      if (records.has(original)) return records.get(original)
+      const record = { ...fields(original), ...identity(original) }
+      records.set(original, record)
+      return record
+    })
+    return JSON.parse(encoded) as RemoteError
   } catch {
     // Cycles or non-JSON fields must not leave a request without a reply.
     return identity(error)

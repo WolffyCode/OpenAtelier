@@ -6,9 +6,11 @@ import { apiWire, type Json } from '@openatelier/contracts-plugin'
 
 export class CommandError extends Error {
   readonly code: string
-  constructor(code: string, message: string) {
+  readonly remote?: Record<string, unknown>
+  constructor(code: string, message: string, remote?: Record<string, unknown>) {
     super(message)
     this.code = code
+    this.remote = remote
   }
 }
 const offline = () => new CommandError('oa:error.offline','OpenAtelier 未启动或后端服务不可用')
@@ -70,8 +72,8 @@ function reply(data: string): unknown {
   if (frame.ok === true && Object.hasOwn(frame,'value')) return frame.value
   if (frame.ok !== false || !isRecord(frame.error)) throw malformed()
   const { code, message } = frame.error
-  if (typeof code !== 'string' || !/^oa:error\.[a-z-]+$/u.test(code) || typeof message !== 'string') throw malformed()
-  throw new CommandError(code,message)
+  if (typeof message !== 'string' || typeof frame.error.name !== 'string') throw malformed()
+  throw new CommandError(typeof code === 'string' ? code : frame.error.name, message, frame.error)
 }
 
 export type Request = { method: typeof apiWire.list } | { method: typeof apiWire.invoke; id:string; input:Json }

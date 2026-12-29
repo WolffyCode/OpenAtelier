@@ -63,3 +63,24 @@ test('unserializable diagnostic fields fall back to identity and message', () =>
   assert.deepEqual(remoteError(error), { name: 'Error', message: 'failed', code: 'original' })
   assert.deepEqual(remoteError(Object.assign(new Error('failed'), { count: 1n })), { name: 'Error', message: 'failed' })
 })
+
+test('a custom toJSON cannot turn an Error into a stack-bearing record', () => {
+  const marker = crypto.randomUUID()
+  class Diagnostic extends Error {
+    code = 'native'
+    toJSON() { return { stack: this.stack, code: this.code } }
+  }
+  const nested = Object.assign(new Diagnostic('inner'), { stack: marker })
+  const outer = Object.assign(new Diagnostic('outer', { cause: nested }), { stack: marker, errors: [nested] })
+  const error = remoteError(outer)
+  assert.equal(JSON.stringify(error).includes(marker), false)
+  const expected = { name: 'Error', message: 'inner', code: 'native' }
+  assert.deepEqual(error, { name: 'Error', message: 'outer', code: 'native', cause: expected, errors: [expected] })
+})
+
+test('message and stack in plain data are not an Error even inside a cause or diagnostics array', () => {
+  const item = { message: 'data', stack: [{ label: 'first' }, { label: 'second' }] }
+  const reason = { code: 'wrapper', stack: 'business field', item }
+  const original = Object.assign(Error('failed', { cause: reason }), { diagnostics: [item] })
+  assert.deepEqual(remoteError(original), { name: 'Error', message: 'failed', cause: reason, diagnostics: [item] })
+})

@@ -1,174 +1,121 @@
-/** Bind authenticated peers to the one trusted backend and its workspace. */
 import {
-  BackendError, capabilities, timelineFrame, matchesProvider, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, targetAgent,
-  type AgentSnapshotPayload, type Backend, type Bootstrap, type CallFrame, type OpenFrame,
-  type CallMethod, type Args, type TimelineItem, type Result,
+  BackendError, capabilities, type Backend, type DirectCapability, type Open, type PluginStream,
+  type QueueSnapshot, type Source,
 } from '@openatelier/contracts-backend'
+import { directArguments, parseArguments, rules } from '@openatelier/contracts-backend/arguments'
+import {
+  PluginContractError, validateValue, type ApiDeclaration, type DirectApi, type Json, type LocalApi, type Schema,
+} from '@openatelier/contracts-plugin'
+import { listen, store, type Subscription } from './streams.ts'
 
-import type { Json } from '@openatelier/contracts-plugin'
-import type { Binding } from './streams.ts'
-
-type Calls = {
-  [M in CallMethod]: (args: Args<M>, state: Bootstrap) => Exclude<Result<M>, void> | Promise<Exclude<Result<M>, void> | null>
+type Duplex = Open<Json, Json, Json>
+type Direct<Type extends DirectApi['type']> = Pick<DirectCapability, 'max' | 'options'> & {
+  api: DirectApi & { type: Type; method: DirectCapability['method'] }
 }
-type Registered = Binding | (typeof capabilities)[keyof Backend]
+export type Binding =
+  | { api: LocalApi & { type: 'call' }; kind: 'own'; handle(input: Json): Promise<Json> | Json }
+  | { api: LocalApi & { type: 'subscribe' }; kind: 'feed'; handle(input: Json): Source<Json> }
+  | { api: LocalApi & { type: 'duplex' }; kind: 'duplex'; handle: Duplex }
+  | (Direct<'call'> & { kind: 'pass'; handle(...args: unknown[]): unknown })
+  | (Direct<'subscribe'> & { kind: 'watch'; handle(...args: unknown[]): PluginStream<unknown> })
+  | (Direct<'subscribe'> & { kind: 'store'; handle(...args: unknown[]): Source<QueueSnapshot> })
 
-function requireAccess(ok: boolean): asserts ok {
-  if (!ok) throw new BackendError('oa:error.forbidden')
+type Registered = {
+  id: string
+  kind: Binding['kind']
+  api?: ApiDeclaration
+  noInput?: boolean
+  output?(value: unknown): unknown
+  parse(input: unknown): unknown[]
+  handle: (...args: never[]) => unknown
 }
 
-/** The first ready summary pins the scope until gateway shutdown, including across reconnects. */
+export function checked(schema: Schema, value: unknown) {
+  try { return validateValue(schema, value) } catch (error) {
+    if (error instanceof PluginContractError) throw new BackendError('oa:error.invalid')
+    throw error
+  }
+}
+
+function bind(row: Binding): Registered {
+  const { kind, api, handle } = row
+  const id = api.id
+  if (row.kind === 'pass' || row.kind === 'watch' || row.kind === 'store') {
+    const direct = { ...row, id, method: row.api.method }
+    return { id, kind, api, handle, parse: input => directArguments(direct, input) }
+  }
+  const schema = row.api.input
+  return { id, kind, api, handle, parse(args) {
+    if (!Array.isArray(args) || args.length > 1) throw new BackendError('oa:error.invalid')
+    return [checked(schema, args.length ? args[0] : {})]
+  } }
+}
+
+function output(schema: Schema, out: Parameters<Duplex>[1]): Parameters<Duplex>[1] {
+  return {
+    send(value) { out.send(checked(schema, value)) }, end: out.end,
+    get buffered() { return out.buffered },
+  }
+}
+
+/** All entry points resolve the same bound row. Authentication and grants belong to the caller. */
 export class Access {
-  readonly backend: Backend
-  readonly table = new Map<string, Registered>(Object.entries(capabilities))
-  private scope?: Bootstrap
+  private readonly table = new Map<string, Registered>()
 
-  constructor(backend: Backend, additional: Binding[]) {
-    this.backend = backend
-    for (const row of additional) {
-      const { id } = row.api
-      if (this.table.has(id)) throw new BackendError('oa:error.conflict', `能力编号重复：${id}`)
-      this.table.set(id, row)
+  constructor(backend: Backend, domains: Binding[]) {
+    const core = Object.values(capabilities).map((row): Registered => {
+      const id = row.id
+      const rule = row.kind === 'own' ? rules[row.id] : undefined
+      return {
+        id, kind: row.kind, api: 'api' in row ? row.api : undefined,
+        noInput: rule?.noInput, output: rule?.output,
+        parse: args => parseArguments(id, args),
+        get handle() { return backend[id] },
+      }
+    })
+    for (const row of [...core, ...domains.map(bind)]) {
+      if (this.table.has(row.id)) throw new BackendError('oa:error.conflict', `能力编号重复：${row.id}`)
+      this.table.set(row.id, row)
     }
   }
 
-  publicCall(id: string, input: Json) {
+  declarations() {
+    return [...this.table.values()].flatMap(row => row.api ? [row.api] : [])
+  }
+
+  pluginArguments(api: ApiDeclaration, input: unknown) {
+    if ('method' in api) return input
+    const value = input === undefined ? {} : input
+    if (!this.table.get(api.id)?.noInput) return [value]
+    checked(api.input, value)
+    return []
+  }
+
+  kind(id: string) { return this.table.get(id)?.kind }
+
+  dispatch(id: string, type: 'call', input: unknown): Promise<unknown>
+  dispatch(id: string, type: 'subscribe', input: unknown): Subscription
+  dispatch(id: string, type: 'duplex', input: unknown, out: Parameters<Duplex>[1]): ReturnType<Duplex>
+  dispatch(id: string, type: ApiDeclaration['type'], input: unknown, out?: Parameters<Duplex>[1]) {
     const row = this.table.get(id)
     if (!row) throw new BackendError('oa:error.not-found')
-    if (row.kind !== 'own') throw new BackendError('oa:error.unsupported')
-    if ('call' in row) return row.call(input)
-    const invoke = this.backend[id as CallMethod] as (input: Json) => Promise<unknown>
-    return invoke(input)
-  }
-
-  async summary() {
-    const state = parseBootstrap(await this.backend[methods.bootstrap]())
-    if (state.status === 'oa:ready') {
-      this.scope ??= state
-      requireAccess(state.instanceId === this.scope.instanceId
-        && state.workspace?.id === this.scope.workspace?.id && state.workspace?.cwd === this.scope.workspace?.cwd
-        && state.providers.length === this.scope.providers.length
-        && state.providers.every(entry => this.scope?.providers.some(original =>
-          original.id === entry.id && original.family === entry.family && original.model === entry.model)))
+    const { kind, api } = row
+    const expected = kind === 'own' || kind === 'pass' ? 'call' : kind === 'duplex' ? 'duplex' : 'subscribe'
+    if (type !== expected) throw new BackendError('oa:error.unsupported')
+    const args = row.parse(input)
+    const schema = api && 'output' in api ? api.output : undefined
+    if (out) args.push(schema ? output(schema, out) : out)
+    const result = Reflect.apply(row.handle, undefined, args)
+    switch (kind) {
+      case 'pass': return Promise.resolve(result)
+      case 'own': return Promise.resolve(result).then((value) => {
+        if (row.output) return row.output(value)
+        return schema ? checked(schema, value) : value
+      })
+      case 'duplex': return result as ReturnType<Duplex>
+      case 'watch': return result as Subscription
+      case 'feed': return listen(result as Source<Json>, value => schema ? checked(schema, value) : value)
+      case 'store': return listen(result as Source<QueueSnapshot>, store)
     }
-    return state
-  }
-
-  verify(agentId: string, agent: AgentSnapshotPayload) {
-    requireAccess(agent.id === agentId && agent.workspaceId === this.scope?.workspace?.id
-      && !!this.scope?.providers.some(entry => matchesProvider(entry, agent)))
-  }
-}
-
-/** Grants are connection-local. The backend verifies actual binding again at execution time. */
-export class PeerAccess {
-  private readonly access: Access
-  private readonly agents = new Set<string>()
-  private ready: Bootstrap | undefined
-
-  constructor(access: Access) {
-    this.access = access
-  }
-
-  async authorize(frame: CallFrame | OpenFrame, signal: AbortSignal) {
-    if (frame.method !== methods.bootstrap) {
-      requireAccess(!!this.ready)
-      if (frame.method === methods.loadLayout || frame.method === methods.saveLayout) return this.ready
-      const agent = targetAgent(frame)
-      if (agent !== undefined && frame.method !== methods.create && frame.method !== methods.get) {
-        requireAccess(this.agents.has(agent))
-      }
-    }
-    const state = await this.access.summary()
-    signal.throwIfAborted()
-    if (frame.method === methods.bootstrap) {
-      this.ready = state.status === 'oa:ready' ? state : undefined
-      return state
-    }
-    if (state.status !== 'oa:ready') throw new BackendError('oa:error.offline')
-    if (frame.method === methods.create) {
-      const [input] = frame.args
-      requireAccess(input.workspaceId === state.workspace?.id)
-      if (!state.providers.some(p => p.id === input.provider && p.available)) {
-        throw new BackendError('oa:error.unavailable')
-      }
-    }
-    return state
-  }
-
-  private readonly calls: Calls = {
-    [methods.bootstrap]: (_: [], state: Bootstrap) => state,
-    [methods.loadLayout]: async () => parseLayoutSnapshot(await this.access.backend[methods.loadLayout]()),
-    [methods.saveLayout]: async ([input]: Args<typeof methods.saveLayout>) =>
-      parseLayoutSnapshot(await this.access.backend[methods.saveLayout](input)),
-    [methods.history]: async (_: [], state: Bootstrap) => {
-      const history = parseAgentHistory(await this.access.backend[methods.history]())
-      requireAccess(history.agents.every(agent => state.providers.some(item => item.id === agent.provider)))
-      return history
-    },
-    [methods.create]: async ([input]: Args<typeof methods.create>) => {
-      const agent = await this.access.backend[methods.create](input)
-      this.access.verify(input.agentId, agent)
-      requireAccess(agent.provider === input.provider)
-      this.agents.add(agent.id)
-      return agent
-    },
-    [methods.get]: async ([input]: Args<typeof methods.get>) => {
-      const result = await this.access.backend[methods.get](input)
-      if (result) {
-        this.access.verify(input.agentId, result.agent)
-        this.agents.add(input.agentId)
-      } else this.agents.delete(input.agentId)
-      return result
-    },
-    [methods.send]: (args: Args<typeof methods.send>) => this.access.backend[methods.send](...args),
-    [methods.cancel]: async (args: Args<typeof methods.cancel>) => {
-      await this.access.backend[methods.cancel](...args)
-      return null
-    },
-    [methods.fetch]: async (args: Args<typeof methods.fetch>) => {
-      const page = await this.access.backend[methods.fetch](...args)
-      requireAccess(page.agentId === args[0])
-      if (page.agent) this.access.verify(args[0], page.agent)
-      return page
-    },
-    [methods.respond]: async (args: Args<typeof methods.respond>) => {
-      const result = await this.access.backend[methods.respond](...args)
-      requireAccess(result.agentId === args[0] && result.requestId === args[1])
-      return result
-    },
-  }
-
-  async call(frame: CallFrame, signal: AbortSignal) {
-    const state = await this.authorize(frame, signal)
-    signal.throwIfAborted()
-    return this.execute(frame, state)
-  }
-
-  private execute<M extends CallMethod>(frame: CallFrame<M>, state: Bootstrap) {
-    return this.calls[frame.method](frame.args, state)
-  }
-
-  async observe(frame: OpenFrame, signal: AbortSignal, emit: (item: TimelineItem) => void) {
-    await this.authorize(frame, signal)
-    signal.throwIfAborted()
-    const [[agentId]] = frame.args
-    const watch = this.access.backend[frame.method](...frame.args)
-    const access = this.access
-    async function run() {
-      let snapshot = false
-      for await (const item of watch) {
-        if (signal.aborted) return
-        if (item.kind === 'oa:snapshot') {
-          const agent = item.value.agents?.[agentId]
-          if (agent) access.verify(agentId, agent)
-          snapshot = true
-        }
-        if (!snapshot) throw new BackendError('oa:error.invalid')
-        emit(timelineFrame(frame.subscriptionId, agentId, item).item)
-      }
-      if (!snapshot) throw new BackendError('oa:error.offline')
-    }
-    return { run, release: () => watch.release() }
   }
 }

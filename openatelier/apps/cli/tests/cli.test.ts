@@ -154,3 +154,20 @@ test('oa reports a bad root without a stack trace and keeps CLI exit codes', t =
     assert.ok(result.stderr.includes(path) && result.stderr.includes(reason) && result.stderr.includes('OA_DATA_ROOT'))
   }
 })
+
+test('direct commands show their native method and pass no arguments or result schema', async () => {
+  const calls: Request[] = []
+  const history = { entries: [{ agent: { id: 'native', provider: 'claude', constructor: 'value' } }], more: 1 }
+  const run = (args: string[]) => execute(args, async request => {
+    if (request.method === apiWire.list) return snapshot
+    calls.push(request)
+    return history
+  })
+  for (const command of [['--help'], ['agents', 'history', '--help']]) {
+    assert.match((await run(command)).stdout, /fetchAgentHistory/)
+  }
+  assert.equal((await run(['agents', 'history', '--input', '{}'])).code, 2)
+  const result = await run(['agents', 'history', '--json'])
+  assert.deepEqual(result, { code: 0, stdout: JSON.stringify(history) + '\n', stderr: '' })
+  assert.deepEqual(calls, [{ method: apiWire.invoke, id: apiIds.history, input: [] }])
+})

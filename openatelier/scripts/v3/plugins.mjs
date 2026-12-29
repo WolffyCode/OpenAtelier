@@ -26,9 +26,14 @@ async function run(args, expected = 0) {
 const list = () => run(['plugins','list'])
 const help = async () => (await run(['--help'])).commands.map(api => api.id)
 const change = (action,id,details = {},code = 0) => run(['plugins',action,'--input',JSON.stringify({id,...details})],code)
+const status = {instanceId:'fixture',status:'oa:ready',workspace:{id:'project',cwd:root}}
+const history = {
+  requestId:'fixture', entries:[{agent:{id:'fixture',title:null,provider:'claude',workspaceId:'other'},project:null}],
+  pageInfo:{hasMore:false,nextCursor:null,prevCursor:null},
+}
 const backend = {
-  [apiIds.bootstrap]: async () => ({instanceId:'fixture',status:'oa:ready',workspace:{id:'project',cwd:root},providers:[]}),
-  [apiIds.history]: async () => ({agents:[{id:'fixture',title:null,provider:'codex'}]}),
+  [apiIds.bootstrap]: async (...args) => { assert.deepEqual(args,[]); return status },
+  [apiIds.history]: async (...args) => { assert.deepEqual(args,[]); return history },
 }
 function stage(slug) {
   const id = 'oa:user.'+slug
@@ -54,7 +59,7 @@ try {
   const second = stage('extra')
   gateway = await startGateway({dataRoot:root,official:[chatManifest],backend})
   assert.equal((await run(['status'])).workspace.id,'project')
-  assert.equal((await run(['agents','history'])).agents.length,1)
+  assert.deepEqual(await run(['agents','history']),history)
   await change('disable',publicManifest.id,{},3)
   await change('prefer',publicManifest.id,{slot:points.newChat},3)
   await change('prefer',chatManifest.id,{slot:points.chatModel},3)

@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtempSync, realpathSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createConnection } from 'node:net'
+import { methods, PluginFeed, type AgentHistory, type Backend, type QueueSnapshot } from '@openatelier/contracts-backend'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
+import { startGateway } from '../src/index.ts'
+import { apiIds, apiWire, type Json } from '@openatelier/contracts-plugin'
+import { snapshot } from './snapshot.ts'
+import { Access, type Binding } from '../src/access.ts'
+import { pluginService } from '../src/plugins.ts'
+
+const reader = 'oa:sample.reader'
+const base = { permission: 'oa:agents.read', summary: 'sample' }
+const local = { ...base, input: { type: 'object' }, output: { type: 'integer' } } as const
+const own = 'oa:sample.own'
+const feed = 'oa:sample.feed'
+const duplex = 'oa:sample.duplex'
+const queue = 'oa:sample.queue'
+const directory: AgentHistory = {
+  requestId: 'original', pageInfo: { hasMore: false, nextCursor: null, prevCursor: null },
+  entries: [{ agent: { ...snapshot('another-agent'), provider: 'claude', workspaceId: 'another' }, project: null }],
+}
+const history = { ...directory, extra: Array.from({ length: 60 }).reduce<unknown>(value => ({ value }), { constructor: 'kept' }) }
+const first = { kind: 'snapshot', value: { subscriptionId: 'native', extra: true } }
+const failure = Object.assign(Error('native failure'), { code: 'NATIVE', extra: 123 })
+
+function fixture() {
+  const calls: unknown[][] = []
+  const backend = {
+    [methods.bootstrap]() { assert.fail('No call requires a prior bootstrap') },
+    [methods.providers]() { return { providers: [{ id: 'codex' }] } },
+    [methods.history](...args: unknown[]) { calls.push([methods.history, ...args]); return history },
+    [methods.watch](...args: unknown[]) {
+      calls.push([methods.watch, ...args])
+      const stream = new PluginFeed<unknown>(() => {})
+      stream.push(first)
+      return stream
+    },
+    [methods.loadLayout]() { calls.push([methods.loadLayout]); return { revision: 0, layout: null } },
+  } as unknown as Backend
+  const snapshot: QueueSnapshot = {
+    status: 'error', data: null, hasOlder: false, loadingOlder: false, error: failure, pending: new Set(['one']),
+  }
+  const bindings: Binding[] = [
+    { kind: 'own', api: { ...local, id: own, type: 'call' }, handle(input) { calls.push([own, input]); return 1 } },
+    { kind: 'feed', api: { ...local, id: feed, type: 'subscribe' }, handle(input) {
+      calls.push([feed, input]); return { getSnapshot: () => 2, subscribe: () => () => {} }
+    } },
+    { kind: 'duplex', api: { ...local, id: duplex, type: 'duplex' }, handle(input, out) {
+      calls.push([duplex, input]); return { receive: value => out.send(value), closed() {} }
+    } },
+    { kind: 'store', api: { ...base, id: queue, type: 'subscribe', method: 'agentQueue' }, max: 1,
+      handle(...args) { calls.push([queue, ...args]); return { getSnapshot: () => snapshot, subscribe: () => () => {} } } },
+  ]
+  return { backend, bindings, calls }
+}
+
+test('all six kinds use the same handler once per authorized entry, without reading bootstrap', async (t) => {
+  const root = realpathSync(mkdtempSync('/tmp/oa-dispatch-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const { backend, bindings, calls } = fixture()
+  const access = new Access(backend, bindings)
+  const service = await pluginService(root, [{ id: reader, name: 'reader', version: '1', permissions: [base.permission], apis: [], contributes: [] }],
+    access, async () => assert.fail('official plugin has no process'))
+  t.after(() => service.close())
+  const sent: Json[] = []
+  const out = { send: (value: Json) => sent.push(value), end: () => assert.fail(), buffered: 0 }
+  for (const plugin of [false, true]) {
+    const call = (id: string, args: Json[]) => plugin ? service.invoke(id, id === own ? args[0] : args, reader) : access.dispatch(id, 'call', args)
+    assert.deepEqual(await call(methods.history, []), history)
+    assert.equal(await call(own, [{}]), 1)
+    for (const [id, args, expected] of [
+      [methods.watch, [['a']], first], [feed, [{}], 2],
+      [queue, ['a'], { status: 'error', data: null, hasOlder: false, loadingOlder: false, pending: ['one'],
+        error: { name: 'Error', message: 'native failure', code: 'NATIVE', extra: 123 } }],
+    ] as const) {
+      const stream = plugin ? service.subscribe(id, id === feed ? {} : structuredClone([...args]) as Json, reader)
+        : access.dispatch(id, 'subscribe', args)
+      assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: expected, done: false })
+      await stream.release()
+    }
+    const port = plugin ? service.connect(duplex, {}, reader, new AbortController().signal, out, async () => {})
+      : access.dispatch(duplex, 'duplex', [{}], out)
+    port.receive(3)
+    port.closed()
+  }
+  assert.deepEqual(sent, [3, 3])
+  const expected = [[methods.history], [own, {}], [methods.watch, ['a']], [feed, {}], [queue, 'a'], [duplex, {}]]
+  assert.deepEqual(calls, [...expected, ...expected])
+  for (const id of [methods.saveLayout, methods.loadLayout]) await assert.rejects(service.invoke(id, {}, reader), { code: 'oa:error.not-found' })
+  await assert.rejects(service.invoke(methods.send, ['a', 'x'], reader), { code: 'oa:error.forbidden' })
+  await assert.rejects(service.invoke(methods.history, [{ requestId: 'bad' }], reader), { code: 'oa:error.invalid', message: /requestId/ })
+  assert.throws(() => access.dispatch('oa:missing', 'call', []), { code: 'oa:error.not-found' })
+  assert.deepEqual(await access.dispatch(methods.loadLayout, 'call', []), { revision: 0, layout: null })
+  const cli = command(root)
+  assert.equal((await cli(own)).error.code, 'oa:error.forbidden')
+  assert.deepEqual(await cli(methods.history), { ok: true, value: history })
+  assert.deepEqual(calls, [...expected, ...expected, [methods.loadLayout], [methods.history]])
+})
+
+function command(root: string) {
+  const { token, socket } = JSON.parse(readFileSync(join(root, 'run/backend.json'), 'utf8'))
+  return async (id: string, input: unknown = []) => {
+    const connection = createConnection(socket)
+    connection.write(JSON.stringify({ token, method: apiWire.invoke, id, input }) + '\n')
+    let line = ''
+    for await (const chunk of connection) line += chunk
+    return JSON.parse(line)
+  }
+}
+
+test('a page, its plugin, a managed process and an authenticated command see the same native history', async (t) => {
+  const root = realpathSync(mkdtempSync('/tmp/oa-entries-'))
+  const directory = join(root, 'plugins', 'reader')
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const pluginId = 'oa:user.reader'
+  const proxy = pluginId + '.read'
+  const grants = ['oa:agents.read', 'oa:backend.run', proxy]
+  writeFileSync(join(directory, 'manifest.json'), JSON.stringify({
+    id: pluginId, version: '1', name: 'reader', contributes: [], backend: 'backend.mjs', permissions: grants,
+    apis: [{ ...local, id: proxy, permission: proxy, type: 'call', output: { type: 'string' },
+      input: { type: 'object', properties: { target: { type: 'string' } } } }],
+  }), { mode: 0o600 })
+  writeFileSync(join(directory, 'backend.mjs'), `export default {
+    '${proxy}': async ({target},ctx) => {
+      if (!target) return JSON.stringify(await ctx.invoke('${methods.history}'))
+      if (target === '${own}') return JSON.stringify(await ctx.invoke(target, {}))
+      const input = target === '${methods.watch}' ? [['a']] : target === '${queue}' ? ['a'] : {}
+      for await (const item of ctx.subscribe(target, input)) return JSON.stringify(item)
+    }
+  }`, { mode: 0o600 })
+  const { calls, backend, bindings } = fixture()
+  const gateway = await startGateway({ backend, dataRoot: root, capabilities: bindings })
+  t.after(async () => { await gateway.close(); rmSync(root, { recursive: true }) })
+  const cli = command(root)
+  const catalog = (await cli(apiIds.list, {})).value
+  const ids = catalog.apis.map((api: { id: string }) => api.id)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const id of [methods.history, methods.watch, feed, own, duplex, queue]) assert.equal(ids.includes(id), true)
+  const staged = catalog.plugins.find((item: { manifest: { id: string } }) => item.manifest.id === pluginId)
+  assert.equal((await cli(apiIds.install, { id: pluginId, digest: staged.digest, grants })).ok, true)
+  assert.equal((await cli(apiIds.enable, { id: pluginId })).ok, true)
+  const origin = gateway.origin
+  const url = origin + '/oa:wire/' + new URL(origin).port
+  const token = new URL(gateway.issueLaunchUrl()).hash.slice('#oa:access='.length)
+  const login = await fetch(url, { method: 'POST', headers: { Origin: origin, Authorization: 'Bearer ' + token } })
+  const ws = new WebSocket(url, { origin, headers: { cookie: login.headers.get('Set-Cookie')!.split(';')[0]! } })
+  await once(ws, 'open')
+  async function exchange(frame: object) {
+    const signal = new AbortController()
+    const close = () => signal.abort()
+    ws.once('close', close)
+    try {
+      const reply = once(ws, 'message', { signal: signal.signal })
+      ws.send(JSON.stringify(frame))
+      return JSON.parse((await reply)[0].toString())
+    } finally { ws.off('close', close) }
+  }
+  const hello = { type: 'oa:hello', protocol: 'oa:1' }
+  assert.deepEqual(await exchange(hello), hello)
+  const page = { type: 'oa:call', method: methods.history, requestId: 'key', args: [] }
+  const plugin = { type: apiWire.invoke, id: methods.history, key: 'key', pluginId, input: [] }
+  assert.equal((await exchange({ ...page, method: 'oa:missing' })).error.code, 'oa:error.not-found')
+  assert.equal((await exchange({ ...plugin, id: methods.send })).error.code, 'oa:error.forbidden')
+  assert.equal((await exchange({ ...plugin, id: methods.loadLayout })).error.code, 'oa:error.not-found')
+  assert.equal((await exchange({ ...page, args: [{ subscribe: true }] })).error.code, 'oa:error.invalid')
+  for (const key of ['requestId', 'subscribe', 'onEvent', 'signal']) {
+    const denied = await exchange({ ...plugin, input: [{ [key]: false }] })
+    assert.equal(denied.error.code, 'oa:error.invalid')
+    assert.match(denied.error.message, new RegExp(key))
+  }
+  assert.equal((await exchange({ ...plugin, input: ['a', 'b'] })).error.code, 'oa:error.invalid')
+  assert.equal(calls.length, 0)
+  assert.deepEqual((await exchange(page)).value, history)
+  assert.deepEqual((await exchange(plugin)).value, history)
+  assert.deepEqual(JSON.parse((await exchange({ ...plugin, id: proxy, input: {} })).value), history)
+  assert.deepEqual(await cli(methods.history), { ok: true, value: history })
+  assert.deepEqual(calls, Array(4).fill([methods.history]))
+  calls.length = 0
+  async function fromProcess(target: string) {
+    const reply = await exchange({ ...plugin, id: proxy, input: { target } })
+    assert.equal(reply.type, apiWire.result)
+    return JSON.parse(reply.value)
+  }
+  assert.equal(await fromProcess(own), 1)
+  assert.deepEqual(await fromProcess(methods.watch), first)
+  assert.equal(await fromProcess(feed), 2)
+  assert.deepEqual(await fromProcess(queue), {
+    status: 'error', data: null, hasOlder: false, loadingOlder: false, pending: ['one'],
+    error: { name: 'Error', message: 'native failure', code: 'NATIVE', extra: 123 },
+  })
+  assert.deepEqual(calls, [[own, {}], [methods.watch, ['a']], [feed, {}], [queue, 'a']])
+  assert.equal((await cli(own, {})).error.code, 'oa:error.forbidden')
+  assert.equal((await cli(apiIds.disable, { id: pluginId })).ok, true)
+  assert.equal((await exchange(plugin)).error.code, 'oa:error.forbidden')
+  assert.equal(calls.length, 4)
+})
+
+test('store errors are data; retry uses the same source, with one unacknowledged snapshot', async () => {
+  let changed: () => void = () => assert.fail('not subscribed')
+  let released = 0
+  let retries = 0
+  let reads = 0
+  const state: QueueSnapshot = {
+    status: 'error', data: null, hasOlder: false, loadingOlder: true, error: failure, pending: new Set(['first']),
+  }
+  let current = state
+  const source = {
+    subscribe(notify: () => void) {
+      changed = notify
+      return () => { released++ }
+    },
+    getSnapshot() { reads++; return current },
+    retry() {
+      retries++
+      current = { ...state, status: 'retrying', error: null, pending: new Set() }
+      changed()
+    },
+  }
+  const { backend } = fixture()
+  const access = new Access(backend, [
+    { kind: 'store', api: { ...base, id: queue, type: 'subscribe', method: 'agentQueue' }, max: 1, handle: () => source },
+    { kind: 'own', api: { ...local, id: own, type: 'call' }, handle() { source.retry(); return retries } },
+  ])
+  const stream = access.dispatch(queue, 'subscribe', ['a'])
+  const iterator = stream[Symbol.asyncIterator]()
+  assert.deepEqual(await iterator.next(), { done: false, value: {
+    ...state, pending: ['first'], error: { message: 'native failure', name: 'Error', code: 'NATIVE', extra: 123 },
+  } })
+  assert.equal(await access.dispatch(own, 'call', [{}]), 1)
+  for (let i = 0; i < 1000; ++i) {
+    current = { ...current, pending: new Set([String(i)]) }
+    changed()
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  assert.equal(reads, 1)
+  assert.equal(released, 0)
+  stream.ack!()
+  assert.deepEqual(await iterator.next(), { done: false, value: {
+    ...state, status: 'retrying', pending: ['999'], error: null,
+  } })
+  assert.equal(reads, 2)
+  await stream.release()
+  stream.ack!()
+  changed()
+  assert.deepEqual(await iterator.next(), { done: true, value: undefined })
+  assert.equal(released, 1)
+  assert.equal(reads, 2)
+})
