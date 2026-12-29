@@ -6,6 +6,9 @@ import { TerminalModel } from './terminal.ts'
 export type { TerminalSnapshot, TerminalViewer } from './terminal.ts'
 export type { TerminalModel }
 
+/** What a view gets, the official one and one that replaces it alike. */
+export type TerminalCommands = Pick<TerminalModel, 'getSnapshot' | 'subscribe' | 'attach' | 'commands'>
+
 /** The canvas state shared by every component that waits for the user. Its dot is orange. */
 const attentionStatus = '等你批准'
 
@@ -17,7 +20,7 @@ interface TabEvents {
 
 /** One model for every terminal tab of the window, on whichever canvas and shown or not. */
 export class Terminals {
-  readonly exposed = ['getSnapshot', 'subscribe', 'attach', 'commands']
+  readonly exposed = ['getSnapshot', 'subscribe', 'attach', 'commands'] satisfies (keyof TerminalCommands)[]
   private readonly models = new Map<string, TerminalModel>()
   private readonly api: Business
   private readonly events: TabEvents

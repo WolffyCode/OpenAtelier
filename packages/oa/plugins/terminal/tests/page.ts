@@ -1,4 +1,5 @@
 import './settings.ts'
+import './terminal.ts'
 import './input.ts'
 import { solarizedDark } from '@openatelier/contracts-backend'
 import { Terminal } from '@xterm/xterm'

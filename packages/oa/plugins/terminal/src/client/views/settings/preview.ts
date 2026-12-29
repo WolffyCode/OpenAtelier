@@ -28,9 +28,6 @@ export function mountPreview(parent: HTMLElement) {
     host.style.backgroundColor = colors.background
     view.setTheme(colors)
   }
-  function contrast(enabled: boolean) {
-    view.terminal.options.minimumContrastRatio = enabled ? 3 : 1
-  }
   void view.screen(80, lines.length, '\x1b[?25l' + lines.join('\r\n'))
-  return { font, palette, contrast, dispose: () => view.dispose() }
+  return { font, palette, contrast: (isBright: boolean) => view.setBrightDimText(isBright), dispose: () => view.dispose() }
 }

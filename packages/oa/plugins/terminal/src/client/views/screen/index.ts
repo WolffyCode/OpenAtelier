@@ -129,6 +129,11 @@ export class TerminalScreen {
     this.terminal.options.theme = xtermTheme(colors)
   }
 
+  /** @param isBright - Raise text that is hard to read on its background to a contrast of 3. */
+  setBrightDimText(isBright: boolean) {
+    this.terminal.options.minimumContrastRatio = isBright ? 3 : 1
+  }
+
   /** @param family - Primary family. @param size - Font size in CSS pixels. */
   setFont(family: string, size: number) {
     this.cell = measure(family, size)
