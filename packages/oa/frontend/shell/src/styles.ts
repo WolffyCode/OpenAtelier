@@ -53,6 +53,8 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-window .oa-cv-menu {max-height:calc(100dvh - 48px);border-radius:8px;background:var(--oa-menu-surface-fill)}
 .oa-window .oa-cv-list,.oa-window .oa-find-results {overflow-y:auto}
 .oa-window .oa-cv-name {overflow:hidden;text-overflow:ellipsis;max-width:min(220px,35vw)}
+.oa-find-failure:not([hidden]) {display:flex;align-items:center;gap:12px;padding:8px 12px;overflow:auto}
+.oa-find-failure span {flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
 .oa-window .oa-find-panel {max-height:min(560px,100dvh - 76px);z-index:9800}
 .oa-window .oa-bar-topRow {z-index:30}
 .oa-panel {background:var(--oa-card-head-bg);border-radius:10px;box-shadow:var(--oa-shadow-float);width:392px;

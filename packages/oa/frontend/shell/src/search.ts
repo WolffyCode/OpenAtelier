@@ -57,7 +57,11 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   const hint = el('span', 'oa-find-fieldHint', el('kbd', 'oa-find-key', 'Tab'), '切换页签')
   const field = el('div', 'oa-find-field', icon('general/search'), input, hint)
   const footer = el('footer', 'oa-find-footer', el('span', 'oa-find-footerKeys', '↑↓ 选择　↩ 打开　Esc 关闭'))
-  const box = el('section', anchor ? 'oa-panel' : 'oa-find-panel', field, tabs, results, footer)
+  const retry = button('重试', () => { void readPage() }, undefined, 'oa-retry')
+  const message = el('span')
+  const failure = el('div', 'oa-find-failure', message, retry)
+  failure.setAttribute('role', 'alert')
+  const box = el('section', anchor ? 'oa-panel' : 'oa-find-panel', field, tabs, results, failure, footer)
   box.dataset.oaSearch = ''
   if (anchor) {
     tabs.hidden = true
@@ -98,6 +102,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   let cursor = 0
   let rows: HTMLElement[] = []
   let loading = '正在读取对话…'
+  let failed = false
   function select(index: number) {
     if (!rows.length) return
     cursor = (index + rows.length) % rows.length
@@ -124,7 +129,10 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
       row.setAttribute('role', 'option')
       return row
     })
-    if (!rows.length) results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
+    failure.hidden = !failed || group !== 0
+    if (!rows.length && failure.hidden) {
+      results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
+    }
     results.append(...rows)
     if (append) {
       results.scrollTop = top
@@ -145,7 +153,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   }
   input.oninput = refresh
   box.onkeydown = (event) => {
-    if (event.isComposing) return
+    if (event.isComposing || event.target === retry) return
     if (event.code === 'KeyF' && event.shiftKey && (event.metaKey || event.ctrlKey)) panels.close()
     else if (event.key === 'ArrowDown') select(cursor + 1)
     else if (event.key === 'ArrowUp') select(cursor - 1)
@@ -162,6 +170,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     next = null
     entries.length = 0
     reading = false
+    failed = false
     loading = '正在读取对话…'
     render()
     void readPage()
@@ -194,22 +203,25 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     const search = input.value
     const page = next ? { limit: 200, cursor: next } : { limit: 200 }
     reading = true
+    retry.disabled = true
     try {
       const result = await host.history({ ...(search && { search }), page })
       if (owner !== generation || signal.aborted) return
+      failed = false
       next = result.pageInfo.hasMore ? result.pageInfo.nextCursor : null
       add(result)
       loading = entries.length ? '' : search ? '没有找到匹配项' : '还没有对话'
     } catch (error) {
       if (signal.aborted || owner !== generation) return
-      next = null
-      loading = error instanceof Error ? error.message : String(error)
+      failed = true
+      message.textContent = error instanceof Error ? error.message : String(error)
     }
     reading = false
+    retry.disabled = false
     if (group === 0) render(!!page.cursor)
   }
   results.onscroll = () => {
-    if (group === 0 && next && Math.ceil(results.scrollTop + results.clientHeight) >= results.scrollHeight) void readPage()
+    if (group === 0 && next && !failed && Math.ceil(results.scrollTop + results.clientHeight) >= results.scrollHeight) void readPage()
   }
   change(first)
   input.select()
