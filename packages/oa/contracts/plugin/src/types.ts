@@ -12,18 +12,22 @@ export type Schema = {
   nullable?: boolean
   format?: 'catalog'
 }
-export type ApiDeclaration = {
+type ApiBase = {
   id: string
   summary: string
   permission: string
+  command?: string[]
+}
+export type LocalApi = ApiBase & {
   input: Schema
   output: Schema
-  command?: string[]
   type: 'call' | 'subscribe' | 'duplex'
 }
+export type DirectApi = ApiBase & { method: string; type: 'call' | 'subscribe' }
+export type ApiDeclaration = LocalApi | DirectApi
 export type Contribution = {
   kind: 'action' | 'model' | 'view' | 'menu' | 'button' | 'shortcut' | 'tab' | 'panel' | 'tile' | 'slot'
-    | 'search' | 'notification' | 'link' | 'settings' | 'bar' | 'command'
+    | 'search' | 'link' | 'settings' | 'bar' | 'command'
   id: string
   point: string
   label?: string
