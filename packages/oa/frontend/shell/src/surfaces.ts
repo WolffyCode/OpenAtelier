@@ -39,6 +39,10 @@ html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
 @media (prefers-reduced-motion: reduce) {
   .oa-bar-topRow { transition: none; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .oa-bars[data-returning] > * { animation: oa-bars-return 240ms var(--oa-ease); }
+}
+@keyframes oa-bars-return { from { opacity: 0; } }
 .oa-bar-bar.oa-bar-bottom {
   left: var(--bar-end);
   right: var(--bar-end);

@@ -33,6 +33,8 @@ export const DRAG_MS = {
   collapse: 180,
   /** The chip a tab is dragged out as opens into a card. */
   expand: 180,
+  /** A card grows to the whole window, or goes back to its place. */
+  maximize: 240,
 } as const
 
 /** The chip a card shrinks to over a header, grabbed 28 from its left and halfway down (卡片实现规格 11.1). */
@@ -457,7 +459,7 @@ export function openTabCard(
 ): Animation | undefined {
   if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
   const timing = { duration: DRAG_MS.expand, easing: DRAG_EASE }
-  const release = holdBody(card, body)
+  const release = holdBody(card, body, '0px')
   body.animate([{ opacity: 0 }, { opacity: 1 }], timing)
   const opening = card.animate([
     { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
@@ -469,16 +471,54 @@ export function openTabCard(
 }
 
 /**
- * Keep a card's content at its present size, in the middle of the card, while the card's own size is animated.
+ * A card grows to the whole window, or goes back to its place: its edge moves and its content, laid out once at the size
+ * it ends with, stays in the middle.
+ * @param card - the card, just drawn where it ends.
+ * @param parts - its header and its content.
+ * @param parts.head - the header, drawn anew for its new width.
+ * @param parts.body - the content.
+ * @param from - where the card was, in viewport pixels, and how round its corners were.
+ * @returns the animation and how to end it early; undefined with reduced motion.
+ */
+export function resizeCard(
+  card: HTMLElement, { head, body }: { readonly head: HTMLElement; readonly body: HTMLElement },
+  from: ScreenBox & { readonly radius: string },
+): { readonly animation: Animation; readonly stop: () => void } | undefined {
+  if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
+  const to = screenBoxOf(card)
+  const zoom = to.width / card.offsetWidth
+  const timing = { duration: DRAG_MS.maximize, easing: DRAG_EASE }
+  const release = holdBody(card, body, `calc(50% - ${String(body.offsetWidth / 2)}px)`)
+  card.dataset.resizing = ''
+  body.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  head.animate([{ opacity: 0.2 }, { opacity: 1 }], timing)
+  const animation = card.animate([
+    {
+      translate: `${String(from.left - to.left)}px ${String(from.top - to.top)}px`,
+      width: `${String(from.width / zoom)}px`, height: `${String(from.height / zoom)}px`, borderRadius: from.radius,
+    },
+    {
+      translate: '0px 0px', width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px`,
+      borderRadius: getComputedStyle(card).borderRadius,
+    },
+  ], timing)
+  const finish = (): void => { release(); delete card.dataset.resizing }
+  animation.addEventListener('finish', finish)
+  // The cancel event comes later, when the next resize may already hold the content.
+  return { animation, stop: () => { animation.cancel(); finish() } }
+}
+
+/**
+ * Keep a card's content at its present size while the card's own size is animated.
  * @param card - the card, at the size it ends with.
  * @param body - its content.
+ * @param left - where the content's left edge stays in the card.
  * @returns gives the content back to the card's layout.
  */
-function holdBody(card: HTMLElement, body: HTMLElement): () => void {
+function holdBody(card: HTMLElement, body: HTMLElement, left: string): () => void {
   const { offsetWidth: width, offsetHeight: height } = body
   Object.assign(body.style, {
-    flex: 'none', contain: 'strict', width: `${String(width)}px`, height: `${String(height)}px`,
-    marginLeft: `calc(50% - ${String(width / 2)}px)`,
+    flex: 'none', contain: 'strict', width: `${String(width)}px`, height: `${String(height)}px`, marginLeft: left,
   })
   card.style.overflow = 'clip'
   return () => {

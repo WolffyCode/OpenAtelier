@@ -157,6 +157,17 @@ export const cardStyle = `
   box-shadow: none;
 }
 
+/* A pinned card must not cover the one that grows out of the canvas or goes back into it. */
+.card:is([data-maximized], [data-resizing]) {
+  z-index: 2000000 !important;
+}
+
+/* The cards under a maximized one keep their layout. Taken out of the page, all of them would be laid out again on the way back. */
+.card[data-covered] {
+  content-visibility: hidden;
+  pointer-events: none;
+}
+
 .card[data-maximized]::after {
   box-shadow: none;
 }

@@ -122,7 +122,11 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     return view
   }
 
-  function render(canvas: CanvasRecord, geo: Geometry) {
+  /**
+   * Draw the canvas.
+   * @param still - how far the stage just moved under the other cards while one grows over them. They stay as they are.
+   */
+  function render(canvas: CanvasRecord, geo: Geometry, still?: { x: number; y: number }) {
     const tabs = canvas.cards.flatMap(card => card.tabs)
     const alive = new Set(tabs.map(tab => tab.id))
     for (const [id, view] of views) if (!alive.has(id)) release(id, view)
@@ -159,7 +163,16 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
         continue
       }
       for (const tab of card.tabs) retained.add(tab.id)
-      if (full && full !== card) { frame?.frame.remove(); continue }
+      if (full && full !== card) {
+        frame?.frame.toggleAttribute('data-covered',!still)
+        if (frame) frame.frame.style.translate = still ? still.x + 'px ' + still.y + 'px' : ''
+        if (still && views.get(card.selected)?.shown) visible.add(card.selected)
+        continue
+      }
+      if (frame) {
+        frame.frame.removeAttribute('data-covered')
+        frame.frame.style.translate = ''
+      }
       if (!frame) {
         frame = createFrame(card.id,(name,tab) => events.action(card.id,name,tab),pictures)
         frames.set(card.id, frame)

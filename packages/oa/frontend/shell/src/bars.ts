@@ -279,6 +279,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     return node
   }
   let stamp = ''
+  let wasMaximized = false
   function draw(force = false) {
     const { canvas, hidden } = board()
     labels.clear()
@@ -291,6 +292,8 @@ export function bars(root: HTMLElement, host: BarHost) {
     if (!force && next === stamp) return
     stamp = next
     area.replaceChildren()
+    area.toggleAttribute('data-returning', wasMaximized && !max)
+    wasMaximized = max
     selector.replaceChildren(square(canvas.color), el('span', 'oa-cv-name', canvas.name), icon('general/chevronDown', 14))
     selector.style.setProperty('--oa-square-color', projectColorVar(projectColorOf(canvas.color)))
     const mark = host.mark()
