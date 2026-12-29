@@ -70,11 +70,12 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     open: (id,scene,patch,background) => links.open(id,scene,patch,background),
     invalidate,
   })
-  const owner: Stage = { element: stage, views, options, current: shown, geo, commit, reveal }
+  const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal }
   const drops = fileDrops(owner, signal)
   const links = bindings(owner,signal)
   const controls = cardActions(owner,links.panel,links.linked)
-  const drag = gestures(owner,overlay,{ preview, propose, settle },interrupt,links.pick,signal)
+  // Only the gesture that makes the preview reads it. Anything else would save it with its own change.
+  const drag = gestures({ ...owner,current:shown },overlay,{ preview, propose, settle },interrupt,links.pick,signal)
   function draw() {
     if (signal.aborted) return
     const canvas = shown()

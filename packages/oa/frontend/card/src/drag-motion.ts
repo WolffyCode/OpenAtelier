@@ -112,6 +112,22 @@ function keepOnlyThePicture(part: Element): void {
   part.removeAttribute('name')
 }
 
+/** An embedded page loads again in every copy, sends its requests twice and can be heard twice. */
+const EMBEDDED_PAGES = 'iframe, embed, object'
+
+/**
+ * Leave the place of every embedded page in a copied element empty.
+ * @param copy - the copy, not in the page yet.
+ */
+function leaveOutEmbeddedPages(copy: HTMLElement): void {
+  for (const page of copy.querySelectorAll(EMBEDDED_PAGES)) {
+    const blank = copy.ownerDocument.createElement('div')
+    blank.className = page.className
+    blank.style.cssText = page.getAttribute('style') ?? ''
+    page.replaceWith(blank)
+  }
+}
+
 /** A copy flying over everything, and where to draw it over a box on the screen. */
 interface Flight {
   readonly copy: HTMLElement
@@ -139,6 +155,7 @@ function flyingCopyOf(element: HTMLElement): Flight {
     height: `${String(box.height / zoom)}px`,
   })
   const copy = element.cloneNode(true) as HTMLElement
+  leaveOutEmbeddedPages(copy)
   for (const part of [copy, ...copy.querySelectorAll('*')]) keepOnlyThePicture(part)
   Object.assign(copy.style, {
     position: 'fixed', left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(width)}px`,
