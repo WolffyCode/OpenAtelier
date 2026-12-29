@@ -31,31 +31,36 @@ function readPrivateFile(file: string): LocalConfiguration {
 
 /**
  * @param file Absolute path to the local user's deployment settings.
+ * @param additional Plugins and capabilities beside the built-in ones, and the address of the guard that runs this process.
  * @returns The only handle allowed to issue browser launches or stop this application.
  */
-export async function startWeb(file: string, additional: { official?: PluginManifest[]; capabilities?: Binding[] } = {}) {
+export async function startWeb(file: string, additional: { official?: PluginManifest[]; capabilities?: Binding[]; guard?: string } = {}) {
   const settings = readPrivateFile(file)
   const serve = staticFiles()
   const bridge = await startPaseoBridge(settings)
   async function listen() {
+    let assembled: ReturnType<typeof capabilities> | undefined
     try {
-      const assembled = capabilities(bridge)
-      return await startGateway({
+      assembled = capabilities(bridge, additional.guard)
+      const gateway = await startGateway({
         backend: assembled.backend, serve, dataRoot: bridge.dataRoot,
         official: [...official, ...additional.official ?? []],
         capabilities: [...assembled.capabilities, ...additional.capabilities ?? []],
       })
+      return { gateway, release: assembled.close }
     } catch (error) {
+      assembled?.close()
       await bridge.close()
       throw error
     }
   }
-  const gateway = await listen()
+  const { gateway, release } = await listen()
   let closing: Promise<void> | undefined
   async function shutdown() {
     try {
       await gateway.close()
     } finally {
+      release()
       await bridge.close()
     }
   }
