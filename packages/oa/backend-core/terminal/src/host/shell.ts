@@ -4,6 +4,7 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { sessionLeaders, type SessionLeader } from '@openatelier/backend-core-guard'
 import pty from 'node-pty'
+import { prepare } from './hooks.ts'
 import { terminate } from './cleanup.ts'
 import type { Records } from './records.ts'
 
@@ -39,7 +40,17 @@ export function openShell(records: Records, options: ShellOptions) {
   const { id, cwd, shell, cols, rows } = options
   const env = { ...options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'iTerm.app' }
   const start = performance.now()
-  const terminal = pty.spawn(shell, ['-il'], { cwd, cols, rows, env })
+  let launch: ReturnType<typeof prepare> | undefined
+  let terminal: pty.IPty
+  try {
+    launch = prepare(records, id, shell, env)
+    terminal = pty.spawn(shell, launch.args, { cwd, cols, rows, env: launch.env })
+  } catch (error) {
+    launch?.events?.destroy()
+    records.remove(id)
+    throw error
+  }
+  const { events } = launch
   let closing: Promise<void> | undefined
   let ended = false
   let released = false
@@ -48,6 +59,7 @@ export function openShell(records: Records, options: ShellOptions) {
   const exited = new Promise<Exit>((resolve) => {
     terminal.onExit(({ exitCode, signal }) => {
       ended = true
+      events?.destroy()
       const code = signal ? 128 + signal : exitCode
       const early = !closing && code !== 0 && performance.now() - start < earlyExitMs
       const reason = early ? `${shell} 启动后不到 3 秒就退出了（退出码 ${code}），请检查启动配置` : null
@@ -58,6 +70,7 @@ export function openShell(records: Records, options: ShellOptions) {
   function release() {
     if (released) return
     released = true
+    events?.destroy()
     records.remove(id)
     cleaned.resolve()
   }
@@ -96,5 +109,5 @@ export function openShell(records: Records, options: ShellOptions) {
     })
     await closing
   }
-  return { terminal, registered, done, close, release }
+  return { terminal, registered, done, close, release, events, cwd, home: options.env.HOME, name: basename(shell) }
 }

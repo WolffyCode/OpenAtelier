@@ -9,6 +9,7 @@ export interface Size { cols: number; rows: number }
 
 export class Watcher {
   size: Size
+  focused = false
   private readonly send: (message: TerminalDown) => void
   private readonly changed: () => void
   private readonly refresh: () => void

@@ -7,3 +7,7 @@
 Build the guard dependency first. `pnpm test` runs the normal checks and `pnpm stress` runs repeated shutdowns and memory checks.
 
 `Shadow` serializes complete output and snapshots on the same queue. One headless emulator handles program queries; each attachment gets a screen and the current size owner. Acknowledgements report processed input, not visibility. An unresponsive output consumer is skipped after half a second and only needs a new screen if it missed a change. A pending screen has no timeout: reaching the output window drops its deferred changes rather than throttling other consumers. A failed send disconnects only that consumer.
+
+The shell integration reports the working directory on return to the prompt and the command on execution. Its private FIFO carries NUL-delimited updates without saving command text on disk. A manually chosen title takes precedence over a program title, the running command, then the directory. A viewer can leave focus without surrendering size ownership. Bells and OSC 9 or 777 request attention only when no viewer is focused; OSC 9;4 is progress, not attention.
+
+For `pnpm test:login`, build the configuration dependency and provide an isolated `OA_DATA_ROOT` with `HOME` set to its `home` subdirectory. Copy a reviewed `.zshrc` and any required theme files there before running. The test uses the shared login environment, not the account's normal home.

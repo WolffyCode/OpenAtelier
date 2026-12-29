@@ -25,6 +25,7 @@ export class Shadow {
   private readonly serializer = new serialize.SerializeAddon()
   private readonly watchers = new Set<Watcher>()
   private readonly data: { dispose(): void }
+  private readonly enterListeners = new Set<() => void>()
   private owner: Watcher | undefined
   private sequence = 0
   private tail = Promise.resolve()
@@ -49,6 +50,16 @@ export class Shadow {
   }
 
   setPalette(palette: Palette) { this.colors.palette = palette }
+
+  get focused() {
+    for (const watcher of this.watchers) if (watcher.focused) return true
+    return false
+  }
+
+  onEnter(listener: () => void) {
+    this.enterListeners.add(listener)
+    return () => this.enterListeners.delete(listener)
+  }
 
   get size() { return { cols: this.emulator.cols, rows: this.emulator.rows } }
 
@@ -188,7 +199,10 @@ export class Shadow {
         return
       case 'processed': return watcher.processed(message.sequence)
       case 'clear': return this.clear()
+      case 'leave': watcher.focused = false; return
       case 'enter':
+        watcher.focused = true
+        for (const listener of this.enterListeners) listener()
         this.owner = watcher
         return this.resize(watcher.size)
       case 'size':
@@ -208,6 +222,7 @@ export class Shadow {
     this.boundary.release(chunk => this.append(chunk))
     for (const watcher of this.watchers) watcher.close()
     this.watchers.clear()
+    this.enterListeners.clear()
     await this.drain()
     this.emulator.dispose()
   }
