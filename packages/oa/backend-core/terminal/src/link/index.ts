@@ -1,6 +1,7 @@
 import type { guardClient, Program } from '@openatelier/backend-core-guard'
 import { readEndpoints, recover } from '../host/records.ts'
-import { terminalProtocol, type Palette, type TerminalCommand, type TerminalCreate, type TerminalDown, type TerminalInfo } from '../protocol.ts'
+import type { TerminalDown, TerminalInfo, TerminalPalette } from '@openatelier/contracts-backend'
+import { terminalProtocol, type TerminalCommand, type TerminalCreate } from '../protocol.ts'
 import { Connection } from './connection.ts'
 import type { Roster } from '../host/roster.ts'
 
@@ -21,7 +22,7 @@ interface Options {
   program: Program
   guard: Pick<ReturnType<typeof guardClient>, 'start' | 'get' | 'stop'>
   layout: Layout
-  palette: Palette
+  palette: TerminalPalette
   report(error: unknown): void
 }
 interface Host {
@@ -56,7 +57,7 @@ export class TerminalLink {
   private snapshot: TerminalInfo[] = []
   private readonly tabs: ReturnType<Layout['openTabs']>
   private readonly unsubscribe: () => void
-  private palette: Palette
+  private palette: TerminalPalette
   private tabRevision = 0
   private disposed = false
   private reconnect?: NodeJS.Timeout
@@ -230,7 +231,7 @@ export class TerminalLink {
     await current
   }
 
-  setPalette(palette: Palette) {
+  setPalette(palette: TerminalPalette) {
     this.palette = palette
     return this.broadcast({ type: 'palette', palette })
   }

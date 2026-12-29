@@ -1,37 +1,4 @@
-export interface TerminalInfo {
-  id: string
-  title: string
-  cwd: string
-  program: string | null
-  state: 'running' | 'ended' | 'failed'
-  exitCode: number | null
-  attention: boolean
-  cols: number
-  rows: number
-  startedAt: string
-}
-
-export type TerminalUp =
-  | { type: 'text'; text: string }
-  | { type: 'bytes'; bytes: string }
-  | { type: 'size'; cols: number; rows: number }
-  | { type: 'enter' }
-  // End this viewer's attention without giving up its size ownership.
-  | { type: 'leave' }
-  | { type: 'clear' }
-  | { type: 'processed'; sequence: number }
-
-export type TerminalDown =
-  | { type: 'screen'; sequence: number; cols: number; rows: number; text: string }
-  | { type: 'output'; sequence: number; text: string }
-  | { type: 'size'; cols: number; rows: number; mine: boolean }
-
-export interface Palette {
-  indexed: readonly string[]
-  foreground: string
-  background: string
-  cursor: string
-}
+import type { TerminalDown, TerminalInfo, TerminalPalette, TerminalUp } from '@openatelier/contracts-backend'
 
 export const terminalProtocol = 1
 
@@ -48,9 +15,9 @@ export interface TerminalCreate {
 
 export type TerminalCommand =
   // A null tab list means the layout is unknown, not that every tab was closed.
-  | { type: 'hello'; token: string; protocol: number; tabs: string[] | null; palette: Palette }
+  | { type: 'hello'; token: string; protocol: number; tabs: string[] | null; palette: TerminalPalette }
   | { type: 'tabs'; tabs: string[] | null }
-  | { type: 'palette'; palette: Palette }
+  | { type: 'palette'; palette: TerminalPalette }
   // Full means 64 live terminals across all hosts. Render the reason without spawning a shell.
   | { type: 'create'; options: TerminalCreate; full: boolean }
   | { type: 'attach'; id: string }

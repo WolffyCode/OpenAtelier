@@ -1,7 +1,7 @@
 // Adapted from OpenAtelier 4255987620, packages/oa/component-terminal/src/client/view/terminal-theme.ts (MIT, see NOTICE).
 import type { Terminal } from '@xterm/headless'
 
-import type { Palette } from '../protocol.ts'
+import type { TerminalPalette } from '@openatelier/contracts-backend'
 
 const special = ['foreground', 'background', 'cursor'] as const
 const cube = [0, 95, 135, 175, 215, 255]
@@ -9,7 +9,7 @@ const cube = [0, 95, 135, 175, 215, 255]
 function osc(body: string) { return `\x1b]${body}\x1b\\` }
 function component(n: number) { return n.toString(16).padStart(2, '0') }
 
-function fallback(palette: Palette, index: number) {
+function fallback(palette: TerminalPalette, index: number) {
   if (index < 16) return palette.indexed[index]!
   if (index >= 232) return '#' + component(8 + 10 * (index - 232)).repeat(3)
   const cell = index - 16
@@ -21,11 +21,11 @@ function rgb(hex: string) {
 }
 
 export class Colors {
-  palette: Palette
+  palette: TerminalPalette
   private readonly indexed = new Map<number, string>()
   private readonly overrides = new Map<number, string>()
 
-  constructor(terminal: Terminal, palette: Palette, reply: (text: string) => void) {
+  constructor(terminal: Terminal, palette: TerminalPalette, reply: (text: string) => void) {
     this.palette = palette
     const parser = terminal.parser
     parser.registerOscHandler(4, (data) => {

@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import type { TerminalInfo } from '../protocol.ts'
+import type { TerminalInfo } from '@openatelier/contracts-backend'
 import type { Shadow } from './screen.ts'
 import type { openShell } from './shell.ts'
 import { observe } from './hooks.ts'

@@ -1,9 +1,8 @@
 import { connect, type Socket } from 'node:net'
 import { readLines } from '@openatelier/backend-core-guard'
 import type { TerminalEndpoint } from '../host/records.ts'
-import {
-  terminalProtocol, type Palette, type TerminalCommand, type TerminalDown, type TerminalInfo, type TerminalReply, type TerminalUp,
-} from '../protocol.ts'
+import type { TerminalDown, TerminalInfo, TerminalPalette, TerminalUp } from '@openatelier/contracts-backend'
+import { terminalProtocol, type TerminalCommand, type TerminalReply } from '../protocol.ts'
 import type { Roster } from '../host/roster.ts'
 
 type Result = TerminalInfo | undefined
@@ -23,7 +22,7 @@ export class Connection {
   readonly done: Promise<void>
 
   constructor(
-    endpoint: TerminalEndpoint, tabs: string[] | null, palette: Palette,
+    endpoint: TerminalEndpoint, tabs: string[] | null, palette: TerminalPalette,
     onRoster: (roster: Roster) => void, report: (error: unknown) => void,
   ) {
     this.onRoster = onRoster

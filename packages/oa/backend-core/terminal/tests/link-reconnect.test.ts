@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { alive, signal } from '@openatelier/backend-core-guard'
-import type { TerminalDown } from '../src/protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 import { linkFixture, until } from './link-fixture.ts'
 
 const content = '甲\u2028乙\u2029丙\u0085丁'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { TerminalDown } from '../src/protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 import { linkFixture } from './link-fixture.ts'
 
 test('the 64 running slots include both hosts and concurrent starts, but not failed terminals', async (t) => {

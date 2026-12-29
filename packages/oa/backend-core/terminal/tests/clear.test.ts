@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import headless from '@xterm/headless'
-import type { TerminalDown } from '../src/protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 import { capture, setup, until } from './helpers.ts'
 import { Shadow } from '../src/host/screen.ts'
 import { palette, screen, watch } from './screen-helpers.ts'

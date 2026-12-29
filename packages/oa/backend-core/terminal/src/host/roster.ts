@@ -1,7 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkExitMs, stopMs } from '@openatelier/backend-core-guard'
 import type { Records } from './records.ts'
-import type { Palette, TerminalCreate, TerminalReply } from '../protocol.ts'
+import type { TerminalPalette } from '@openatelier/contracts-backend'
+import type { TerminalCreate, TerminalReply } from '../protocol.ts'
 import { Session, type ShellHost } from './session.ts'
 
 const undoMs = 8000
@@ -22,7 +23,7 @@ export class Registry {
   private readonly changed: (roster: Roster) => void
   private tabs: Set<string> | null = null
   private stopping = false
-  private palette!: Palette
+  private palette!: TerminalPalette
 
   constructor(host: ShellHost, records: Records, changed: (roster: Roster) => void) {
     this.host = host
@@ -39,7 +40,7 @@ export class Registry {
     return roster
   }
 
-  setPalette(palette: Palette) {
+  setPalette(palette: TerminalPalette) {
     this.palette = palette
     for (const slot of this.slots.values()) slot.session.setPalette(palette)
   }

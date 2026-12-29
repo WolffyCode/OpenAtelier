@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Shadow, type Attachment } from '../src/host/screen.ts'
-import type { TerminalDown } from '../src/protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 import { capture, setup, until } from './helpers.ts'
 
 export const palette = {

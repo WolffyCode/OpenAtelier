@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { TerminalDown } from '../src/protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 import { alive } from '@openatelier/backend-core-guard'
 import { linkFixture, until } from './link-fixture.ts'
 

@@ -2,7 +2,7 @@
 import headless from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
 import type { IPty } from 'node-pty'
-import type { Palette, TerminalDown, TerminalUp } from '../protocol.ts'
+import type { TerminalDown, TerminalPalette, TerminalUp } from '@openatelier/contracts-backend'
 import { Colors } from './colors.ts'
 import { modeSuffix } from './modes.ts'
 import { EscapeBoundary } from './escape.ts'
@@ -37,7 +37,7 @@ export class Shadow {
   private capacity: PromiseWithResolvers<void> | undefined
   private serialized: string | undefined
 
-  constructor(terminal: IPty, palette: Palette, history: number, notice: string | null) {
+  constructor(terminal: IPty, palette: TerminalPalette, history: number, notice: string | null) {
     this.pty = terminal
     this.emulator = new headless.Terminal({
       allowProposedApi: true, cols: terminal.cols, rows: terminal.rows, scrollback: history,
@@ -49,7 +49,7 @@ export class Shadow {
     this.data = terminal.onData(text => this.boundary.push(text, chunk => this.append(chunk)))
   }
 
-  setPalette(palette: Palette) { this.colors.palette = palette }
+  setPalette(palette: TerminalPalette) { this.colors.palette = palette }
 
   get focused() {
     for (const watcher of this.watchers) if (watcher.focused) return true

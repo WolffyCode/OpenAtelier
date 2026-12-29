@@ -2,7 +2,8 @@ import { basename } from 'node:path'
 import type { Records } from './records.ts'
 import { Shadow } from './screen.ts'
 import { openShell } from './shell.ts'
-import type { Palette, TerminalCreate, TerminalDown, TerminalInfo } from '../protocol.ts'
+import type { TerminalDown, TerminalInfo, TerminalPalette } from '@openatelier/contracts-backend'
+import type { TerminalCreate } from '../protocol.ts'
 
 type Shell = ReturnType<typeof openShell>
 interface Prompt {
@@ -31,7 +32,7 @@ export class Session {
   private closing = false
   private disposed?: Promise<void>
 
-  constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: Palette, full: boolean, changed: () => void) {
+  constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: TerminalPalette, full: boolean, changed: () => void) {
     const { id, title, cwd, cols, rows, shell } = options
     this.changed = changed
     this.fallbackTitle = basename(shell)
@@ -74,7 +75,7 @@ export class Session {
     }).catch(() => records.log('终端退出后清理失败'))
   }
 
-  setPalette(palette: Palette) { this.shadow?.setPalette(palette) }
+  setPalette(palette: TerminalPalette) { this.shadow?.setPalette(palette) }
 
   rename(title: string) {
     if (this.prompt) return this.prompt.rename(title)

@@ -1,4 +1,4 @@
-import type { TerminalDown } from '../protocol.ts'
+import type { TerminalDown } from '@openatelier/contracts-backend'
 
 type Screen = Extract<TerminalDown, { type: 'screen' }>
 type Change = Exclude<TerminalDown, Screen>
