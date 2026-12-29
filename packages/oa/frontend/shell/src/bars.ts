@@ -6,9 +6,9 @@ import {
 import { barGridVariables } from './bar-grid.ts'
 import { button, square, type Panels } from './panel.ts'
 import type { Board, Layout } from './layout.ts'
-import { appearance, arrange, design, pictureContents } from './design.ts'
+import { appearance, arrange, design, pictureContents, type ExtensionPage } from './design.ts'
 
-const labels = new Map<string, [string, string]>([
+const builtins = new Map<string, [string, string]>([
   [ids.settings, ['设置', 'general/settings']], [ids.notifications, ['通知中心', 'toolwindows/notifications']],
   [ids.sessions, ['会话', 'oi/toolwindows/agents']], [ids.newSession, ['新会话', 'session-new']],
   [ids.search, ['搜索', 'general/search']], [ids.zoom, ['缩放', 'image/fitContent']], [ids.minimap, ['小地图', 'general/layout']],
@@ -20,7 +20,7 @@ const foldOrder: string[] = [ids.newSession, ids.settings, ids.sessions, ids.sea
 export function folded(row: string[], room: number, vertical: boolean) {
   const more = new Set<string>()
   const cost = () => row.reduce((n, id) => n + (more.has(id) ? 0 : id === ids.zoom && !vertical ? 62 : 34), more.size ? 34 : 0)
-  for (const id of foldOrder) {
+  for (const id of [...row.filter(id => !builtins.has(id)).reverse(), ...foldOrder]) {
     if (cost() <= room + 6) break
     if (row.includes(id)) more.add(id)
   }
@@ -28,6 +28,9 @@ export function folded(row: string[], room: number, vertical: boolean) {
 }
 
 type BarHost = {
+  available(id: string): boolean
+  extensions(): { id: string; label: string; glyph: string }[]
+  pages(): ExtensionPage[]
   board(): Board
   get(): Layout
   set(doc: Layout): void
@@ -41,18 +44,26 @@ type BarHost = {
 
 export function bars(root: HTMLElement, host: BarHost) {
   const { selector, panels, board } = host
+  const labels = new Map(builtins)
   const area = el('div', 'oa-bars')
   root.append(area)
   const css = document.documentElement.style
   for (const [key, value] of Object.entries(barGridVariables())) css.setProperty(key, value)
+  function visible(row: readonly string[]) { return row.filter(id => labels.has(id)) }
+  function layoutOf(item: Board) {
+    const source = appearance(item, host.get())
+    if (item.bars || host.get().defaults) return source
+    const users = [...labels.keys()].filter(id => !builtins.has(id))
+    return { ...source, right: { start: source.right.start, end: [...source.right.end, ...users] } }
+  }
   function toggle() { host.change({ hidden: !board().hidden }) }
   function place(id: string, spot?: BarSpot) {
     const current = board()
-    const layout = appearance(current, host.get())
+    const layout = layoutOf(current)
     host.set(arrange(host.get(), current.canvas.id, spot ? withButtonAt(layout, id, spot) : withoutButton(layout, id)))
   }
   function wheel(id: string) {
-    const at = spotOf(appearance(board(), host.get()), id)
+    const at = spotOf(layoutOf(board()), id)
     return BAR_EDGES.flatMap(edge => BAR_SEGMENTS.map((segment) => {
       const vertical = edge === 'left' || edge === 'right'
       const location = vertical ? ['靠上', '靠下'] : ['靠左', '靠右']
@@ -79,13 +90,15 @@ export function bars(root: HTMLElement, host: BarHost) {
   function edit() {
     design(host, (container, selected, layout, apply) => {
       const picture = el('div', 'oa-editor-picture', pictureContents(selected))
+      if (selected) layout = layoutOf(selected)
       const controls = el('div', 'oa-editor-tiles')
       const scale = 6 / 7
       picture.style.setProperty('--bar-editor-scale', String(scale))
       picture.toggleAttribute('data-hidden', !!selected?.hidden)
       for (const [key, value] of Object.entries(barGridVariables(scale))) picture.style.setProperty(key, value)
+      const users = el('div', 'oa-editor-tiles')
       const list = el('div', 'oa-editor-list', el('h4', '', '系统插件'), controls,
-        el('h4', '', '用户插件'), el('div', 'oa-muted', '还没装用户插件'))
+        el('h4', '', '用户插件'), users)
       container.dataset.oaBarEditor = ''
       container.append(picture, list)
       let picked = ''
@@ -138,13 +151,14 @@ export function bars(root: HTMLElement, host: BarHost) {
       list.onclick = remove
       list.ondragover = (event) => { if (picked) event.preventDefault() }
       list.ondrop = (event) => { event.preventDefault(); remove() }
-      controls.append(...Array.from(labels.keys(), id => item(id, false)))
+      for (const id of labels.keys()) (builtins.has(id) ? controls : users).append(item(id, false))
+      if (!users.childElementCount) users.replaceWith(el('div', 'oa-muted', '还没装用户插件'))
       for (const edge of BAR_EDGES) {
         const css = edge === 'top' ? 'oa-bar-topRow' : 'oa-bar-bar oa-bar-' + edge
         const bar = el('div', 'oa-editor-edge ' + css)
         bar.dataset.bar = edge
         for (const segment of BAR_SEGMENTS) {
-          const data = layout[edge][segment]
+          const data = visible(layout[edge][segment])
           const anchor = el('button', 'oa-editor-target')
           anchor.setAttribute('aria-label', names[edge] + (segment === 'start' ? '开头' : '末尾'))
           anchor.tabIndex = -1
@@ -265,10 +279,13 @@ export function bars(root: HTMLElement, host: BarHost) {
   let stamp = ''
   function draw(force = false) {
     const { canvas, hidden } = board()
-    const bars = appearance(board(), host.get())
+    labels.clear()
+    for (const [id, item] of builtins) if (host.available(id)) labels.set(id, item)
+    for (const extension of host.extensions()) labels.set(extension.id, [extension.label, extension.glyph])
+    const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
     const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode, canvas.camera.zoom,
-      hidden, bars, max, host.unread(), host.mark(), innerWidth, innerHeight])
+      hidden, bars, max, [...labels.keys()], host.unread(), host.mark(), innerWidth, innerHeight])
     if (!force && next === stamp) return
     stamp = next
     area.replaceChildren()
@@ -282,7 +299,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     }
     for (const edge of BAR_EDGES) {
       const side = edge === 'left' || edge === 'right'
-      const row = bars[edge]
+      const row = { start: visible(bars[edge].start), end: visible(bars[edge].end) }
       const displayed = !max && (edge === 'top' || (!hidden && idsOn(row).length > 0))
       css.setProperty('--oa-clip-' + edge, (displayed ? side ? 40 : 38 : 0) + 'px')
       if (edge === 'bottom') css.setProperty('--oa-bar-bottom', displayed ? '40px' : '0px')

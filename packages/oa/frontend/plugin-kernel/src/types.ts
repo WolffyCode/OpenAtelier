@@ -66,6 +66,7 @@ export type Extension = { owner: string; contribution: Contribution; signal: Abo
 export type PluginWindow = ModelEvents & {
   open(tab: Partial<TabRecord>): void
   notify(message: string): void
+  publish?(id: string, title: string, message: string): void
   dialog(title: string, mount: (root: HTMLElement) => ComponentView): void
   current(): TabRecord | undefined
 }

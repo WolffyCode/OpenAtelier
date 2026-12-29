@@ -156,13 +156,21 @@ export class RegistrationScope {
       },
       tile: (id, tile) => {
         const entry = byId(id, 'tile', 'tab')
-        if (entry.tile) throw new BackendError('oa:error.invalid')
-        entry.tile = tile
+        if (entry.tile || typeof tile?.color !== 'string') throw new BackendError('oa:error.invalid')
+        entry.tile = { color: tile.color, same: tile.same && ((a, b) => {
+          if (this.signal.aborted) return false
+          try { return tile.same!(structuredClone(a), structuredClone(b)) === true }
+          catch { return false }
+        }) }
       },
       link: (id, link) => {
         const entry = byId(id, 'link')
-        if (entry.link) throw new BackendError('oa:error.invalid')
-        entry.link = link
+        if (entry.link || typeof link?.accepts !== 'function') throw new BackendError('oa:error.invalid')
+        entry.link = { color: link.color, rule: link.rule, accepts: (tab) => {
+          if (this.signal.aborted) return false
+          try { return link.accepts(structuredClone(tab)) === true }
+          catch { return false }
+        } }
       },
       onDispose: (fn) => {
         ensure(this.signal)

@@ -24,8 +24,9 @@ type SearchHost = {
   memory: { group: number; query: string }
   panels: Panels
   board(): Board
-  history(): Promise<AgentHistory>
+  history?: () => Promise<AgentHistory>
   actions: Action[]
+  extensions: SearchGroup[]
   title(tab: TabRecord): string
   open(agent: AgentHistory['agents'][number], tab?: TabRecord, separate?: boolean): void
   reveal(cardId: string, tabId?: string): void
@@ -86,8 +87,9 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     }))
   }
   const groups: SearchGroup[] = [
-    { label: '对话', items: () => entries },
+    ...host.history ? [{ label: '对话', items: () => entries }] : [],
     { label: '卡片', items: cards },
+    ...host.extensions,
     { label: '命令', items: commands },
   ]
   let group = first
@@ -119,7 +121,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
       row.setAttribute('role', 'option')
       return row
     })
-    if (!rows.length) results.append(el('div', 'oa-find-notice', group === 0 && loading || '没有找到匹配项'))
+    if (!rows.length) results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
     results.append(...rows)
     select(0)
   }
@@ -148,7 +150,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   }
   change(first)
   input.select()
-  void host.history().then(({ agents }) => {
+  void host.history?.().then(({ agents }) => {
     if (signal.aborted) return
     loading = agents.length ? '' : '还没有对话'
     for (const agent of agents) {

@@ -18,7 +18,10 @@ export function modelForView(model: object, signal: AbortSignal, failure: () => 
         if (typeof fn !== 'function') throw new BackendError('oa:error.invalid')
         const unsubscribe: Dispose = method.call(model, () => {
           if (signal.aborted) return
-          try { fn() } catch { failure() }
+          try {
+            const result = fn()
+            if (result instanceof Promise) void result.catch(failure)
+          } catch { failure() }
         })
         let active = true
         const off = () => {

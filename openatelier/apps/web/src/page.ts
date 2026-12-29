@@ -91,11 +91,12 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
     void (async () => {
       const bootstrap = await backend[methods.bootstrap]()
       if (ticket !== generation) return
-      const snapshot = await backend[methods.loadLayout]()
+      const [snapshot, catalog] = await Promise.all([backend[methods.loadLayout](), client.plugins.catalog()])
       if (ticket !== generation) return
       if (snapshot.instanceId !== bootstrap.instanceId || snapshot.workspaceId !== bootstrap.workspace?.id) {
         throw new BackendError('oa:error.forbidden')
       }
+      plugins.prepare(catalog)
       mount(client, snapshot)
     })().catch(error => { if (ticket === generation) failed(error) })
   }

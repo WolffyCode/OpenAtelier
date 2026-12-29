@@ -1,4 +1,4 @@
-import { BackendError, type AgentHistory, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
+import { BackendError, parseAgentHistory, type AgentHistory, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
 import { apiIds, parseCatalog, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { toast, type MenuItem } from '@openatelier/frontend-ui-base'
@@ -47,7 +47,25 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }
   }
   function activeManifest() {
-    return [...installed.values()].map(plugin => plugin.record.manifest)
+    const fixed = catalog?.plugins.filter(record => record.kind === 'public').map(record => record.manifest) ?? []
+    return [...fixed, ...[...installed.values()].map(plugin => plugin.record.manifest)]
+  }
+  function notifications(scope: RegistrationScope) {
+    for (const entry of scope.entries) {
+      const c = entry.contribution
+      if (c.kind !== 'notification' || c.point !== points.notifications) continue
+      const publish = (message: string) => {
+        if (!entry.signal.aborted) frame?.publish?.(c.id, c.label ?? scope.record.manifest.name, message.slice(0, 512))
+      }
+      if (c.api) {
+        const id = c.api
+        const follow = async () => {
+          const source = scope.api(scope.signal).subscribe(id, c.payload ?? {})
+          for await (const value of source) publish(typeof value === 'string' ? value : JSON.stringify(value))
+        }
+        void follow().catch(() => quarantine(entry))
+      } else if (c.text) publish(c.text)
+    }
   }
   function remove(owner: string) {
     const plugin = installed.get(owner)
@@ -78,18 +96,38 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       plugin.activate(activate)
       if (installed.has(record.manifest.id)) throw new BackendError('oa:error.conflict')
       installed.set(record.manifest.id, plugin)
+      notifications(plugin)
     } catch (error) {
+      if (installed.get(record.manifest.id) === plugin) installed.delete(record.manifest.id)
       plugin.dispose()
       throw error
     }
   }
-  for (const { manifest, activate } of builtins) {
-    register({ manifest, kind: 'official', enabled: true, priority: 0, state: 'active' }, activate)
+  /** Only compiled-in implementations may claim an official record. Cold start reads status before mounting models. */
+  function prepare(initial: PluginCatalog) {
+    if (closed) return
+    const snapshot = parseCatalog(initial)
+    for (const { manifest, activate } of builtins) {
+      const record = snapshot.plugins.find(item => item.kind === 'official' && item.manifest.id === manifest.id)
+      if (!record?.enabled || record.state !== 'active') remove(manifest.id)
+      else if (!installed.has(manifest.id)) register({ ...record, manifest }, activate)
+    }
   }
 
   function all() { return [...installed.values()].flatMap(plugin => plugin.entries) }
+  function usable(item: Entry, tab?: TabRecord) {
+    const action = item.contribution.action
+    if (!action || item.contribution.kind === 'action' || item.contribution.kind === 'link') return true
+    return all().some((e) => {
+      const c = e.contribution
+      if (e.owner === item.owner && c.id === action && ['action', 'panel', 'slot', 'tab'].includes(c.kind)) {
+        return candidate(e, tab).available()
+      }
+      return c.kind === 'action' && c.point === action && candidate(e, tab).available()
+    })
+  }
   function at(point: string, tab?: TabRecord) {
-    const items = all().filter(e => e.contribution.point === point)
+    const items = all().filter(e => e.contribution.point === point && usable(e, tab))
     return rank(items.map(entry => candidate(entry, tab)), catalog?.preferences[point]).map(item => item.value)
   }
   function tileKind(entry: Entry): Tile['kind'] {
@@ -103,10 +141,13 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       signal,
       ui: scopedUI(signal),
       api: item.plugin.api(signal),
-      tab: request.tab && structuredClone(request.tab),
+      tab: request.tab && (item.plugin.record.kind === 'official' || item.contribution.point === points.chatView
+        ? structuredClone(request.tab) : { id: request.tab.id, kind: request.tab.kind }),
       input: request.input,
       open(kind) {
         ensure(signal)
+        if (item.plugin.record.kind === 'user' && !kind.startsWith(item.owner + '.') &&
+          (kind !== 'oa:chat' || !item.plugin.record.grants?.includes(points.newChat))) throw new BackendError('oa:error.forbidden')
         if (!tabKind(kind) || !at(points.tiles).some(tile => tileKind(tile) === kind)) throw new BackendError('oa:error.not-found')
         windowHost().open({ kind, ...(request.destination ? { id: request.destination } : {}) })
       },
@@ -130,16 +171,28 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     const c = item.contribution
     const ctx = context(item, item.signal, request)
     if (item.action) {
-      try { return await item.action(ctx) } catch (error) { quarantine(item); throw error }
+      try {
+        const result = await item.action(ctx)
+        ensure(item.signal)
+        return result
+      } catch (error) { quarantine(item); throw error }
     }
     if (c.action) {
-      const target = item.plugin.entries.find(other => other.contribution.id === c.action && other.contribution.kind === 'tab')
-      if (target) return ctx.open(tileKind(target))
+      const target = item.plugin.entries.find(other => other.contribution.id === c.action)
+      if (target && !candidate(target, request.tab).available()) throw new BackendError('oa:error.unavailable')
+      if (target?.contribution.kind === 'tab') return ctx.open(tileKind(target))
+      if (target?.contribution.kind === 'action' && target.contribution.point !== c.action) {
+        return dispatch(target.contribution.point, request, path)
+      }
+      if (target && (target.contribution.kind === 'panel' || target.contribution.kind === 'slot')) {
+        if (path.includes(target.contribution.id)) throw new BackendError('oa:error.invalid')
+        return execute(target, request, [...path, target.contribution.id])
+      }
       return dispatch(c.action, request, path)
     }
     if (c.kind === 'tab' || c.kind === 'tile') return ctx.open(tileKind(item))
-    if (item.view || c.kind === 'panel' || c.kind === 'settings') {
-      return windowHost().dialog(c.label ?? item.plugin.record.manifest.name, root => mountSingle(root, item, request))
+    if (item.view || c.kind === 'panel' || c.kind === 'settings' || c.kind === 'slot') {
+      return windowHost().dialog(c.label ?? item.plugin.record.manifest.name, root => renderExtension(root, item))
     }
     if (c.api) {
       const result = await ctx.api.invoke(c.api, c.payload ?? request.input ?? {})
@@ -168,7 +221,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
   }
 
   function tiles(): Tile[] {
-    return at(points.tiles).map(entry => ({
+    return at(points.tiles, frame?.current()).map(entry => ({
       kind: tileKind(entry),
       label: entry.contribution.label ?? entry.plugin.record.manifest.name,
       glyph: entry.contribution.icon ?? 'nodes/plugin',
@@ -215,7 +268,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       const tab = tabs.find(record => record.id === initial.id && record.kind === initial.kind) ?? initial
       const point = tab.kind === 'oa:chat' ? points.chatView : tab.kind
       const tile = at(points.tiles, tab).find(item => tileKind(item) === tab.kind)
-      const candidates = at(point, tab).filter(item => item.contribution.kind === 'view')
+      const candidates = tile ? at(point, tab).filter(item => item.contribution.kind === 'view') : []
       if (!candidates.length && tile?.plugin.record.kind === 'user') candidates.push(tile)
       const provider = modelEntry(tab)
       if (owner && owner === candidates[0] && pool === provider) return
@@ -238,7 +291,9 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
           return
         } catch { quarantine(item) }
       }
-      events.unavailable?.({ kind: 'no-plugin', label: tab.name ?? tab.kind })
+      const builtin = builtins.find(item => item.manifest.id === tab.kind)
+      if (builtin) events.unavailable?.({ kind: 'not-supported-yet', reason: '「' + builtin.manifest.name + '」插件已停用' })
+      else events.unavailable?.({ kind: 'no-plugin', label: tab.name ?? tab.kind })
     }
     subscribers.add(refresh)
     refresh()
@@ -262,6 +317,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     if (closed || snapshot.revision <= revision) return
     revision = snapshot.revision
     catalog = snapshot
+    prepare(snapshot)
     const active = snapshot.plugins.filter(record => record.kind === 'user' && record.enabled && record.state === 'active')
     for (const [id, digest] of quarantined) {
       if (!active.some(item => item.manifest.id === id && item.digest === digest)) quarantined.delete(id)
@@ -334,6 +390,12 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     subscribers.add(refresh)
     return () => { frame = undefined; subscribers.delete(refresh) }
   }
+  function renderExtension(root: HTMLElement, entry: Entry) {
+    ensure(entry.signal)
+    try { return mountSingle(root, entry, { tab: frame?.current() }) }
+    catch (error) { quarantine(entry); throw error }
+  }
+
   function menus(point: string, tab?: TabRecord): MenuItem[] {
     return at(point, tab).map(entry => ({
       label: entry.contribution.label ?? entry.plugin.record.manifest.name,
@@ -342,11 +404,11 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }))
   }
   return {
-    connect, disconnect, attach, dispatch, invoke, menus, at, tiles, links, openChild, mount, reconcile,
+    prepare, connect, disconnect, attach, dispatch, invoke, menus, renderExtension, at, tiles, links, openChild, mount, reconcile,
     history: async (): Promise<AgentHistory> => {
       if (!client) throw new BackendError('oa:error.offline')
       const history = await client.invoke(apiIds.history, {})
-      return history as AgentHistory
+      return parseAgentHistory(history)
     },
     dispose() {
       if (closed) return

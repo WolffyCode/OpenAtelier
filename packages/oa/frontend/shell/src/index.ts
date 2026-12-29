@@ -12,6 +12,7 @@ import { boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
 import { changeMode } from './design.ts'
 import { search } from './search.ts'
+import { face, groups, contributedCommands } from './extensions.ts'
 import { commands, modes } from './commands.ts'
 import { notices } from './notices.ts'
 
@@ -54,6 +55,7 @@ export function mountShell(root: HTMLElement, options: Options) {
   }
   function set(next: Layout, save = true) {
     if (doc === next) return
+    const previousFocus = focused()
     const before = board().canvas
     doc = next
     const current = board().canvas
@@ -65,6 +67,7 @@ export function mountShell(root: HTMLElement, options: Options) {
         stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 })
       }
     }
+    if (focused()?.id !== previousFocus?.id || focused()?.target !== previousFocus?.target) extensions.sync()
     plugins.reconcile(openTabs(doc))
     chrome.draw()
     if (zoomValue) zoomValue.textContent = Math.round(current.camera.zoom * 100) + '%'
@@ -129,12 +132,20 @@ export function mountShell(root: HTMLElement, options: Options) {
       })),
     ] })
   }
+  function available(id: string) {
+    if (id === ids.newSession) return !!plugins.at(points.newChat, focused()).length
+    if (id === ids.sessions) return !!plugins.at(points.chatModel).length
+    return true
+  }
   function newChat() {
+    if (!available(ids.newSession)) return
     void plugins.dispatch(points.newChat, { tab: focused() }).catch(() => toast('新会话未打开'))
   }
   function find(tab?: TabRecord, anchor?: HTMLElement) {
     search({
-      panels: layers, memory, board, actions: keys.actions, history: plugins.history,
+      panels: layers, memory, board, actions: [...keys.actions.filter(action => available(action.id)), ...extensions.current()],
+      history: available(ids.sessions) ? plugins.history : undefined,
+      extensions: groups(plugins, focused(), layers.close),
       title: t => t.name || titles.get(t.id) || (t.kind === 'oa:chat' ? '新对话' : '新增页签'),
       reveal: (card, id) => canvas.reveal(card, id),
       open: (agent, target, separate) => {
@@ -145,7 +156,11 @@ export function mountShell(root: HTMLElement, options: Options) {
     }, tab || anchor ? 0 : memory.group, tab, anchor)
   }
   const chrome = bars(frame, {
-    board, change, selector, get, set, panels: layers,
+    board, change, selector, get, set, panels: layers, available,
+    extensions: () => plugins.at(points.bars, focused()).map(face),
+    pages: () => plugins.at(points.settings, focused()).map(item => ({
+      ...face(item), mount: root => plugins.renderExtension(root, item),
+    })),
     mark: () => doc.boards.filter(b => b.canvas.id !== doc.selected).map(b => center.mark(b.canvas.id)).find(Boolean),
     unread: center.unread,
     invoke(id, anchor) {
@@ -158,6 +173,10 @@ export function mountShell(root: HTMLElement, options: Options) {
         case ids.sessions: find(undefined, anchor); break
         case ids.search: find(); break
         case ids.newSession: newChat(); break
+        default: {
+          const item = plugins.at(points.bars, focused()).find(entry => entry.contribution.id === id)
+          if (item) plugins.invoke(item, { tab: focused() })
+        }
       }
     },
   })
@@ -167,6 +186,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     search: () => find(), history: () => find(), newChat,
     toggle: chrome.toggle, settings: chrome.edit, mode,
   })
+  const extensions = contributedCommands(plugins, keys.registry, focused)
   const host: PluginWindow = {
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },
     status(ids: ReadonlySet<string>, title: string, status: string) {
@@ -183,6 +203,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     current: focused,
     open: tab => canvas.open(tab),
     notify: message => toast(message),
+    publish(id, title, message) { center.push(id, title, message) },
     dialog(title, mount) {
       const root = el('div', 'oa-plugin-body')
       const close = button('关闭', layers.close, 'general/close')
@@ -194,6 +215,8 @@ export function mountShell(root: HTMLElement, options: Options) {
   const detach = plugins.attach(host, () => {
     document.dispatchEvent(new Event('oa:menu.dismiss'))
     layers.close()
+    extensions.sync()
+    chrome.draw(true)
     canvas?.refreshExtensions()
   })
   tone(board().canvas.color)
@@ -223,7 +246,8 @@ export function mountShell(root: HTMLElement, options: Options) {
         const existing = openTabs(doc).find(t => t.target?.agentId === target.agentId)
         if (existing) return reveal(existing.id)
       }
-      canvas.open({ ...tab, kind: 'oa:chat' })
+      if (tab.target) canvas.open({ ...tab, kind: 'oa:chat' })
+      else newChat()
     },
     dispose() {
       detach()
@@ -231,6 +255,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       document.dispatchEvent(new Event('oa:menu.dismiss'))
       document.dispatchEvent(new Event('oa:dialog.dismiss'))
       center.dispose()
+      extensions.clear()
       keys.dispose()
       chrome.dispose()
       canvas.dispose()

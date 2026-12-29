@@ -92,3 +92,51 @@ test('revoking a view removes subscriptions and blocks stale model commands but 
   assert.equal(listeners, 0)
   assert.equal(model.getSnapshot().draft, 'kept')
 })
+
+test('a public action consumer is absent without an implementation and comes back without reinstallation', async () => {
+  const test = harness()
+  const point = 'oa:user.launch.go'
+  const owner = record('launch', [{ kind: 'bar', id: 'oa:user.launch.button', point: points.bars, action: point }], [points.bars])
+  owner.manifest.points = [{ id: point, kind: 'action', mode: 'first', replaceable: true }]
+  const provider = record('provider', [{ kind: 'action', id: 'oa:user.provider.go', point, text: 'done' }], [point])
+  provider.manifest.requires = [owner.manifest.id]
+  await test.send([owner])
+  assert.equal(test.host.at(points.bars).length, 0)
+  await test.send([provider, owner])
+  assert.equal(test.host.at(points.bars).length, 1)
+  await test.send([owner])
+  assert.equal(test.host.at(points.bars).length, 0)
+  await test.dispose()
+})
+
+test('disabled official components are absent on first load and are independently restartable', async () => {
+  const manifest = {
+    id: 'oa:chat', name: 'Chat', version: '1.0.0', permissions: [], apis: [],
+    contributes: [{ id: points.newChat, kind: 'action' as const, point: points.newChat }],
+  }
+  let starts = 0
+  let stops = 0
+  const host = createPluginHost({ add() { throw new Error() }, reconnect() {} }, [{
+    manifest, activate(ctx) {
+      starts++
+      ctx.action(points.newChat, () => true)
+      return () => { stops++ }
+    },
+  }])
+  const state = (enabled: boolean): PluginCatalog => ({
+    revision: 1, apis: [], preferences: {},
+    plugins: [{ manifest, priority: 0, kind: 'official', enabled, state: enabled ? 'active' : 'disabled' }],
+  })
+  host.prepare(state(false))
+  assert.equal(starts, 0)
+  host.prepare(state(true))
+  host.prepare(state(true))
+  assert.equal(starts, 1)
+  host.prepare(state(false))
+  assert.equal(stops, 1)
+  await assert.rejects(host.dispatch(points.newChat))
+  host.prepare(state(true))
+  assert.equal(await host.dispatch(points.newChat), true)
+  host.dispose()
+  assert.equal(stops, 2)
+})

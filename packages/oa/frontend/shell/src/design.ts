@@ -22,7 +22,10 @@ export function arrange(doc: Layout, id: string | undefined, bars: BarLayout) {
   return updateBoard(doc, id, board => ({ ...board, bars: follows ? undefined : bars }))
 }
 
+export type ExtensionPage = { id: string; label: string; glyph: string; mount(root: HTMLElement): { dispose(): void } }
+
 type DesignHost = {
+  pages?(): ExtensionPage[]
   get(): Layout
   set(doc: Layout): void
   panels: Panels
@@ -91,7 +94,7 @@ export function pictureContents(item?: Board) {
   return scene
 }
 
-/** The only installed settings page is the canvas's own design page. */
+/** The protected canvas page and the current set of registered pages share one settings panel. */
 export function design(host: DesignHost, editor: (root: HTMLElement, item: Board | undefined,
   layout: BarLayout, put: (next: BarLayout) => void) => void) {
   let selected: string | undefined = host.get().selected
@@ -105,17 +108,52 @@ export function design(host: DesignHost, editor: (root: HTMLElement, item: Board
   const page = el('div', 'oa-settings-row', icon('canvas-default'), el('span', 'oa-settings-name', '画布设计'))
   page.setAttribute('aria-selected', 'true')
   page.setAttribute('role', 'treeitem')
-  input.oninput = () => { page.hidden = !'画布设计'.includes(input.value.trim()) }
+  const tree = el('div', 'oa-settings-tree', page)
   const nav = el('aside', 'oa-settings-nav', back, el('label', 'oa-settings-field', icon('general/search'), input),
-    el('div', 'oa-settings-tree', page))
+    tree)
   const content = el('div', 'oa-settings-content')
   content.dataset.oaSettingsPage = 'oa:canvas.design'
   const heading = el('header', 'oa-settings-head', el('h2', 'oa-settings-title', '画布设计'))
   const main = el('section', 'oa-settings-main', heading, content)
   const box = el('div', 'oa-settings-layer', shade, el('div', 'oa-settings-panel', nav, main))
   const signal = host.panels.open('oa:canvas.design', box)
+  let selectedPage: { dispose(): void } | undefined
+  function clear() {
+    selectedPage?.dispose()
+    selectedPage = undefined
+    for (const item of tree.children) item.setAttribute('aria-selected', 'false')
+    content.replaceChildren()
+  }
+  signal.addEventListener('abort', clear, { once: true })
+  input.oninput = () => {
+    for (const node of tree.querySelectorAll<HTMLElement>('[role=treeitem]')) node.hidden = !node.textContent?.includes(input.value.trim())
+  }
+  page.tabIndex = 0
+  page.onclick = () => {
+    clear()
+    page.setAttribute('aria-selected', 'true')
+    content.dataset.oaSettingsPage = 'oa:canvas.design'
+    heading.firstElementChild!.textContent = '画布设计'
+    refresh()
+  }
+  page.onkeydown = (event) => { if (event.key === 'Enter') page.click() }
+  for (const contribution of host.pages?.() ?? []) {
+    const node = el('div', 'oa-settings-row', icon(contribution.glyph), el('span', 'oa-settings-name', contribution.label))
+    node.setAttribute('role', 'treeitem')
+    node.dataset.oaPluginPage = contribution.id
+    node.tabIndex = 0
+    node.onclick = () => {
+      clear()
+      node.setAttribute('aria-selected', 'true')
+      content.dataset.oaSettingsPage = contribution.id
+      heading.firstElementChild!.textContent = contribution.label
+      try { selectedPage = contribution.mount(content) } catch { page.click() }
+    }
+    node.onkeydown = (event) => { if (event.key === 'Enter') node.click() }
+    tree.append(node)
+  }
   function refresh() {
-    if (signal.aborted) return
+    if (signal.aborted || selectedPage) return
     const doc = host.get()
     const defaults = doc.defaults ?? factory
     const item = doc.boards.find(board => board.canvas.id === selected)

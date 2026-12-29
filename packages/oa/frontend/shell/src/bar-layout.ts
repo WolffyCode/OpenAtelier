@@ -115,6 +115,8 @@ export function layoutOf(value: unknown): BarLayout | undefined {
   const [top, left, right, bottom] = rows as [BarRow, BarRow, BarRow, BarRow]
   const layout = { top, left, right, bottom }
   const ids = BAR_EDGES.flatMap(edge => idsOn(layout[edge]))
-  if (new Set(ids).size !== ids.length || ids.some(id => !Object.values(BAR_BUTTON_IDS).some(key => key === id))) return
+  if (new Set(ids).size !== ids.length ||
+    ids.some(id => !Object.values(BAR_BUTTON_IDS).some(key => key === id) &&
+    !/^oa:user\.[a-z][a-z0-9-]{0,62}\.[a-zA-Z0-9._-]+$/u.test(id))) return
   return layout
 }
