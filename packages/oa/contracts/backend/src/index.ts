@@ -1,4 +1,5 @@
 /** OpenAtelier backend protocol. Native payloads are type-only imports. */
+export { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 export { BackendError, publicError, remoteError, restoreError, type ErrorCode, type RemoteError } from './errors.ts'
 export {
   openTabs, validLayoutTabs, validCanvasTabs, validTab, tabKind, layoutId, type OpenTabs, type TabRecord, type LinkRule,
