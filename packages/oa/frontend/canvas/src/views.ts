@@ -11,6 +11,9 @@ interface View {
   instance?: ComponentView
   kind: string
   shown: boolean
+  /** The zoom the tab is drawn at, and the last one it was told. */
+  zoom?: number
+  givenZoom?: number
   problem?: { reason: Unavailable; recover?: { label:string;run():void } }
   archived?: boolean
   errorKey?: string
@@ -39,6 +42,19 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   const pictures = new Map<string, HTMLCanvasElement>()
   let tier: ZoomTier = 'normal'
   let dragged: { tab: string } | undefined
+  let zoomFrame = 0
+  function giveZoom(view: View) {
+    if (view.zoom === undefined) return
+    view.givenZoom = view.zoom
+    view.instance?.onZoom?.(view.zoom)
+  }
+  /** Several wheel events can arrive within one frame. Only the last zoom of the frame is given. */
+  function giveZooms() {
+    zoomFrame ||= requestAnimationFrame(() => {
+      zoomFrame = 0
+      for (const view of views.values()) if (view.shown && view.zoom !== view.givenZoom) giveZoom(view)
+    })
+  }
   function hide(view: View) {
     if (!view.shown) return
     view.shown = false
@@ -200,10 +216,12 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       }
       const moved = view.body.parentNode !== frame.body
       if (moved) frame.body.replaceChildren(view.body)
+      view.zoom = zoom
       if (inView && (moved || !view.shown)) {
         view.shown = true
+        giveZoom(view)
         view.instance?.onShow?.()
-      }
+      } else if (inView && view.zoom !== view.givenZoom) giveZooms()
     }
     for (const [id,view] of views) {
       if (!retained.has(id)) release(id,view)
@@ -213,6 +231,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
 
   function dispose() {
     dragged = undefined
+    cancelAnimationFrame(zoomFrame)
+    zoomFrame = 0
     for (const [id,view] of views) release(id,view)
     for (const frame of frames.values()) frame.dispose()
     frames.clear()

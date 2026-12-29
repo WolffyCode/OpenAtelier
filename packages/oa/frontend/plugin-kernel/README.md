@@ -67,6 +67,8 @@ oa plugins enable --id oa:user.notes
 
 返回的对象还可以实现 `onShow()` 和 `onHide()`。换到别的页签、卡片移出视野或缩成色块时，显示中的界面会收到一次 `onHide()`。隐藏不是卸载；清理工作放在 `dispose()` 中。
 
+`onZoom(zoom)` 告诉界面画布现在把它画成几倍，1 是原大。每次 `onShow()` 之前先收到一次，显示期间倍数变了再收到，每帧最多一次；隐藏时不会收到。放大到整个窗口的卡片是 1 倍。
+
 ## 模型和命令
 
 `context.model(id, factory)` 注册模型池。自定义页签用页签标识加 `.model` 声明模型扩展点。模型池实现 `reconcile(tabs)`、`model(tab)` 和 `dispose()`，用 `exposed` 列出界面能调用的方法或命令组，例如 `['getSnapshot', 'subscribe', 'commands']`。界面卸载后，保留下来的方法和嵌套命令都不能再用。替换界面不替换模型。

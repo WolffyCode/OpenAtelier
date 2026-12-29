@@ -85,7 +85,11 @@ const packages = {
     test: 'vitest run --maxWorkers=2',
   },
   'backend-core/configuration': {
-    fileImports: { 'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'] },
+    fileImports: {
+      'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
+      'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
+      'tests/login-output.test.ts': ['node:child_process'],
+    },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
@@ -148,7 +152,12 @@ const packages = {
   },
   'frontend/ui-base': frontend(ui, [plugin]),
   'frontend/card': frontend(card, [contract, ui], true),
-  'frontend/canvas': frontend(canvas, [contract, ui, card], true),
+  'frontend/canvas': {
+    ...frontend(canvas, [contract, ui, card], true),
+    devDependencies: { esbuild: '0.25.12', 'playwright-core': '1.65.2' },
+    tests: [contract, ui, card, ...nodeTests, 'vitest', 'esbuild', 'playwright-core'],
+    test: 'vitest run --maxWorkers=2 && node --test --test-concurrency=1 tests/views/*.test.ts',
+  },
   'frontend/plugin-kernel': {
     ...frontend(kernel, [contract, plugin, ui, canvas]),
     imports: [contract, plugin, ui],
