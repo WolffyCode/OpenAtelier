@@ -1,0 +1,119 @@
+import type { Records } from './records.ts'
+import type { Palette, TerminalCreate, TerminalReply } from '../protocol.ts'
+import { Session, type ShellHost } from './session.ts'
+
+const undoMs = 8000
+export type Roster = Extract<TerminalReply, { type: 'roster' }>
+
+interface Slot {
+  session: Session
+  saved: boolean
+  timer?: NodeJS.Timeout
+  closing?: Promise<void>
+}
+
+/** Lives with the PTYs, not with any one backend connection. */
+export class Registry {
+  private readonly slots = new Map<string, Slot>()
+  private readonly host: ShellHost
+  private readonly records: Records
+  private readonly changed: (roster: Roster) => void
+  private tabs: Set<string> | null = null
+  private stopping = false
+  private palette!: Palette
+
+  constructor(host: ShellHost, records: Records, changed: (roster: Roster) => void) {
+    this.host = host
+    this.records = records
+    this.changed = changed
+  }
+
+  private snapshot(): Roster {
+    const roster: Roster = { type: 'roster', items: [], hidden: [] }
+    for (const [id, slot] of this.slots) {
+      if (slot.timer || slot.closing) roster.hidden.push(id)
+      else roster.items.push(slot.session.info)
+    }
+    return roster
+  }
+
+  setPalette(palette: Palette) {
+    this.palette = palette
+    for (const slot of this.slots.values()) slot.session.setPalette(palette)
+  }
+
+  setTabs(tabs: string[] | null) {
+    this.tabs = tabs && new Set(tabs)
+    for (const [id, slot] of this.slots) {
+      if (slot.closing) continue
+      if (!this.tabs || this.tabs.has(id)) {
+        if (this.tabs) slot.saved = true
+        clearTimeout(slot.timer)
+        delete slot.timer
+      } else if (slot.saved && !slot.timer) {
+        this.removed(id, slot)
+      }
+    }
+    this.changed(this.snapshot())
+  }
+
+  private removed(id: string, slot: Slot) {
+    // Only a live shell can be kept for undo. Hidden IDs still occupy a running slot.
+    if (slot.session.info.state === 'running') this.countdown(id, slot)
+    else this.finish(id)
+  }
+
+  private finish(id: string) {
+    void this.close(id).catch(() => this.records.log('终端收尾失败'))
+  }
+
+  private countdown(id: string, slot: Slot) {
+    clearTimeout(slot.timer)
+    slot.timer = setTimeout(() => this.finish(id), undoMs)
+  }
+
+  get(id: string, renew = false) {
+    const slot = this.slots.get(id)
+    if (!slot || slot.closing) throw new Error('终端不存在')
+    // An attach can arrive before the restored tab is saved, or from a stale window.
+    if (renew && slot.timer) this.countdown(id, slot)
+    return slot.session
+  }
+
+  async create(options: TerminalCreate, full: boolean) {
+    const { id } = options
+    const prior = this.slots.get(id)
+    if (prior?.closing) await prior.closing
+    if (this.stopping) throw new Error('终端进程正在退出')
+    if (!this.slots.has(id)) {
+      const session = new Session(this.host, this.records, options, this.palette, full, () => {
+        const slot = this.slots.get(id)
+        if (slot?.timer && slot.session.info.state !== 'running') return this.finish(id)
+        this.changed(this.snapshot())
+      })
+      this.slots.set(id, { session, saved: this.tabs?.has(id) ?? false })
+      this.changed(this.snapshot())
+    }
+    const session = this.get(id, true)
+    await session.ready
+    return session.info
+  }
+
+  async close(id: string) {
+    const slot = this.slots.get(id)
+    if (!slot) return
+    if (slot.closing) return slot.closing
+    clearTimeout(slot.timer)
+    slot.closing = slot.session.close().then(() => {
+      this.slots.delete(id)
+      this.changed(this.snapshot())
+    })
+    this.changed(this.snapshot())
+    return slot.closing
+  }
+
+  async dispose() {
+    this.stopping = true
+    await Promise.all([...this.slots.keys()].map(id => this.close(id)))
+  }
+}

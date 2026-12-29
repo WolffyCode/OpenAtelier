@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { readLines } from './lines.ts'
 import { failure, GuardError } from './errors.ts'
 
 const socketPathBytes = 103
 
-export function endpoint(root: string) {
-  const path = join(root, 'run', 'guard', randomUUID().slice(0, 8) + '.sock')
-  if (Buffer.byteLength(path) > socketPathBytes) throw new GuardError('OA_DATA_ROOT 太长，本机连接地址不能超过 103 字节')
+export function endpoint(root: string, directory: 'guard' | 'terminal' = 'guard') {
+  const path = join(root, 'run', directory, randomUUID().slice(0, 8) + '.sock')
+  if (Buffer.byteLength(path) > socketPathBytes) throw new GuardError(`OA_DATA_ROOT 太长，本机连接地址不能超过 ${socketPathBytes} 字节`)
   return path
 }
 
@@ -24,9 +24,8 @@ export function closed(socket: Socket) {
 }
 
 export function serve<T>(socket: Socket, handle: (request: T) => Promise<unknown>) {
-  const lines = createInterface({ input: socket })
-  lines.on('error', () => socket.destroy())
-  lines.on('line', async (line) => {
+  socket.on('error', () => socket.destroy())
+  readLines(socket, async (line) => {
     let id: number | undefined
     try {
       const request = JSON.parse(line)
@@ -48,9 +47,8 @@ export class Channel {
   constructor(path: string) {
     this.socket = connect(path)
     this.done = closed(this.socket)
-    const lines = createInterface({ input: this.socket })
-    lines.on('error', error => this.rejectAll(error))
-    lines.on('line', line => this.reply(line))
+    this.socket.on('error', error => this.rejectAll(error))
+    readLines(this.socket, line => this.reply(line))
     void this.done.then(() => this.rejectAll(new GuardError('连接已断开')))
   }
 

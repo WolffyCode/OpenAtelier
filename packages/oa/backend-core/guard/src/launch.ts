@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { writeSync } from 'node:fs'
-import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
+import { readLines } from './lines.ts'
 import { GuardError } from './errors.ts'
 
 export async function startup<T>(): Promise<T> {
@@ -33,14 +33,17 @@ export function launch<T>(entry: URL, options: unknown, env: NodeJS.ProcessEnv, 
   child.stdin!.end(JSON.stringify(options))
   const pipe = child.stdio[3]
   if (!(pipe instanceof Readable)) throw new GuardError('无法读取启动结果')
-  const lines = createInterface({ input: pipe })
-  lines.once('error', result.reject)
-  lines.once('line', (line) => {
-    const message = JSON.parse(line)
-    if (message.error) result.reject(new GuardError(message.error))
-    else result.resolve(message)
+  pipe.once('error', result.reject)
+  pipe.once('close', () => result.reject(new GuardError('进程启动时退出')))
+  readLines(pipe, (line) => {
+    try {
+      const message = JSON.parse(line)
+      if (message.error) result.reject(new GuardError(message.error))
+      else result.resolve(message)
+    } catch {
+      result.reject(new GuardError('无法读取启动结果'))
+    }
   })
-  lines.once('close', () => result.reject(new GuardError('进程启动时退出')))
   const opened = result.promise.finally(() => pipe.destroy())
   return { child, opened, exited }
 }

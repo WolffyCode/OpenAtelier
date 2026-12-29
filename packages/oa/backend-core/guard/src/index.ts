@@ -6,6 +6,8 @@ import { launch } from './launch.ts'
 import type { Identity } from './process.ts'
 import type { Command, Launch, Opened, Program } from './types.ts'
 
+export { readLines } from './lines.ts'
+export { endpoint } from './channel.ts'
 export { alive, identity, processes, readProcesses, signal, waitForEmpty, type Identity, type ProcessRow } from './process.ts'
 export { sessionLeaders, sessionSize, type SessionLeader, type SessionSignal } from './session.ts'
 export type { Context, Decision, ExitObservation, Launch, Opened, Opening, Program, Worker } from './types.ts'
