@@ -12,7 +12,7 @@ type Owned = {
 }
 export function chatKey(tab: Pick<TabRecord, 'id' | 'target'>): string {
   const target = tab.target
-  return target ? JSON.stringify([target.instanceId, target.workspaceId, target.agentId]) : 'draft/' + tab.id
+  return target ? JSON.stringify([target.instanceId, target.agentId]) : 'draft/' + tab.id
 }
 
 function draft(tab: TabRecord) {
@@ -48,7 +48,7 @@ function changed(old: ChatState, state: ChatState) {
     old.choices.draft.provider !== state.choices.draft.provider || old.session.target !== state.session.target
 }
 
-/** Per-window pool. Tab disposal never stops an agent. No identity is shared across workspaces. */
+/** Per-window pool. Tab disposal never stops an agent. Workspace placement can change without changing the agent. */
 export class Sessions {
   readonly exposed = ['getSnapshot', 'subscribe', 'commands']
 
@@ -76,7 +76,7 @@ export class Sessions {
       const old = prior
       prior = state
       const target = state.session.target ?? undefined
-      if (state.session.target !== old.session.target) {
+      if (!old.session.target && target) {
         this.entries.delete(key)
         key = chatKey({ id: tab.id, target })
         this.entries.set(key, owner)

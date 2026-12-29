@@ -33,9 +33,9 @@ test('two tabs share a native model, draft and lifetime while another agent is i
   assert.equal(count, 0)
 })
 
-test('draft and native identities cannot alias across workspaces or instances', () => {
+test('native identities survive workspace moves but never alias drafts or other instances', () => {
   assert.notEqual(chatKey(a), chatKey({ ...a, target: { ...target, instanceId: 'other' } }))
-  assert.notEqual(chatKey(a), chatKey({ ...a, target: { ...target, workspaceId: 'other' } }))
+  assert.equal(chatKey(a), chatKey({ ...a, target: { ...target, workspaceId: 'other' } }))
   assert.notEqual(chatKey(a), chatKey({ id: chatKey(a) }))
   assert.notEqual(chatKey({ id: 'one' }), chatKey({ id: 'two' }))
 })
@@ -189,4 +189,34 @@ test('an unsent message restores its text and error identity without persisting 
   assert.equal(second.getSnapshot().composer.unsent, 'first')
   assert.equal(second.getSnapshot().composer.error?.code, 'notSent')
   assert.equal(fresh.sends.length, 0)
+})
+
+test('the native workspace replaces missing or stale tab metadata on every shared tab without reattaching', async (t) => {
+  const { fixture, flush, target } = await import('../model/fixtures.ts')
+  const f = fixture()
+  const updates: unknown[] = []
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+    patch(ids, patch) { updates.push([[...ids], patch.target]) }, status() {},
+  })
+  t.after(() => pool.dispose())
+  const { workspaceId, ...identity } = target
+  const first = { ...a, target: identity }
+  const second = { ...b, target: { ...identity, workspaceId: 'stale' } }
+  pool.reconcile([first, second])
+  const model = pool.model(first)!
+  await model.connect(f.backend)
+  assert.equal(model.getSnapshot().session.error, null)
+  assert.equal(pool.model(second), model)
+  const moved = { ...agent, workspaceId: 'other' }
+  f.feeds[0]!.snapshot(moved)
+  await flush()
+  assert.equal(model.getSnapshot().session.agent, moved)
+  const { workspaceId: removed, ...withoutWorkspace } = agent
+  f.feeds[0]!.snapshot(withoutWorkspace)
+  await flush()
+  assert.equal(model.getSnapshot().session.agent, withoutWorkspace)
+  assert.deepEqual(updates, [[['one', 'two'], target], [['one', 'two'], { ...identity, workspaceId: 'other' }],
+    [['one', 'two'], identity]])
+  assert.equal(f.feeds.length, 1)
+  assert.equal(f.feeds[0]?.releases, 0)
 })

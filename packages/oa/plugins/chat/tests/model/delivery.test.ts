@@ -203,7 +203,7 @@ test('stop is single-flight through the terminal event, including natural comple
   assert.equal(sends.length, 1)
 })
 
-test('unavailable providers, missing agents, mismatched instances, workspaces and agents block writes', async () => {
+test('unavailable providers, missing agents, mismatched instances and agents block writes', async () => {
   const model = createChatModel({ target })
   const f = fixture()
   for (const wrong of [{ instanceId: 'other' }]) {
@@ -211,7 +211,7 @@ test('unavailable providers, missing agents, mismatched instances, workspaces an
     assert.equal(model.getSnapshot().session.error?.code, 'oa:error.forbidden')
   }
   assert.equal(f.calls.length, 0)
-  for (const wrong of [null, { ...agent, id: 'other' }, { ...agent, workspaceId: 'other' }]) {
+  for (const wrong of [null, { ...agent, id: 'other' }]) {
     await model.connect({ ...f.backend, [methods.get]: async () => wrong && { agent: wrong, project: null } })
     model.commands.composer.setText('saved')
     await model.commands.composer.send()

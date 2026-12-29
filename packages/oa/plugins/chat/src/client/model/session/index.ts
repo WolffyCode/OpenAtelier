@@ -61,11 +61,12 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
 
   function snapshot(agent: AgentSnapshotPayload) {
     const target = read().session.target
-    if (!target || agent.id !== target.agentId || agent.workspaceId !== target.workspaceId) {
-      throw new BackendError('oa:error.forbidden')
-    }
+    if (!target || agent.id !== target.agentId) throw new BackendError('oa:error.forbidden')
+    const { workspaceId, ...identity } = target
+    const current = agent.workspaceId === workspaceId ? target
+      : agent.workspaceId === undefined ? identity : { ...identity, workspaceId: agent.workspaceId }
     batch(() => {
-      write({ agent })
+      write({ agent, target: current })
       for (const part of parts) part.snapshot?.(agent)
     })
   }

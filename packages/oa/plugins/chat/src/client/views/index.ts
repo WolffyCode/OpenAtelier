@@ -13,7 +13,7 @@ export const chatTile = {
   same(present: Addressable, incoming: Addressable) {
     const a = present.target
     const b = incoming.target
-    return !!a && !!b && a.agentId === b.agentId && a.workspaceId === b.workspaceId && a.instanceId === b.instanceId
+    return !!a && !!b && a.agentId === b.agentId && a.instanceId === b.instanceId
   },
 } as const
 /** Only an independently addressed child agent can open as a conversation. */
