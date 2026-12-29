@@ -115,3 +115,27 @@ test('a crashing backend loses registrations immediately and survives restart on
   await assert.rejects(invoke(crash, {}), { code: 'oa:error.not-found' })
   assert.equal((await plugins.catalog()).plugins[0]?.state, 'active')
 })
+
+test('disabling a caller releases its idle public feed without waiting for another event', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const watch = 'oa:user.listener.watch'
+  const changes = 'oa:sample.changes'
+  const listener = stage('listener', {
+    permissions: ['oa:backend.run', watch, 'oa:agents.read'], apis: [action(watch, true)],
+  }, `export default { '${watch}': async function* (_,ctx) { yield* ctx.subscribe('${changes}',{}) } }`)
+  let releases = 0
+  const f = await setup(t, root, [{
+    kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
+    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { releases++ } }),
+  }])
+  await install(listener)
+  const { plugins } = await f.connect()
+  const stream = plugins.subscribe(watch)
+  const reader = stream[Symbol.asyncIterator]()
+  assert.deepEqual(await reader.next(), { value: 42, done: false })
+  assert.equal(releases, 0)
+  await invoke(apiIds.disable, { id: listener })
+  assert.equal(releases, 1)
+  await stream.release()
+  assert.equal(releases, 1)
+})

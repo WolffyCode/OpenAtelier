@@ -72,7 +72,7 @@ test('WebSocket requires the exact origin, authority, path and a session from th
   }
 })
 
-test('strict first frame, unique IDs, binary, unknown methods and extra fields close with 1002', async (t) => {
+test('strict first frame, binary, unknown methods and extra fields close with 1002', async (t) => {
   const f = await setup(t)
   await f.connect()
   for (const [negotiated, frame] of [
@@ -80,7 +80,6 @@ test('strict first frame, unique IDs, binary, unknown methods and extra fields c
     [false, Buffer.from(JSON.stringify(hello))], [true, hello], [true, { ...bootstrap, method: 'dsh:chat.send' }],
     [true, { ...bootstrap, method: 'chat.send' }], [true, { ...bootstrap, method: 'constructor' }],
     [true, { ...bootstrap, extra: true }], [true, { ...bootstrap, method: methods.watch }],
-    [true, bootstrap],
   ] as const) {
     const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
     await once(ws, 'open')
@@ -133,4 +132,36 @@ test('a close on a different connection cannot release an active observation wit
   await stream.release()
   await f.watches[0]!.released
   assert.equal(f.watches[0]!.count(), 1)
+})
+
+test('only outstanding calls and subscriptions reserve identifiers', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  for (const mode of ['call', 'watch']) {
+    const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+    await once(ws, 'open')
+    const send = (frame: object) => ws.send(JSON.stringify(frame))
+    const receive = async () => JSON.parse(String((await once(ws, 'message'))[0]))
+    send(hello)
+    assert.deepEqual(await receive(), hello)
+    for (let n = 0; n < 2; n++) {
+      send(bootstrap)
+      assert.equal((await receive()).ok, true)
+    }
+    const hold = Promise.withResolvers<void>()
+    const original = f.backend[methods.bootstrap]
+    if (mode === 'watch') {
+      send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
+      assert.equal((await receive()).ok, true)
+      send({ type: 'oa:stream.open', method: methods.watch, subscriptionId: bootstrap.requestId, args: [[a]] })
+      assert.equal((await receive()).type, 'oa:stream.item')
+    } else {
+      f.backend[methods.bootstrap] = async () => { await hold.promise; return f.summary }
+      send(bootstrap)
+    }
+    send(bootstrap)
+    assert.equal((await once(ws, 'close'))[0], 1002)
+    f.backend[methods.bootstrap] = original
+    hold.resolve()
+  }
 })

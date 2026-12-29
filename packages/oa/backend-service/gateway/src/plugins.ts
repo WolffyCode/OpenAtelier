@@ -1,12 +1,14 @@
 /** One routing decision for the browser, the authenticated CLI and each managed backend. */
 import {
-  BackendError, methods, type Backend, type PluginEndpoint, type PluginStream,
+  BackendError, type Open, type PluginEndpoint, type PluginStream,
 } from '@openatelier/contracts-backend'
 import {
-  apiIds, PluginContractError, validateValue, type Json, type PluginManifest, type PluginRecord,
+  apiIds, PluginContractError, validateValue, type ApiDeclaration, type Json, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
 import { createPluginManager } from '@openatelier/backend-core-plugin-manager'
 import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
+import type { Access } from './access.ts'
+import { listen } from './streams.ts'
 import { commandSocket } from './cli.ts'
 
 type Caller = 'cli' | 'web' | 'settings' | PluginRecord
@@ -16,16 +18,16 @@ function boundary(error: unknown) {
 }
 
 /** Begin with trusted public capabilities and an explicit list of official providers. */
-export async function pluginService(root: string, official: PluginManifest[], backend: Backend) {
+export async function pluginService(root: string, official: PluginManifest[], access: Access) {
   let closing = false
   const manager = createPluginManager(root, official, ({ record, source, failed }) => launchPlugin({
     manifest: record.manifest, source, failed, service: endpoint(record),
-  }))
+  }), [...access.table.values()].flatMap(row => 'api' in row ? [row.api] : []))
 
-  function resolve(caller: Caller, id: string, input: unknown, stream: boolean) {
+  function resolve(caller: Caller, id: string, input: unknown, type: ApiDeclaration['type']) {
     if (closing) throw new BackendError('oa:error.offline')
     const { provider, api, process } = manager.lookup(id)
-    if (stream !== !!api.stream) throw new BackendError('oa:error.unsupported')
+    if (type !== api.type) throw new BackendError('oa:error.unsupported')
     if (api.permission === 'oa:plugins.manage' && id !== apiIds.list && caller !== 'cli' && caller !== 'settings') throw new BackendError('oa:error.forbidden')
     if (caller === 'settings' && (provider.kind !== 'public' || api.permission !== 'oa:plugins.manage' || id === apiIds.list)) {
       throw new BackendError('oa:error.forbidden')
@@ -43,11 +45,10 @@ export async function pluginService(root: string, official: PluginManifest[], ba
 
   async function invoke(caller: Caller, id: string, input: unknown, revisionSeen?: number, bundle?: unknown) {
     try {
-      const { provider, api, process, args } = resolve(caller, id, input, false)
+      const { provider, api, process, args } = resolve(caller, id, input, 'call')
       let value: unknown
       if (provider.kind === 'public') {
-        if (id === apiIds.bootstrap) value = await backend[methods.bootstrap]()
-        else if (id === apiIds.history) value = await backend[methods.history]()
+        if (api.permission !== 'oa:plugins.manage') value = await access.publicCall(id, args)
         else if (id === apiIds.list) value = manager.catalog(caller === 'cli')
         else value = await manager.manage(id, args as Parameters<typeof manager.manage>[1], revisionSeen, bundle)
       } else {
@@ -65,19 +66,26 @@ export async function pluginService(root: string, official: PluginManifest[], ba
       invoke: (id, input) => invoke(caller, id, input),
       subscribe(id, input): PluginStream<Json> {
         try {
-          const { provider, api, process, args } = resolve(caller, id, input, true)
-          if (!process) throw new BackendError('oa:error.unavailable')
-          const stream = process.subscribe(id, args)
+          const { provider, api, process, args } = resolve(caller, id, input, 'subscribe')
+          const row = access.table.get(id)
+          const stream = row?.kind === 'feed' ? listen(row.source(args)) : process?.subscribe(id, args)
+          if (!stream) throw new BackendError('oa:error.unavailable')
+          let done: Promise<void> | undefined
+          function release(): Promise<void> {
+            untrack?.()
+            return done ??= stream!.release()
+          }
+          const untrack = typeof caller === 'string' ? undefined : manager.track(caller, release)
           return {
-            release: () => stream.release(),
+            release,
             async *[Symbol.asyncIterator]() {
               try {
                 for await (const value of stream) {
                   if (typeof caller !== 'string' && !manager.allowed(caller)) break
-                  if (!manager.allowed(provider)) break
+                  if (provider.kind === 'user' && !manager.allowed(provider)) break
                   yield validateValue(api.output, value)
                 }
-              } catch (error) { throw boundary(error) } finally { await stream.release() }
+              } catch (error) { throw boundary(error) } finally { await release() }
             },
           }
         } catch (error) { throw boundary(error) }
@@ -109,6 +117,18 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     changes: manager.changes,
     invoke: (id: string, input: unknown) => invoke('web', id, input),
     subscribe: endpoint('web').subscribe,
+    connect(id: string, input: unknown, out: Parameters<Open<Json, Json, Json>>[1]) {
+      try {
+        const { api, args } = resolve('web', id, input, 'duplex')
+        const row = access.table.get(id)
+        if (row?.kind !== 'duplex') throw new BackendError('oa:error.unsupported')
+        return row.open(args, {
+          send(value) { out.send(validateValue(api.output, value)) },
+          end: out.end,
+          get buffered() { return out.buffered },
+        })
+      } catch (error) { throw boundary(error) }
+    },
     module: manager.module,
     async close() {
       closing = true

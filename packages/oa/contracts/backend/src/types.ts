@@ -94,9 +94,9 @@ export type Result<M extends CallMethod> = Awaited<ReturnType<Backend[M]>>
 /** Both peers send this frame before accepting traffic. */
 export type HelloFrame = { type: 'oa:hello'; protocol: typeof protocol }
 /** Discriminating by method narrows the tuple at the dispatch site. */
-export type CallFrame = {
-  [M in CallMethod]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
-}[CallMethod]
+export type CallFrame<Name extends CallMethod = CallMethod> = {
+  [M in Name]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
+}[Name]
 /** A subscription ID belongs only to the connection that opened it. */
 export type OpenFrame<Name extends string = typeof methods.watch, Arguments = Args<typeof methods.watch>> = { type: 'oa:stream.open'; subscriptionId: string; method: Name; args: Arguments }
 /** Releases one subscription without cancelling the agent. */

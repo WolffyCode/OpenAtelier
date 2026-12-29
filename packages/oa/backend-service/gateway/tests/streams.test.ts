@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { test, type TestContext } from 'node:test'
+import { BackendError, methods, type Open } from '@openatelier/contracts-backend'
+import type { Json } from '@openatelier/contracts-plugin'
+import type { Binding } from '../src/index.ts'
+import { setup } from './fixture.ts'
+
+const schema = { permission: 'oa:agents.read', summary: 'test', input: { type: 'object' }, output: { type: 'integer' } } as const
+const feed = 'oa:sample.feed'
+const duplex = 'oa:sample.duplex'
+const call = 'oa:sample.call'
+
+async function fixture(t: TestContext) {
+  const root = realpathSync(mkdtempSync('/tmp/oa-stream-'))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  const error = new BackendError('oa:error.rejected', 'source failed')
+  const state = {
+    version: 0, closed: 0, cancelled: 0, failOnOpen: false, fail: () => {}, changed: () => {},
+    received: [] as Json[], output: undefined as Parameters<Open<Json, Json, Json>>[1] | undefined,
+  }
+  const bindings: Binding[] = [
+    { api: { ...schema, id: call, type: 'call' }, kind: 'own', call: () => state.version },
+    { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', source: () => ({
+      getSnapshot: () => state.version,
+      subscribe(changed, failed) {
+        state.fail = () => failed(error)
+        state.changed = () => { state.version++; changed() }
+        if (state.failOnOpen) state.fail()
+        else state.changed()
+        return () => { state.cancelled++ }
+      },
+    }) },
+    { api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex', open(_, out) {
+      state.output = out
+      return {
+        receive(value) { state.received.push(value); out.send(value) },
+        closed() { state.closed++ },
+      }
+    } },
+  ]
+  const f = await setup(t, root, bindings)
+  const client = await f.connect()
+  return { ...f, client, state, error }
+}
+
+test('feed coalesces complete snapshots, ends on error and releases exactly once even during open', async (t) => {
+  const { client: { plugins }, state, error } = await fixture(t)
+  const source = plugins.subscribe(feed)
+  const reader = source[Symbol.asyncIterator]()
+  assert.deepEqual(await reader.next(), { value: 1, done: false })
+  for (let n = 0; n < 1000; n++) state.changed()
+  assert.equal(await plugins.invoke(call, {}), 1001)
+  assert.deepEqual(await reader.next(), { value: 1001, done: false })
+  state.fail()
+  await assert.rejects(reader.next(), error)
+  await source.release()
+  assert.equal(state.cancelled, 1)
+  state.failOnOpen = true
+  await assert.rejects(plugins.subscribe(feed)[Symbol.asyncIterator]().next(), error)
+  assert.equal(state.cancelled, 2)
+  state.failOnOpen = false
+  const resumed = plugins.subscribe(feed)
+  assert.equal((await resumed[Symbol.asyncIterator]().next()).value, 1002)
+  await resumed.release()
+  const early = plugins.subscribe(feed)
+  await early.release()
+  await t.waitFor(() => assert.equal(state.cancelled, 4))
+  state.changed()
+  assert.equal((await early[Symbol.asyncIterator]().next()).done, true)
+  assert.equal(await plugins.invoke(call, {}), 1004)
+})
+
+test('duplex is ordered and writable only between opened and end, each side can close', async (t) => {
+  const { client, state } = await fixture(t)
+  const port = client.plugins.connect(duplex)
+  assert.throws(() => port.send(0), { code: 'oa:error.conflict' })
+  await port.opened
+  const reader = port[Symbol.asyncIterator]()
+  const values = Array.from({ length: 1000 }, (_, i) => i)
+  for (const value of values) port.send(value)
+  for (const value of values) assert.deepEqual(await reader.next(), { value, done: false })
+  assert.deepEqual(state.received, values)
+  state.output!.end()
+  state.output!.send(-1)
+  assert.equal((await reader.next()).done, true)
+  assert.throws(() => port.send(1), { code: 'oa:error.conflict' })
+  await port.release()
+  assert.equal(state.closed, 1)
+  const next = client.plugins.connect(duplex, {})
+  await next.opened
+  await next.release()
+  assert.throws(() => next.send(1), { code: 'oa:error.conflict' })
+  await t.waitFor(() => assert.equal(state.closed, 2))
+  const last = client.plugins.connect(duplex)
+  await last.opened
+  client.close()
+  await t.waitFor(() => assert.equal(state.closed, 3))
+  assert.throws(() => last.send(1), { code: 'oa:error.conflict' })
+})
+
+test('only declared capabilities are callable by a plugin and invalid input does not retire the peer', async (t) => {
+  const { client, summary, sockets } = await fixture(t)
+  const { backend, plugins } = client
+  for (const method of Object.values(methods)) {
+    if (method === methods.history || method === methods.bootstrap) continue
+    await assert.rejects(plugins.invoke(method, {}), { code: 'oa:error.not-found' })
+  }
+  await assert.rejects(plugins.invoke(call, { forbidden: true }), { code: 'oa:error.invalid' })
+  await assert.rejects(plugins.subscribe(feed, { invalid: true })[Symbol.asyncIterator]().next(), { code: 'oa:error.invalid' })
+  await assert.rejects(plugins.connect(duplex, { invalid: true }).opened, { code: 'oa:error.invalid' })
+  await assert.rejects(backend[methods.send]('invalid', ' ', { messageId: '' }), { code: 'oa:error.invalid' })
+  assert.deepEqual(await backend[methods.bootstrap](), summary)
+  assert.equal(sockets.length, 1)
+})

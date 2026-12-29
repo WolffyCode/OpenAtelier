@@ -169,7 +169,7 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
         return
       case 'oa:stream.item':
         exact(frame, 'type', 'subscriptionId', 'item')
-        if (channels.item(frame.subscriptionId, frame.item)) return
+        if (channels.item(frame.subscriptionId, frame.item) || !streams.has(frame.subscriptionId)) return
         exact(frame.item as object, 'kind', 'value')
         streams.get(frame.subscriptionId)?.push(frame.item as TimelineItem, encoder.encode(text).byteLength)
         return
