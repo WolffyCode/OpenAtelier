@@ -1,3 +1,4 @@
+import { pluginStyles } from './plugin-styles.ts'
 import { surfaces } from './surfaces.ts'
 import { popupStyle, theme } from '@openatelier/frontend-ui-base'
 
@@ -81,8 +82,7 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-window .oa-settings-panel button.oa-design-row[aria-current=true] {background:var(--oa-alias-bg-overlay)}
 .oa-window .oa-settings-panel .oa-settings-back {display:flex;align-items:center;gap:8px}
 .oa-window .oa-settings-content {overflow:auto}
-@media(max-width:920px){.oa-window .oa-settings-panel {grid-template-columns:1fr;width:calc(100vw - 24px)}
-  .oa-window .oa-settings-nav {display:none}
+@media(max-width:920px){.oa-window .oa-settings-panel {width:calc(100vw - 24px)}
   .oa-window .oa-design-page {grid-template-columns:minmax(104px,25%) minmax(365px,1fr)}}
 .oa-find-row, .oa-cv-action {text-align:left;width:100%}
 .oa-chip {display:flex;align-items:center;gap:6px;min-width:0}
@@ -91,4 +91,4 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-window .oa-bar-lifted {pointer-events:none;z-index:9980;position:fixed}
 .oa-window .oa-bar-dropFrame {pointer-events:none;z-index:9970}
 @media(prefers-reduced-motion:reduce){.oa-window,.oa-window * {animation-duration:1ms!important;transition:none!important}}
-` + surfaces
+` + surfaces + pluginStyles

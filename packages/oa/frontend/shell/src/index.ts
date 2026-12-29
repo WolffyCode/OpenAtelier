@@ -1,6 +1,6 @@
 import { points } from '@openatelier/contracts-plugin'
 import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
-import type { LayoutSnapshot } from '@openatelier/contracts-backend'
+import type { LayoutSnapshot, PluginManagement } from '@openatelier/contracts-backend'
 import {
   mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
@@ -14,6 +14,7 @@ import { changeMode } from './design.ts'
 import { search } from './search.ts'
 import { face, groups, contributedCommands } from './extensions.ts'
 import { commands, modes } from './commands.ts'
+import { PluginSettings } from './plugin-settings.ts'
 import { notices } from './notices.ts'
 
 export { shellStyles } from './styles.ts'
@@ -23,6 +24,7 @@ type Options = {
   scope: Pick<LayoutSnapshot, 'instanceId' | 'workspaceId'>
   layout: Layout
   change(layout: Layout): void
+  management: PluginManagement
   plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
 }
@@ -35,6 +37,8 @@ export function mountShell(root: HTMLElement, options: Options) {
   const frame = el('main', 'oa-window', stage)
   root.append(frame)
   const layers = panels(frame)
+  const model = new PluginSettings(options.management)
+  void model.follow()
   const selector = el('button', 'oa-cv-button')
   const titles = new Map<string, string>()
   const states = new Map<string, string>()
@@ -143,7 +147,8 @@ export function mountShell(root: HTMLElement, options: Options) {
   }
   function find(tab?: TabRecord, anchor?: HTMLElement) {
     search({
-      panels: layers, memory, board, actions: [...keys.actions.filter(action => available(action.id)), ...extensions.current()],
+      panels: layers, memory, board, glyph: plugins.glyph,
+      actions: [...keys.actions.filter(action => available(action.id)), ...extensions.current()],
       history: available(ids.sessions) ? plugins.history : undefined,
       extensions: groups(plugins, focused(), layers.close),
       title: t => t.name || titles.get(t.id) || (t.kind === 'oa:chat' ? '新对话' : '新增页签'),
@@ -156,10 +161,17 @@ export function mountShell(root: HTMLElement, options: Options) {
     }, tab || anchor ? 0 : memory.group, tab, anchor)
   }
   const chrome = bars(frame, {
-    board, change, selector, get, set, panels: layers, available,
+    board, change, selector, get, set, panels: layers, available, glyph: plugins.glyph,
+    management: {
+      model, retry: plugins.retry, failed: plugins.failed,
+      count(id) {
+        return doc.boards.reduce((sum, item) => sum + item.canvas.cards.filter(card =>
+          card.tabs.some(tab => tab.kind === id || tab.kind.startsWith(id + '.'))).length, 0)
+      },
+    },
     extensions: () => plugins.at(points.bars, focused()).map(face),
     pages: () => plugins.at(points.settings, focused()).map(item => ({
-      ...face(item), mount: root => plugins.renderExtension(root, item),
+      ...face(item), signal: item.signal, mount: root => plugins.renderExtension(root, item),
     })),
     mark: () => doc.boards.filter(b => b.canvas.id !== doc.selected).map(b => center.mark(b.canvas.id)).find(Boolean),
     unread: center.unread,
@@ -214,9 +226,10 @@ export function mountShell(root: HTMLElement, options: Options) {
   }
   const detach = plugins.attach(host, () => {
     document.dispatchEvent(new Event('oa:menu.dismiss'))
-    layers.close()
+    if (layers.name !== 'oa:canvas.design') layers.close()
     extensions.sync()
     chrome.draw(true)
+    if (layers.name === 'oa:canvas.design') layers.box?.dispatchEvent(new Event('oa:settings.refresh'))
     canvas?.refreshExtensions()
   })
   tone(board().canvas.color)
@@ -250,6 +263,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       else newChat()
     },
     dispose() {
+      model.dispose()
       detach()
       layers.close()
       document.dispatchEvent(new Event('oa:menu.dismiss'))

@@ -1,4 +1,4 @@
-import { BackendError, methods, publicError, type LayoutSnapshot, type PublicError } from '@openatelier/contracts-backend'
+import { BackendError, methods, publicError, type LayoutSnapshot, type PublicError, type PluginManagement } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
 import { element as el, installStyle } from '@openatelier/frontend-ui-base'
 import { LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier/frontend-shell'
@@ -21,7 +21,7 @@ function explanation(code: PublicError['code']) {
 }
 
 /** Mount the authenticated workspace and its only transport. A restored location is never a send command. */
-export function openPage(root: HTMLElement, opening: Promise<BackendConnection>) {
+export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: PluginManagement) {
   const release = installStyle(shellStyles)
   const connection = new PageConnection()
   let writer: LayoutWriter | undefined
@@ -70,7 +70,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
       shell = mountShell(root, {
         layout: doc, scope: { instanceId, workspaceId },
         change: next => writer?.enqueue(next), navigate,
-        plugins,
+        plugins, management,
       })
       loading = false
       pop()

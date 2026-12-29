@@ -3,6 +3,7 @@ import { inMode, type CanvasMode } from '@openatelier/frontend-canvas'
 import { active, factory, updateBoard, type Layout, type Board, type Design } from './layout.ts'
 import { idsOn, type BarLayout } from './bar-layout.ts'
 import { button, square, type Panels } from './panel.ts'
+import { settingsNav, type SettingsHost } from './settings-nav.ts'
 import { modes } from './commands.ts'
 
 const modeLabel = (mode: CanvasMode) => modes.find(item => item.mode === mode)!.label
@@ -22,10 +23,7 @@ export function arrange(doc: Layout, id: string | undefined, bars: BarLayout) {
   return updateBoard(doc, id, board => ({ ...board, bars: follows ? undefined : bars }))
 }
 
-export type ExtensionPage = { id: string; label: string; glyph: string; mount(root: HTMLElement): { dispose(): void } }
-
 type DesignHost = {
-  pages?(): ExtensionPage[]
   get(): Layout
   set(doc: Layout): void
   panels: Panels
@@ -68,14 +66,14 @@ export async function changeMode(host: DesignHost, id: string | undefined, mode:
   host.set(updateBoard(host.get(), id, board => ({ ...board, canvas: next })))
 }
 
-export function pictureContents(item?: Board) {
+export function pictureContents(chat: string, item?: Board) {
   const lights = el('span', 'oa-editor-lights', el('i'), el('i'), el('i'))
   const badge = item ? square(item.canvas.color, 16) : el('i', 'oa-editor-noColor')
   const scene = el('div', 'oa-editor-scene', lights, el('span', 'oa-editor-canvas', badge, el('span', '', item?.canvas.name ?? '新画布')))
   scene.setAttribute('aria-hidden', 'true')
   if (!item) {
     scene.append(el('div', 'oa-editor-card oa-editor-newCard', el('header', '', '新页签'),
-      el('div', 'oa-editor-grid', el('span', '', icon('g-chat')))))
+      el('div', 'oa-editor-grid', el('span', '', icon(chat)))))
     return scene
   }
   for (const [part, name, lines] of [
@@ -95,65 +93,12 @@ export function pictureContents(item?: Board) {
 }
 
 /** The protected canvas page and the current set of registered pages share one settings panel. */
-export function design(host: DesignHost, editor: (root: HTMLElement, item: Board | undefined,
+export function design(host: DesignHost & SettingsHost, editor: (root: HTMLElement, item: Board | undefined,
   layout: BarLayout, put: (next: BarLayout) => void) => void) {
   let selected: string | undefined = host.get().selected
-  const shade = el('div', 'oa-settings-shade')
-  shade.onclick = host.panels.close
-  const back = button('返回', host.panels.close, 'arrow-left', 'oa-settings-back')
-  back.append('返回')
-  const input = el('input')
-  input.placeholder = '搜索设置'
-  input.type = 'search'
-  const page = el('div', 'oa-settings-row', icon('canvas-default'), el('span', 'oa-settings-name', '画布设计'))
-  page.setAttribute('aria-selected', 'true')
-  page.setAttribute('role', 'treeitem')
-  const tree = el('div', 'oa-settings-tree', page)
-  const nav = el('aside', 'oa-settings-nav', back, el('label', 'oa-settings-field', icon('general/search'), input),
-    tree)
-  const content = el('div', 'oa-settings-content')
-  content.dataset.oaSettingsPage = 'oa:canvas.design'
-  const heading = el('header', 'oa-settings-head', el('h2', 'oa-settings-title', '画布设计'))
-  const main = el('section', 'oa-settings-main', heading, content)
-  const box = el('div', 'oa-settings-layer', shade, el('div', 'oa-settings-panel', nav, main))
-  const signal = host.panels.open('oa:canvas.design', box)
-  let selectedPage: { dispose(): void } | undefined
-  function clear() {
-    selectedPage?.dispose()
-    selectedPage = undefined
-    for (const item of tree.children) item.setAttribute('aria-selected', 'false')
-    content.replaceChildren()
-  }
-  signal.addEventListener('abort', clear, { once: true })
-  input.oninput = () => {
-    for (const node of tree.querySelectorAll<HTMLElement>('[role=treeitem]')) node.hidden = !node.textContent?.includes(input.value.trim())
-  }
-  page.tabIndex = 0
-  page.onclick = () => {
-    clear()
-    page.setAttribute('aria-selected', 'true')
-    content.dataset.oaSettingsPage = 'oa:canvas.design'
-    heading.firstElementChild!.textContent = '画布设计'
-    refresh()
-  }
-  page.onkeydown = (event) => { if (event.key === 'Enter') page.click() }
-  for (const contribution of host.pages?.() ?? []) {
-    const node = el('div', 'oa-settings-row', icon(contribution.glyph), el('span', 'oa-settings-name', contribution.label))
-    node.setAttribute('role', 'treeitem')
-    node.dataset.oaPluginPage = contribution.id
-    node.tabIndex = 0
-    node.onclick = () => {
-      clear()
-      node.setAttribute('aria-selected', 'true')
-      content.dataset.oaSettingsPage = contribution.id
-      heading.firstElementChild!.textContent = contribution.label
-      try { selectedPage = contribution.mount(content) } catch { page.click() }
-    }
-    node.onkeydown = (event) => { if (event.key === 'Enter') node.click() }
-    tree.append(node)
-  }
+  const { content, activeCanvas } = settingsNav(host, refresh)
   function refresh() {
-    if (signal.aborted || selectedPage) return
+    if (!activeCanvas()) return
     const doc = host.get()
     const defaults = doc.defaults ?? factory
     const item = doc.boards.find(board => board.canvas.id === selected)

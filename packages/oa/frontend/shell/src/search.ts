@@ -27,6 +27,7 @@ type SearchHost = {
   history?: () => Promise<AgentHistory>
   actions: Action[]
   extensions: SearchGroup[]
+  glyph(kind: string): string
   title(tab: TabRecord): string
   open(agent: AgentHistory['agents'][number], tab?: TabRecord, separate?: boolean): void
   reveal(cardId: string, tabId?: string): void
@@ -75,7 +76,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
       }
       if (card.tabs.length === 1) return [parent]
       return [parent, ...card.tabs.map(tab => ({
-        keys: { title: host.title(tab), subtitle: title }, glyph: 'g-chat', child: true,
+        keys: { title: host.title(tab), subtitle: title }, glyph: host.glyph(tab.kind), child: true,
         choose() { panels.close(); host.reveal(card.id, tab.id) },
       }))]
     })
@@ -158,7 +159,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
         .map(tab => ({ card, tab })))
       const open = (separate = false) => { panels.close(); host.open(agent, destination, separate) }
       entries.push({
-        keys: { title: agent.title || '新对话', subtitle: agent.provider, extra: [agent.id] }, glyph: 'g-chat',
+        keys: { title: agent.title || '新对话', subtitle: agent.provider, extra: [agent.id] }, glyph: host.glyph('oa:chat'),
         hint: places.length ? '已经开着' : undefined,
         choose(node) {
           if (!places.length || destination) return open()

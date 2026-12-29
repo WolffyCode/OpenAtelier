@@ -1,14 +1,15 @@
-import { element as el, icon, menu, projectColorOf, projectColorVar, type MenuItem } from '@openatelier/frontend-ui-base'
+import { element as el, icon, menu, paletteVar, projectColorOf, projectColorVar, type MenuItem } from '@openatelier/frontend-ui-base'
 import {
   BAR_BUTTON_IDS as ids, BAR_EDGES, BAR_SEGMENTS, idsOn, spotOf, withButtonAt, withoutButton,
   type BarEdge, type BarSpot,
 } from './bar-layout.ts'
 import { barGridVariables } from './bar-grid.ts'
-import { button, square, type Panels } from './panel.ts'
+import { button, square } from './panel.ts'
 import type { Board, Layout } from './layout.ts'
-import { appearance, arrange, design, pictureContents, type ExtensionPage } from './design.ts'
+import type { SettingsHost } from './settings-nav.ts'
+import { appearance, arrange, design, pictureContents } from './design.ts'
 
-const builtins = new Map<string, [string, string]>([
+const builtins = new Map<string, [string, string, string?]>([
   [ids.settings, ['设置', 'general/settings']], [ids.notifications, ['通知中心', 'toolwindows/notifications']],
   [ids.sessions, ['会话', 'oi/toolwindows/agents']], [ids.newSession, ['新会话', 'session-new']],
   [ids.search, ['搜索', 'general/search']], [ids.zoom, ['缩放', 'image/fitContent']], [ids.minimap, ['小地图', 'general/layout']],
@@ -27,17 +28,16 @@ export function folded(row: string[], room: number, vertical: boolean) {
   return more
 }
 
-type BarHost = {
+type BarHost = SettingsHost & {
   available(id: string): boolean
-  extensions(): { id: string; label: string; glyph: string }[]
-  pages(): ExtensionPage[]
+  extensions(): { id: string; label: string; glyph: string; color: Parameters<typeof paletteVar>[0] }[]
+  glyph(kind: string): string
   board(): Board
   get(): Layout
   set(doc: Layout): void
   change(patch: Partial<Board>): void
   invoke(id: string, anchor: HTMLElement): void
   selector: HTMLElement
-  panels: Panels
   mark(): 'action' | 'info' | undefined
   unread(): { count: number; attention: boolean }
 }
@@ -89,7 +89,7 @@ export function bars(root: HTMLElement, host: BarHost) {
   }
   function edit() {
     design(host, (container, selected, layout, apply) => {
-      const picture = el('div', 'oa-editor-picture', pictureContents(selected))
+      const picture = el('div', 'oa-editor-picture', pictureContents(host.glyph('oa:chat'), selected))
       if (selected) layout = layoutOf(selected)
       const controls = el('div', 'oa-editor-tiles')
       const scale = 6 / 7
@@ -116,9 +116,10 @@ export function bars(root: HTMLElement, host: BarHost) {
         })
       }
       function item(id: string, small: boolean) {
-        const [name, glyph] = labels.get(id)!
+        const [name, glyph, color] = labels.get(id)!
         const placed = spotOf(layout, id)
         const node = el('button', small ? 'oa-editor-icon' : 'oa-editor-tile')
+        if (color) node.style.color = color
         node.dataset.button = id
         node.title = name
         node.setAttribute('aria-label', name)
@@ -253,8 +254,9 @@ export function bars(root: HTMLElement, host: BarHost) {
     window.addEventListener('pointercancel', finish, { signal })
   }
   function control(id: string, side: boolean) {
-    const [name, glyph] = labels.get(id)!
+    const [name, glyph, color] = labels.get(id)!
     const node = button(name, () => host.invoke(id, node), glyph)
+    if (color) node.style.color = color
     node.dataset.id = id
     if (id === ids.zoom) {
       const { camera, mode } = board().canvas
@@ -281,7 +283,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     const { canvas, hidden } = board()
     labels.clear()
     for (const [id, item] of builtins) if (host.available(id)) labels.set(id, item)
-    for (const extension of host.extensions()) labels.set(extension.id, [extension.label, extension.glyph])
+    for (const extension of host.extensions()) labels.set(extension.id, [extension.label, extension.glyph, paletteVar(extension.color)])
     const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
     const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode, canvas.camera.zoom,

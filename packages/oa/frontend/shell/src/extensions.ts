@@ -1,4 +1,4 @@
-import { points } from '@openatelier/contracts-plugin'
+import { pluginIcon, points } from '@openatelier/contracts-plugin'
 import type { PluginHost } from '@openatelier/frontend-plugin-kernel'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import type { Key, Shortcuts } from '@openatelier/frontend-ui-base'
@@ -18,7 +18,10 @@ type Extension = ReturnType<PluginHost['at']>[number]
 
 export function face(item: Extension) {
   const { id, label, icon } = item.contribution
-  return { id, label: label || item.plugin.record.manifest.name, glyph: icon ?? 'nodes/plugin' }
+  const manifest = item.plugin.record.manifest
+  const visual = pluginIcon(manifest)
+  const glyph = item.contribution.point === points.bars || item.contribution.point === points.settings ? visual.glyph : icon ?? visual.glyph
+  return { id, owner: item.owner, label: label || manifest.name, glyph, color: visual.color }
 }
 
 /** Keep the same command catalogue for search and shortcut dispatch. */
