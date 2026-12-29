@@ -1,9 +1,9 @@
 import { statuses } from './records.ts'
 
-const statusColors = Array.from(statuses.values(), ({ kind, color, dotOnly }) => {
+const statusColors = Array.from(statuses.values(), ({ kind, color, dotOnly, tabOnly }) => {
   if (!color) return ''
   const selectors = [`.tabMark[data-oa-tab-mark='${kind}']`]
-  if (!dotOnly) selectors.push(`.card[data-oa-status='${kind}']`, `.hiddenTabsMark[data-oa-hidden-mark='${kind}']`)
+  if (!dotOnly && !tabOnly) selectors.push(`.card[data-oa-status='${kind}']`)
   return `${selectors.join(', ')} { --oa-st: ${color}; }`
 }).join('\n')
 
@@ -1694,22 +1694,6 @@ ${statusColors}
 .tabMark[data-oa-at-icon] > .statusRing,
 .tabMark[data-oa-at-icon] > .statusDot {
   display: none;
-}
-
-.tabsMore:has(> .hiddenTabsMark) {
-  position: relative;
-}
-
-.hiddenTabsMark {
-  position: absolute;
-  top: 0;
-  right: -1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--oa-st);
-  box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
 }
 
 .content[data-stale] {

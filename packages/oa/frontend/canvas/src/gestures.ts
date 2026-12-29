@@ -153,7 +153,9 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const inCard = focused && isInside(focused,frame(card?.id))
     // Keep the field focused through the press itself, without breaking an unfinished composition.
     const blankHead = inCard && target.closest('.head') && !target.closest('[data-tab]')
-    const keepField = (pan || blankHead) && usedField(focused)
+    // A name being edited in the header is stored when its field is left.
+    const isNaming = !!focused?.closest('.head')
+    const keepField = (pan || blankHead) && !isNaming && usedField(focused)
     if (keepField) event.preventDefault()
     if (current().cards.some(item => item.maximized)) return
     drag = { id:event.pointerId,start:point(event),pan,moved:false,geo:owner.geo() }
