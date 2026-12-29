@@ -3,7 +3,7 @@ import {
 } from '@openatelier/frontend-ui-base'
 import type { TabRecord } from '@openatelier/contracts-backend'
 import { active, freshBoard, removeBoard, restoreBoard, updateBoard, type Board, type Layout } from './layout.ts'
-import { button, square, type Panels } from './panel.ts'
+import { button, square, type Panels, placeInward } from './panel.ts'
 
 type Options = {
   unfinished(tab: TabRecord): readonly string[]
@@ -184,8 +184,6 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
         const more = button('更多', () => {}, 'general/moreHorizontal', 'oa-cv-more')
         more.onclick = actions
         right.append(more)
-        const grip = el('span', 'oa-cv-grip', icon('drag-grip'))
-        row.prepend(grip)
         row.draggable = true
         row.ondragstart = (event) => {
           moving = index
@@ -228,7 +226,7 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
       } else return
       event.preventDefault()
     }
-    panels.open('oa:canvas.list', box, selector, () => { refreshMarks = undefined })
+    const signal = panels.open('oa:canvas.list', box, selector, () => { refreshMarks = undefined })
     refreshMarks = () => {
       for (const [id, right] of dots) {
         const status = mark(id)
@@ -240,6 +238,9 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
       }
     }
     refreshMarks()
+    const place = () => placeInward(box, selector)
+    place()
+    window.addEventListener('resize', place, { signal })
     highlight(selected)
   }
 

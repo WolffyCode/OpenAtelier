@@ -69,8 +69,7 @@ export async function changeMode(host: DesignHost, id: string | undefined, mode:
 
 export function pictureContents(chat: string, item?: Board) {
   const lights = el('span', 'oa-editor-lights', el('i'), el('i'), el('i'))
-  const badge = item ? square(item.canvas.color, 16) : el('i', 'oa-editor-noColor')
-  const scene = el('div', 'oa-editor-scene', lights, el('span', 'oa-editor-canvas', badge, el('span', '', item?.canvas.name ?? '新画布')))
+  const scene = el('div', 'oa-editor-scene', lights)
   scene.setAttribute('aria-hidden', 'true')
   if (!item) {
     scene.append(el('div', 'oa-editor-card oa-editor-newCard', el('header', '', '新页签'),
