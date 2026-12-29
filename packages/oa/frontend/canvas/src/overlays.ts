@@ -24,12 +24,20 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void, follo
   stage.append(dots)
   let rest = 0
   let fade = 0
+  let mapCanvas: string | undefined
+  function hideMap() {
+    clearTimeout(rest)
+    clearTimeout(fade)
+    map.remove()
+    mapCanvas = undefined
+  }
   let popup: (() => void) | undefined
   let last = ''
   function show(canvas: CanvasRecord, geo: Geometry, moved?: { id: string; rect: WorldRect }) {
     if (canvas.mode === 'fixed') return
     clearTimeout(rest)
     clearTimeout(fade)
+    mapCanvas = canvas.id
     map.dataset.oaMinimap = 'shown'
     const cards = canvas.cards.filter(card => !card.pinned)
     const rects = cards.map(card => moved?.id === card.id ? moved.rect : geo.world(card))
@@ -56,13 +64,14 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void, follo
     if (!map.isConnected) stage.append(map)
     rest = window.setTimeout(() => {
       map.dataset.oaMinimap = 'fading'
-      fade = window.setTimeout(() => map.remove(), 300)
+      fade = window.setTimeout(hideMap, 300)
     }, 1000)
   }
   function follow(...moving: Parameters<typeof show>) {
     if (follows()) show(...moving)
   }
   function marks(canvas: CanvasRecord, geo: Geometry, area: AreaSize, labels: Map<string, TabLabel>) {
+    if (mapCanvas && mapCanvas !== canvas.id) hideMap()
     const cards: MarkedCard[] = []
     if (!canvas.cards.some(card => card.maximized)) {
       for (const card of canvas.cards) {
@@ -101,11 +110,9 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void, follo
     }))
   }
   return { show, follow, marks, dispose() {
-    clearTimeout(rest)
-    clearTimeout(fade)
+    hideMap()
     popup?.()
     dots.remove()
-    map.remove()
   } }
 }
 

@@ -61,10 +61,16 @@ test('preserve targets from other workspaces but reject inconsistent boards and 
   assert.equal(layoutOf({ ...DEFAULT_BAR_LAYOUT, top: { start: ['legacy'], end: [] } }), undefined)
 })
 
-test('bar placements are unique, relative to remaining peers and narrow windows fold settings first', () => {
-  const place = { edge: 'right', segment: 'start', index: 1 } as const
-  const moved = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.settings, place)
-  assert.deepEqual(spotOf(moved, BAR_BUTTON_IDS.settings), place)
+test('bar placements use the following button or append, and narrow windows fold settings first', () => {
+  const { settings, notifications, zoom } = BAR_BUTTON_IDS
+  const place = { edge: 'right', segment: 'start', before: notifications } as const
+  const moved = withButtonAt(DEFAULT_BAR_LAYOUT, zoom, place)
+  assert.deepEqual(spotOf(moved, zoom), place)
+  assert.deepEqual(moved.right.start, [settings, zoom, notifications])
+  const last = { edge: 'right', segment: 'start' } as const
+  const appended = withButtonAt(moved, settings, last)
+  assert.deepEqual(spotOf(appended, settings), last)
+  assert.deepEqual(appended.right.start, [zoom, notifications, settings])
   assert.deepEqual([...folded([BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom, BAR_BUTTON_IDS.notifications], 64)],
     [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications])
   assert.notEqual(layoutOf(moved), undefined)
@@ -120,9 +126,9 @@ test('a conflicting writer preserves local edits, stops automatic replay and che
 
 test('design followers receive new default bars and independent boards keep custom placements', () => {
   const { doc, second } = fixture()
-  const custom = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.search, { edge: 'left', segment: 'start', index: 0 })
+  const custom = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.search, { edge: 'left', segment: 'start' })
   const pinned = arrange(doc, second.canvas.id, custom)
-  const shared = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.sessions, { edge: 'right', segment: 'end', index: 0 })
+  const shared = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.sessions, { edge: 'right', segment: 'end' })
   const next = arrange(pinned, undefined, shared)
   assert.deepEqual(appearance(active(next), next), shared)
   assert.deepEqual(appearance(next.boards[1]!, next), custom)

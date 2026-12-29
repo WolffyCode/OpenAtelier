@@ -1,6 +1,6 @@
 export { settingRow, settingSelect, settingNumber, settingSwitch, type SettingChoice, type SettingControl } from './settings.ts'
 export { settingsStyle } from './settings-style.ts'
-export { element, icon, position, installStyle } from './dom.ts'
+export { element, icon, position, positionBy, installStyle } from './dom.ts'
 export { Shortcuts, matches, type Key, type Shortcut } from './keys.ts'
 export { menu, toast, confirm, type MenuItem, nextIndex } from './popups.ts'
 export { projectColorVar, projectColorOf, PROJECT_COLOR_NAMES, paletteVar, type ProjectColorName } from './palette.ts'

@@ -1,4 +1,4 @@
-import { element, icon, position, projectColorOf, projectColorVar } from '@openatelier/frontend-ui-base'
+import { element, icon, position, positionBy, projectColorOf, projectColorVar } from '@openatelier/frontend-ui-base'
 
 export function button(label: string, press: () => void, glyph?: string, css = '') {
   const node = element('button', css, glyph ? icon(glyph) : label)
@@ -15,6 +15,20 @@ export function square(color: string, size = 20) {
   node.style.setProperty('--side', size + 'px')
   node.style.setProperty('--radius', (size === 20 ? 5 : 6) + 'px')
   return node
+}
+
+const PANEL_GAP = 8
+/** Under the window's own buttons, for a panel whose button is on no bar. */
+const TOP_LEFT = { x: 8, y: 44 }
+
+/** Open a panel from a bar button towards the canvas, or in the corner if the button is not shown. */
+export function placeInward(box: HTMLElement, button: HTMLElement) {
+  if (!button.isConnected) return position(box, TOP_LEFT.x, TOP_LEFT.y)
+  const edge = button.closest<HTMLElement>('[data-bar]')?.dataset.bar
+  const at = button.getBoundingClientRect()
+  if (edge === 'left') position(box, at.right + PANEL_GAP, at.top)
+  else if (edge === 'right') position(box, at.left - PANEL_GAP - box.offsetWidth, at.top)
+  else positionBy(box, button)
 }
 
 /** One panel per window. Child menus share its outside-click boundary. */
