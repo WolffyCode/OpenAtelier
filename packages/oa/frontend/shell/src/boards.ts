@@ -191,7 +191,7 @@ export function boardPicker({ get, set, tone, panels, selector, mark }: Options)
       const add = button('新建画布…', () => edit(), undefined, 'oa-cv-action')
       add.prepend(icon('general/add'))
       add.append(el('span', 'oa-cv-note', '起名、挑颜色'))
-      page.append(el('hr', 'oa-cv-separator'), add)
+      page.append(el('div', 'oa-cv-separator'), add)
       if (doc.deleted.length) {
         const deleted = button('最近删除的画布', () => list(true), undefined, 'oa-cv-action')
         deleted.prepend(icon('general/delete'))

@@ -5,6 +5,13 @@ import { feedback } from './feedback.ts'
 import { transcript } from './transcript.ts'
 import { styles } from './styles.ts'
 
+export const chatTile = { kind: 'oa:chat', label: '对话', glyph: 'g-chat', color: 'sky' } as const
+/** Only an independently addressed child agent can open as a conversation. */
+export const childLink = {
+  id: 'oa:chat.subagent', label: '子 agent', icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin',
+  accepts: (target: { kind: string }) => target.kind === chatTile.kind,
+} as const
+
 /** State shown in every tab for an agent, including tabs outside the current canvas. */
 export function chatStatus(state: ChatState): string {
   if (state.connection === 'oa:offline') return '不在线'

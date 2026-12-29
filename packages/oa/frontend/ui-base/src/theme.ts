@@ -1,6 +1,10 @@
 /** V2 shell dark theme, One Dark Pro Flat. See NOTICE. */
 export const theme = `
 :root {
+  --oa-alias-label-on-color: rgb(255,255,255);
+  --oa-focus-ring-width: 2px;
+  --oa-font-family-keys: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --oa-border-tooltip: var(--oa-alias-tooltip-border);
   --oa-window-close: #ff5f57;
   --oa-window-minimize: #febc2e;
   --oa-window-zoom: #28c840;

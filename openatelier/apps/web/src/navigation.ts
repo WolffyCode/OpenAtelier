@@ -1,5 +1,5 @@
 /** One browser history entry identifies a closed view, a draft, or a native agent. */
-import type { ChatModel, ChatTarget } from '@openatelier/plugin-chat/model'
+import type { ChatTarget } from '@openatelier/plugin-chat/model'
 
 type Card = { target?: ChatTarget; pendingMessageId?: string }
 
@@ -34,18 +34,4 @@ export function restore(query: string, state: unknown): Card | null {
     return { target, pendingMessageId: state[pending] }
   }
   return { target }
-}
-
-/** @param model Card that owns the current history entry.
- * @returns Release function to run before another card takes over.
- */
-export function track(model: ChatModel) {
-  const update = () => {
-    const { target, pending: delivery } = model.getSnapshot()
-    const query = address(target)
-    const messageId = target ? delivery?.messageId : undefined
-    if (location.search === query && history.state?.[pending] === messageId) return
-    history.replaceState(messageId ? { [pending]: messageId } : null, '', '/' + query)
-  }
-  return model.subscribe(update)
 }
