@@ -1,7 +1,7 @@
 /** Official client, supervisor and daemon with a private local stdio provider. */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, mkdirSync, openSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { methods, type Args, type Backend, type TimelineWatch } from '@openatelier/contracts-backend'
@@ -25,7 +25,8 @@ function fixture(t: TestContext): LocalConfiguration {
   writeFileSync(join(bin, 'codex'), '#!' + process.execPath + '\n' + source, { mode: 0o700 })
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
   t.after(() => {
-    assert.equal(existsSync(join(dataRoot, 'paseo.lock')), false)
+    const lock = join(dataRoot, 'paseo.lock')
+    if (existsSync(lock)) closeSync(openSync(lock, constants.O_RDONLY | 0x20 | constants.O_NONBLOCK))
     assert.equal(existsSync(join(dataRoot, 'paseo/paseo.pid')), false)
     rmSync(root, { recursive: true })
   })
@@ -460,7 +461,8 @@ test('a derived Codex selection without a verifiable binary fails before runtime
   await assert.rejects(startPaseoBridge(settings), { code: 'oa:error.unsupported' })
   assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'paseo')), false)
   assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'home', '.codex')), false)
-  lockBackend(process.env.OA_DATA_ROOT!)()
+  const release = await lockBackend(process.env.OA_DATA_ROOT!)
+  release()
 })
 
 test('the backend lock precedes home preparation, reports its owner and is released only after shutdown', async (t) => {
@@ -468,7 +470,7 @@ test('the backend lock precedes home preparation, reports its owner and is relea
   const root = process.env.OA_DATA_ROOT!
   const home = join(root, 'home')
   rmSync(home, { recursive: true })
-  const release = lockBackend(root)
+  const release = await lockBackend(root)
   try {
     const { pid, startedAt } = JSON.parse(readFileSync(join(root, 'backend.lock'), 'utf8'))
     assert.equal(pid, process.pid)
@@ -482,5 +484,25 @@ test('the backend lock precedes home preparation, reports its owner and is relea
     assert.equal(existsSync(home), true)
     await assert.rejects(startPaseoBridge(options), { code: 'oa:error.conflict' })
   } finally { await Promise.all([bridge.close(), bridge.close()]) }
-  lockBackend(root)()
+  const reopened = await lockBackend(root)
+  reopened()
+})
+
+test('a resumed backend waits only for ownership before creating the home', async (t) => {
+  const options = fixture(t)
+  const root = process.env.OA_DATA_ROOT!
+  const home = join(root, 'home')
+  rmSync(home, { recursive: true })
+  const release = await lockBackend(root)
+  try {
+    const opening = startPaseoBridge(options, 'resume')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    assert.equal(existsSync(home), false)
+    release()
+    const bridge = await opening
+    try {
+      assert.equal(existsSync(home), true)
+      await assert.rejects(startPaseoBridge(options, 'fresh'), { code: 'oa:error.conflict' })
+    } finally { await bridge.close() }
+  } finally { release() }
 })

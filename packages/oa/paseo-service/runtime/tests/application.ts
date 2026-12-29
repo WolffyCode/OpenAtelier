@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createPaseoRuntime, lockBackend, type PaseoRuntimeOptions } from '../src/index.ts'
 
 process.once('message', async (options: PaseoRuntimeOptions) => {
-  const release = lockBackend(options.dataRoot)
+  const release = await lockBackend(options.dataRoot)
   const service = createPaseoRuntime(options)
   process.once('disconnect', () => { void service.close().finally(release) })
   try {
