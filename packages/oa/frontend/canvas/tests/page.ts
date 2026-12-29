@@ -77,6 +77,10 @@ window.openScene = (isMinimapFollowing = false) => {
       }
     },
   })
+  // The shell binds this key to the window.
+  const keys = new Shortcuts(true)
+  keys.register({ id: 'oa:card.maximize', key: { code: 'Enter', shift: true }, run: () => { controller.command('maximize') } })
+  keys.listen()
   const scene: Scene = {
     controller, saved: board, notices, shows, layouts,
     sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
