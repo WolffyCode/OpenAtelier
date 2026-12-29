@@ -82,8 +82,14 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     }
   }
 
-  const closeSocket = await commandSocket(root, (id, args) => invoke('cli', id, args))
-  const started = manager.start()
+  let closeSocket: () => Promise<void>
+  try {
+    await manager.start()
+    closeSocket = await commandSocket(root, (id, args) => invoke('cli', id, args))
+  } catch (error) {
+    await manager.close()
+    throw error
+  }
   return {
     list: () => invoke('web', apiIds.list, {}),
     changes: manager.changes,
@@ -92,9 +98,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     module: manager.module,
     async close() {
       closing = true
-      await closeSocket()
-      await manager.close()
-      await started
+      try { await closeSocket() } finally { await manager.close() }
     },
   }
 }
