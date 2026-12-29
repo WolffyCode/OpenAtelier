@@ -1,7 +1,8 @@
 The terminal host adapts the macOS process cleanup, shell integration and
 PTY handling from OpenAtelier 4255987620 (DeepSeek Harness):
 packages/subprocess/subprocess-local/src/{terminal,shell-activity}.ts
-and packages/api/terminal-controller/src/terminal.ts.
+packages/api/terminal-controller/src/terminal.ts and
+packages/oa/component-terminal/src/client/view/terminal-theme.ts.
 
 MIT License
 

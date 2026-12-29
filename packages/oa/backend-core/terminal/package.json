@@ -8,10 +8,12 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts",
-    "stress": "node --test tests/*.stress.ts"
+    "stress": "node --expose-gc --test tests/*.stress.ts"
   },
   "dependencies": {
     "@openatelier/backend-core-guard": "workspace:*",
+    "@xterm/headless": "6.0.0",
+    "@xterm/addon-serialize": "0.14.0",
     "node-pty": "1.2.0-beta.15"
   }
 }

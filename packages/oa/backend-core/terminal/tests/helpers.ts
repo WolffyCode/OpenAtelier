@@ -7,8 +7,8 @@ import { Records, recover } from '../src/host/records.ts'
 import type { Family } from '../src/host/cleanup.ts'
 import { openShell } from '../src/host/shell.ts'
 
-export async function until<T>(read: () => T) {
-  const deadline = performance.now() + 10_000
+export async function until<T>(read: () => T, timeout = 10_000) {
+  const deadline = performance.now() + timeout
   do {
     const value = read()
     if (value) return value as NonNullable<T>
