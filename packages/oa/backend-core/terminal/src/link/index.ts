@@ -28,9 +28,10 @@ interface Host {
   endpoint: Endpoint
   connection: Connection
   roster: Roster
-  retiring: boolean
+  retiring?: Promise<void>
   disconnected: boolean
   connecting: boolean
+  confirmedTabs: number | null
 }
 
 function name(version: string) { return `terminal:${version}` }
@@ -56,6 +57,7 @@ export class TerminalLink {
   private readonly tabs: ReturnType<Layout['openTabs']>
   private readonly unsubscribe: () => void
   private palette: Palette
+  private tabRevision = 0
   private disposed = false
   private reconnect?: NodeJS.Timeout
   private rescan = false
@@ -66,7 +68,10 @@ export class TerminalLink {
     this.palette = options.palette
     this.tabs = options.layout.openTabs()
     this.unsubscribe = this.tabs.subscribe(
-      () => this.broadcast({ type: 'tabs', tabs: this.tabIds() }).catch(options.report),
+      () => {
+        ++this.tabRevision
+        return this.broadcast({ type: 'tabs', tabs: this.tabIds() }).catch(options.report)
+      },
       options.report,
     )
   }
@@ -84,7 +89,7 @@ export class TerminalLink {
       for (const id of host.roster.hidden) this.owners.set(id, host)
       for (const item of host.roster.items) {
         this.owners.set(item.id, host)
-        items.push(item)
+        if (host.confirmedTabs === this.tabRevision) items.push(item)
       }
     }
     this.snapshot = items
@@ -99,20 +104,38 @@ export class TerminalLink {
     await guard.stop(name(version))
   }
 
+  private acceptRoster(host: Host) {
+    if (this.hosts.get(host.endpoint.path) !== host || host.confirmedTabs !== this.tabRevision) return
+    this.publish()
+    if (host.retiring || host.endpoint.version === this.options.version) return
+    if (host.roster.items.length || host.roster.hidden.length) return
+    host.retiring = this.retire(host)
+    void host.retiring.catch(this.options.report)
+  }
+
+  private confirmTabs(host: Host, revision: number) {
+    if (revision !== this.tabRevision) return
+    host.confirmedTabs = revision
+    this.acceptRoster(host)
+  }
+
   private connect(endpoint: Endpoint) {
+    const revision = this.tabRevision
     const host: Host = {
-      endpoint, retiring: false, disconnected: false, connecting: true,
+      endpoint, disconnected: false, connecting: true, confirmedTabs: null,
       roster: this.hosts.get(endpoint.path)?.roster ?? { type: 'roster', items: [], hidden: endpoint.ids },
       connection: new Connection(endpoint, this.tabIds(), this.palette, (roster) => {
-        if (this.hosts.get(endpoint.path) !== host) return
         host.roster = roster
-        this.publish()
-        if (!host.retiring && endpoint.version !== this.options.version && !roster.items.length && !roster.hidden.length) {
-          host.retiring = true
-          void this.retire(host).catch(this.options.report)
-        }
+        this.acceptRoster(host)
       }, this.options.report),
     }
+    // Each hello or tabs reply follows its full roster. An older reply cannot publish a newer revision.
+    void host.connection.ready.then(() => {
+      host.connecting = false
+      this.confirmTabs(host, revision)
+    }, (error) => {
+      if (!this.disposed && endpoint.version !== this.options.version) this.options.report(error)
+    })
     this.hosts.set(endpoint.path, host)
     void host.connection.done.then(() => {
       if (this.hosts.get(endpoint.path) !== host) return
@@ -170,7 +193,7 @@ export class TerminalLink {
       const existing = this.hosts.get(entry.path)
       const host = existing && !existing.disconnected ? existing : this.connect(entry)
       if (entry.version === version) {
-        current = host.connection.ready.then(() => { host.connecting = false })
+        current = host.connection.ready
       } else if (host !== existing) {
         this.observePrevious(host)
       }
@@ -182,11 +205,8 @@ export class TerminalLink {
   private observePrevious(host: Host) {
     // A suspended process can accept a socket without ever answering hello. Retry only that handshake.
     const timer = setTimeout(() => host.connection.dispose(), reconnectMs)
-    void host.connection.ready.then(() => {
-      host.connecting = false
-    }, (error) => {
-      if (!this.disposed) this.options.report(error)
-    }).finally(() => clearTimeout(timer))
+    const clear = () => clearTimeout(timer)
+    void host.connection.ready.then(clear, clear)
   }
 
   getSnapshot() { return this.snapshot }
@@ -197,12 +217,17 @@ export class TerminalLink {
   }
 
   private async broadcast(command: Extract<TerminalCommand, { type: 'tabs' | 'palette' }>) {
-    const connected = [...this.hosts.values()].filter(host => !host.disconnected && !host.retiring)
-    await Promise.all(connected.map((host) => {
-      const request = host.connection.request(command)
-      if (!host.connecting) return request
-      void request.catch(this.options.report)
-    }))
+    const revision = this.tabRevision
+    let current: Promise<void> | undefined
+    for (const host of this.hosts.values()) {
+      if (host.disconnected || host.retiring) continue
+      const sent = host.connection.request(command).then(() => {
+        if (command.type === 'tabs') this.confirmTabs(host, revision)
+      })
+      if (host.endpoint.version === this.options.version) current = sent
+      else void sent.catch(this.options.report)
+    }
+    await current
   }
 
   setPalette(palette: Palette) {
@@ -221,12 +246,13 @@ export class TerminalLink {
     return host.connection
   }
 
-  private atCapacity() {
+  private atCapacity(id: string) {
     const running = new Set(this.creating.keys())
     for (const { roster } of this.hosts.values()) {
       for (const id of roster.hidden) running.add(id)
       for (const item of roster.items) if (item.state === 'running') running.add(item.id)
     }
+    running.delete(id)
     return running.size >= maxRunning
   }
 
@@ -234,11 +260,26 @@ export class TerminalLink {
     const { id } = options
     const pending = this.creating.get(id)
     if (pending) return pending
-    const destination = this.owners.get(id) ?? [...this.hosts.values()].find(host => host.endpoint.version === this.options.version)
-    if (!destination) throw new Error('终端连接已断开')
-    const request = destination.connection.request<TerminalInfo>({ type: 'create', options, full: this.atCapacity() })
+    const request = this.open(options)
     this.creating.set(id, request)
     try { return await request } finally { this.creating.delete(id) }
+  }
+
+  private async open(options: TerminalCreate) {
+    const { id } = options
+    const owner = this.owners.get(id)
+    if (owner) {
+      try {
+        return await owner.connection.request<TerminalInfo>({ type: 'create', options, full: false })
+      } catch (error) {
+        // Only a roster that released this ID authorizes a new shell, never a socket error alone.
+        if (this.owners.has(id) || this.disposed) throw error
+        await owner.retiring
+      }
+    }
+    const current = [...this.hosts.values()].find(host => host.endpoint.version === this.options.version)
+    if (!current) throw new Error('终端连接已断开')
+    return current.connection.request<TerminalInfo>({ type: 'create', options, full: this.atCapacity(id) })
   }
 
   async attach(id: string, send: (frame: TerminalDown) => void) { return this.owner(id).attach(id, send) }

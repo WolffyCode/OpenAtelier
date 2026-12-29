@@ -6,7 +6,7 @@ import { readLines } from '@openatelier/backend-core-guard'
 import test from 'node:test'
 import { readEndpoints } from '../src/host/records.ts'
 import { terminalProtocol, type TerminalCommand, type TerminalDown, type TerminalReply } from '../src/protocol.ts'
-import { linkFixture, until } from './link-fixture.ts'
+import { linkFixture, readColor, until } from './link-fixture.ts'
 import { palette } from './screen-helpers.ts'
 
 test('hello precedes traffic, hidden IDs stay routable and successful input sends no response', async (t) => {
@@ -56,10 +56,7 @@ test('new terminals get the requested history and notice, existing ones receive 
   assert.match(initial.text, /first-line-notice/)
   await view.input({ type: 'processed', sequence: initial.sequence })
   await link.setPalette({ ...palette, background: '#123456' })
-  const query = 'stty raw -echo; /usr/bin/perl -e \'print STDERR "\\e]11;?\\a"; sysread STDIN,$x,128; print unpack("H*",$x)\' > result; stty sane'
-  await view.input({ type: 'text', text: query + '\r' })
-  await until(() => app.result('color'))
-  assert.equal(app.result('color'), Buffer.from('\x1b]11;rgb:1212/3434/5656\x1b\\').toString('hex'))
+  await readColor(link, app, 'color')
   await view.input({ type: 'text', text: 'for i in {1..60}; do print -r -- "line-$i@"; done\r' })
   await until(() => frames.some(frame => frame.type === 'output' && frame.text.includes('line-60@')))
   view.close()

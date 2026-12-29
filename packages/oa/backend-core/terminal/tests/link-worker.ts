@@ -55,6 +55,11 @@ class TestPrompt {
   constructor(shell: ReturnType<typeof openShell>, _shadow: Shadow, title: string) {
     this.title = title
     this.cwd = join(process.cwd(), title)
+    const close = shell.close
+    shell.close = async () => {
+      if (existsSync(join(this.cwd, 'deny-close'))) throw new Error('模拟收尾失败')
+      return close()
+    }
     // Keep test identities after the production record has been deleted by close or recovery.
     void shell.registered.then((leader) => {
       if (leader) appendFileSync('sessions', JSON.stringify(leader) + '\n')

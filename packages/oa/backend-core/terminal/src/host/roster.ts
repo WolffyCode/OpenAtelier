@@ -83,9 +83,10 @@ export class Registry {
   async create(options: TerminalCreate, full: boolean) {
     const { id } = options
     const prior = this.slots.get(id)
-    if (prior?.closing) await prior.closing
     if (this.stopping) throw new Error('终端进程正在退出')
-    if (!this.slots.has(id)) {
+    // A retiring host may renew an existing session, but cannot recreate one it has just released.
+    if (prior?.closing) await prior.closing
+    if (!prior) {
       const session = new Session(this.host, this.records, options, this.palette, full, () => {
         const slot = this.slots.get(id)
         if (slot?.timer && slot.session.info.state !== 'running') return this.finish(id)
@@ -104,8 +105,11 @@ export class Registry {
     if (!slot) return
     if (slot.closing) return slot.closing
     clearTimeout(slot.timer)
+    delete slot.timer
     slot.closing = slot.session.close().then(() => {
       this.slots.delete(id)
+    }).finally(() => {
+      delete slot.closing
       this.changed(this.snapshot())
     })
     this.changed(this.snapshot())
@@ -114,6 +118,11 @@ export class Registry {
 
   async dispose() {
     this.stopping = true
-    await Promise.all([...this.slots.keys()].map(id => this.close(id)))
+    const results = await Promise.allSettled([...this.slots.keys()].map(id => this.close(id)))
+    const failures = results.filter(result => result.status === 'rejected')
+    if (failures.length) {
+      this.records.log('终端收尾失败')
+      throw new AggregateError(failures.map(result => result.reason), '终端收尾失败')
+    }
   }
 }

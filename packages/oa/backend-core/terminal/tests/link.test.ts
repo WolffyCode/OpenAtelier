@@ -53,6 +53,7 @@ test('two generations merge rosters, route by ID, and retire only the empty old 
   assert.deepEqual(link.getSnapshot(), [])
   assert.deepEqual(await link.create(app.options('old')), oldInfo)
   await app.save(['old', 'new'])
+  await until(() => link.getSnapshot().some(item => item.id === 'old'))
   assert.deepEqual(link.getSnapshot(), [oldInfo])
   const next = await link.create(app.options('new'))
   const neighbor = await app.shell('new')
