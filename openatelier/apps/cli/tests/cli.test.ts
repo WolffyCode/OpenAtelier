@@ -11,7 +11,7 @@ import { execute, runCommand } from '../src/index.ts'
 import { CommandError, type Request } from '../src/transport.ts'
 
 const echo: ApiDeclaration = {
-  id:'oa:user.demo.echo',input:{type:'object',properties:{
+  id:'oa:user.demo.echo',type:'call',input:{type:'object',properties:{
     x:{type:'integer',description:'整数'},label:{type:'string'},active:{type:'boolean'},
   },required:['x']},output:{type:'integer'},permission:'oa:user.demo.read',summary:'返回整数',command:['demo','echo'],
 }

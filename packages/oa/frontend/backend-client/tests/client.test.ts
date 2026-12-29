@@ -61,13 +61,15 @@ test('the browser rejects a different protocol before exposing a backend', async
   assert.equal(socket.readyState, 3)
 })
 
-test('out-of-order replies retain their request, and invalid local writes never leave', async (t) => {
+test('out-of-order replies retain their request, and invalid arguments reject only their request', async (t) => {
   const { socket, backend } = await setup(t)
-  await assert.rejects(backend[methods.send](agentId, '   ', { messageId: 'bad' }), { code: 'oa:error.invalid' })
+  const invalid = backend[methods.send](agentId, '   ', { messageId: 'bad' })
+  socket.receive({ type: 'oa:result', requestId: '1', ok: false, error: { code: 'oa:error.invalid', message: 'Invalid request' } })
+  await assert.rejects(invalid, { code: 'oa:error.invalid' })
   const first = backend[methods.send](agentId, 'one', { messageId: 'm1' })
   const second = backend[methods.send](agentId, 'two', { messageId: 'm2' })
-  assert.equal(socket.sent.length, 3)
-  for (const frame of socket.sent.slice(1).reverse()) {
+  assert.equal(socket.sent.length, 4)
+  for (const frame of socket.sent.slice(2).reverse()) {
     assert.ok(frame.type === 'oa:call' && frame.method === methods.send)
     socket.receive({ type: 'oa:result', ok: true, requestId: frame.requestId, value: frame.args[2] })
   }
