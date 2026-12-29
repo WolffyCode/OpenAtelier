@@ -17,7 +17,7 @@ export const palette = {
 export async function screen(t: TestContext, program: string) {
   const app = await setup()
   const shell = app.open('screen')
-  const shadow = new Shadow(shell.terminal, palette)
+  const shadow = new Shadow(shell.terminal, palette, 10_000, null)
   t.after(async () => {
     try { await shadow.dispose() } finally { await app.dispose() }
   })

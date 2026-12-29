@@ -59,7 +59,7 @@ test('持续刷屏，两端一快一慢各收完整 50 MiB，任一端不超过 
 test('输出受阻仍能改尺寸、发 Ctrl+C，300 毫秒内停止', async (t) => {
   const app = await setup()
   const shell = app.open('interrupt')
-  const shadow = new Shadow(shell.terminal, palette)
+  const shadow = new Shadow(shell.terminal, palette, 10_000, null)
   t.after(async () => {
     await shadow.dispose()
     await app.dispose()

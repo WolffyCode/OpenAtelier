@@ -26,6 +26,13 @@ export type TerminalDown =
   | { type: 'output'; sequence: number; text: string }
   | { type: 'size'; cols: number; rows: number; mine: boolean }
 
+export interface Palette {
+  indexed: readonly string[]
+  foreground: string
+  background: string
+  cursor: string
+}
+
 export const terminalProtocol = 1
 
 export interface TerminalCreate {
@@ -35,13 +42,19 @@ export interface TerminalCreate {
   title: string
   cols: number
   rows: number
+  history: number
+  notice: string | null
 }
 
 export type TerminalCommand =
-  | { type: 'hello'; token: string; protocol: number; tabs: string[] | null }
+  // A null tab list means the layout is unknown, not that every tab was closed.
+  | { type: 'hello'; token: string; protocol: number; tabs: string[] | null; palette: Palette }
   | { type: 'tabs'; tabs: string[] | null }
+  | { type: 'palette'; palette: Palette }
+  // Full means 64 live terminals across all hosts. Render the reason without spawning a shell.
   | { type: 'create'; options: TerminalCreate; full: boolean }
   | { type: 'attach'; id: string }
+  // Successful inputs have no reply; failures use the request sequence.
   | { type: 'input'; stream: number; message: TerminalUp }
   | { type: 'detach'; stream: number }
   | { type: 'insert'; id: string; text: string; timeoutMs: number }
@@ -54,6 +67,7 @@ export type TerminalRequest = { seq: number; command: TerminalCommand }
 export type TerminalReply =
   | { type: 'result'; seq: number; value?: TerminalInfo | boolean }
   | { type: 'error'; seq: number; message: string }
+  // Hidden IDs are waiting out the eight-second undo period and are excluded from items.
   | { type: 'roster'; items: TerminalInfo[]; hidden: string[] }
   | { type: 'frame'; stream: number; message: TerminalDown }
-  | { type: 'end'; stream: number }
+  | { type: 'end'; stream: number; error?: string }

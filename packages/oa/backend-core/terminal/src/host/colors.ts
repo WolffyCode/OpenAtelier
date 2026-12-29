@@ -1,12 +1,7 @@
 // Adapted from OpenAtelier 4255987620, packages/oa/component-terminal/src/client/view/terminal-theme.ts (MIT, see NOTICE).
 import type { Terminal } from '@xterm/headless'
 
-export interface Palette {
-  indexed: readonly string[]
-  foreground: string
-  background: string
-  cursor: string
-}
+import type { Palette } from '../protocol.ts'
 
 const special = ['foreground', 'background', 'cursor'] as const
 const cube = [0, 95, 135, 175, 215, 255]
@@ -26,10 +21,12 @@ function rgb(hex: string) {
 }
 
 export class Colors {
+  palette: Palette
   private readonly indexed = new Map<number, string>()
   private readonly overrides = new Map<number, string>()
 
   constructor(terminal: Terminal, palette: Palette, reply: (text: string) => void) {
+    this.palette = palette
     const parser = terminal.parser
     parser.registerOscHandler(4, (data) => {
       const parts = data.split(';')
@@ -38,7 +35,7 @@ export class Colors {
         if (index === undefined) continue
         const value = parts[i + 1]!
         if (value === '?') {
-          reply(osc(`4;${index};${rgb(this.indexed.get(index) ?? fallback(palette, index))}`))
+          reply(osc(`4;${index};${rgb(this.indexed.get(index) ?? fallback(this.palette, index))}`))
           continue
         }
         const color = oscColor(value)
@@ -61,7 +58,7 @@ export class Colors {
           if (!key) break
           const code = 10 + offset + i
           if (value === '?') {
-            reply(osc(`${code};${rgb(this.overrides.get(code) ?? palette[key])}`))
+            reply(osc(`${code};${rgb(this.overrides.get(code) ?? this.palette[key])}`))
             continue
           }
           const color = oscColor(value)

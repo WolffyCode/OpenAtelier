@@ -2,13 +2,12 @@
 import headless from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
 import type { IPty } from 'node-pty'
-import type { TerminalDown, TerminalUp } from '../protocol.ts'
-import { Colors, type Palette } from './colors.ts'
+import type { Palette, TerminalDown, TerminalUp } from '../protocol.ts'
+import { Colors } from './colors.ts'
 import { Modes } from './modes.ts'
 import { EscapeBoundary } from './escape.ts'
 import { Watcher, windowBytes, type Size } from './watcher.ts'
 
-const historyRows = 10_000
 const pasteBytes = 8 * 1024 * 1024
 const batchMs = 4
 
@@ -38,17 +37,20 @@ export class Shadow {
   private capacity: PromiseWithResolvers<void> | undefined
   private serialized: string | undefined
 
-  constructor(terminal: IPty, palette: Palette) {
+  constructor(terminal: IPty, palette: Palette, history: number, notice: string | null) {
     this.pty = terminal
     this.emulator = new headless.Terminal({
-      allowProposedApi: true, cols: terminal.cols, rows: terminal.rows, scrollback: historyRows,
+      allowProposedApi: true, cols: terminal.cols, rows: terminal.rows, scrollback: history,
     })
     this.emulator.loadAddon(this.serializer)
     this.modes = new Modes(this.emulator)
     this.emulator.onData(text => terminal.write(text))
     this.colors = new Colors(this.emulator, palette, text => terminal.write(text))
+    if (notice) this.append(notice + '\r\n')
     this.data = terminal.onData(text => this.boundary.push(text, chunk => this.append(chunk)))
   }
+
+  setPalette(palette: Palette) { this.colors.palette = palette }
 
   get size() { return { cols: this.emulator.cols, rows: this.emulator.rows } }
 

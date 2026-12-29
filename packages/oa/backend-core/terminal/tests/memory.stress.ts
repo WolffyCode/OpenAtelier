@@ -13,7 +13,7 @@ test('八个终端存满一万行；断开重接一百次，已断开的观看�
   })
   const baseline = await memory()
   startFill(app.home)
-  for (let i = 0; i < 8; i++) screens.push(new Shadow(app.open(String(i)).terminal, palette))
+  for (let i = 0; i < 8; i++) screens.push(new Shadow(app.open(String(i)).terminal, palette, 10_000, null))
   await Promise.all(screens.map(fill))
   for (const shadow of screens) assert.equal(shadow.emulator.buffer.active.length, 10_024)
   const filled = await memory()
