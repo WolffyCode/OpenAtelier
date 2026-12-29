@@ -39,12 +39,21 @@ importers:
 
   ../../openatelier/apps/web:
     dependencies:
+      '@openatelier/backend-core-configuration':
+        specifier: workspace:*
+        version: link:../../../packages/oa/backend-core/configuration
+      '@openatelier/backend-core-guard':
+        specifier: workspace:*
+        version: link:../../../packages/oa/backend-core/guard
       '@openatelier/backend-core-layout':
         specifier: workspace:*
         version: link:../../../packages/oa/backend-core/layout
       '@openatelier/backend-core-paseo-bridge':
         specifier: workspace:*
         version: link:../../../packages/oa/backend-core/paseo-bridge
+      '@openatelier/backend-core-terminal':
+        specifier: workspace:*
+        version: link:../../../packages/oa/backend-core/terminal
       '@openatelier/backend-service-gateway':
         specifier: workspace:*
         version: link:../../../packages/oa/backend-service/gateway
@@ -72,6 +81,9 @@ importers:
       '@openatelier/plugin-chat':
         specifier: workspace:*
         version: link:../../../packages/oa/plugins/chat
+      '@openatelier/plugin-terminal':
+        specifier: workspace:*
+        version: link:../../../packages/oa/plugins/terminal
     devDependencies:
       '@types/node':
         specifier: 24.13.3
@@ -128,7 +140,24 @@ importers:
         specifier: workspace:*
         version: link:../../contracts/plugin
 
-  backend-core/terminal: {}
+  backend-core/terminal:
+    dependencies:
+      '@openatelier/backend-core-guard':
+        specifier: workspace:*
+        version: link:../guard
+      '@xterm/addon-serialize':
+        specifier: 0.14.0
+        version: 0.14.0
+      '@xterm/headless':
+        specifier: 6.0.0
+        version: 6.0.0
+      node-pty:
+        specifier: 1.2.0-beta.15
+        version: 1.2.0-beta.15
+    devDependencies:
+      '@openatelier/backend-core-configuration':
+        specifier: workspace:*
+        version: link:../configuration
 
   backend-service/gateway:
     dependencies:
@@ -907,6 +936,9 @@ packages:
     resolution: {integrity: sha512-Zoiv/8tmku4LcU7bEL6zer+DNN6p6F8VCkyviSmbDxpA/W9zSnWDiD/ZpwFDQqegwjSptGzBNMhW2Os1sa+lUw==}
     peerDependencies:
       '@xterm/xterm': ^6.1.0-beta.336
+
+  '@xterm/headless@6.0.0':
+    resolution: {integrity: sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==}
 
   '@xterm/headless@6.1.0-beta.334':
     resolution: {integrity: sha512-QkwuIeP9dXlk/eOsAbqX8AvtS/W8EhRo6dkl2YYZr+jWAWSfDDMi+zPlegWUflSdsRKMURMvzvvkVZr6GztK4g==}
@@ -2744,6 +2776,8 @@ snapshots:
   '@xterm/addon-unicode-graphemes@0.5.0-beta.330(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
+
+  '@xterm/headless@6.0.0': {}
 
   '@xterm/headless@6.1.0-beta.334': {}
 
