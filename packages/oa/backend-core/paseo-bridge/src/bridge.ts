@@ -1,158 +1,57 @@
-/** Static binding of the approved operations to a verified native connection. */
-import {
-  BackendError, methods, supportsPermission, type Backend, type ProviderSelection, type TimelineWatch,
-} from '@openatelier/contracts-backend'
-import type { verifyCodex, Configuration } from '@openatelier/backend-core-configuration'
-import type { PaseoRuntime, PaseoConnection } from '@openatelier/paseo-service-runtime'
-import { authorize, bootstrap, connectionError, invoke, mode } from './access.ts'
-import { history } from './history.ts'
+import { BackendError, capabilities, methods } from '@openatelier/contracts-backend'
+import type { Args, Backend, TimelineWatch } from '@openatelier/contracts-backend'
+import { summarize, type Configuration } from '@openatelier/backend-core-configuration'
+import type { PaseoRuntime } from '@openatelier/paseo-service-runtime'
+import { connections, untilEnded } from './access.ts'
 import { watch } from './timeline.ts'
 
-/** The gateway receives only backend. The application retains the lifetime handle. */
+type Row = (typeof capabilities)[keyof typeof capabilities]
+type Direct = Extract<Row, { kind: 'pass' | 'watch' }>
+
 export interface PaseoBridge {
   readonly dataRoot: string
-  readonly backend: Omit<Backend, typeof methods.loadLayout | typeof methods.saveLayout>
-  /** @returns Confirmation that observations and the owned runtime have closed. */
+  readonly backend: Pick<Backend, typeof methods.bootstrap | Direct['id']>
   close(): Promise<void>
 }
 
-/** @param config Canonical configuration used to start this runtime.
- * @param runtime Owned supervisor with a verified handshake and creation lifecycle.
- * @param codex Validation of the private profile captured before runtime startup.
- * @returns A binding pinned to the original server and workspace, including across reconnects.
- */
-export async function bind(config: Configuration, runtime: PaseoRuntime,
-  codex: ReturnType<typeof verifyCodex>): Promise<PaseoBridge> {
+export function bind(config: Configuration, runtime: PaseoRuntime): PaseoBridge {
   const streams = new Set<TimelineWatch>()
+  const lifetime = new AbortController()
+  const acquire = connections(runtime, lifetime.signal)
   let closing: Promise<void> | undefined
 
-  async function connect(signal?: AbortSignal) {
-    if (closing) throw new BackendError('oa:error.offline')
-    try {
-      return await runtime.connect(signal)
-    } catch (error) {
-      throw connectionError(error)
-    }
-  }
-  async function shutdown() {
-    const results = await Promise.allSettled(Array.from(streams, stream => stream.release()))
-    try {
-      await runtime.close()
-    } catch (error) {
-      throw connectionError(error)
-    }
-    if (results.some(result => result.status === 'rejected')) throw new BackendError('oa:error.internal')
-  }
-  function close() {
-    return closing ??= shutdown()
+  async function bootstrap() {
+    const connection = await acquire()
+    return summarize(config, connection.serverId, connection.workspaceId)
   }
 
-  const { serverId, workspaceId } = await connect().catch(async (error) => {
-    await close()
-    throw error
-  })
-
-  async function current(signal?: AbortSignal) {
-    if (runtime.status === 'offline') codex?.probe()
-    const connection = await connect(signal)
-    if (connection.serverId !== serverId || connection.workspaceId !== workspaceId) {
-      throw new BackendError('oa:error.forbidden')
-    }
-    if (closing || connection.ended.aborted) throw new BackendError('oa:error.offline')
-    return connection
-  }
-
-  async function lookup(connection: PaseoConnection, agentId: string) {
-    const result = await invoke(connection, () => connection.client.fetchAgent({ agentId }))
-    if (!result) return null
-    const provider = authorize(config, connection, agentId, result.agent)
-    return { result, provider }
-  }
-
-  async function target(agentId: string, signal?: AbortSignal) {
-    const connection = await current(signal)
-    const owned = await lookup(connection, agentId)
-    if (!owned) throw new BackendError('oa:error.not-found')
-    if (closing || connection.ended.aborted) throw new BackendError('oa:error.offline')
-    return { connection, agent: owned.result.agent, provider: owned.provider }
-  }
-
-  // The native catalog can warm up either configured adapter, even for a read.
-  function catalog(connection: PaseoConnection) {
-    codex?.check()
-    return bootstrap(config, connection)
-  }
-
-  function beforeTurn(provider: ProviderSelection) {
-    if (provider.family === 'codex') codex?.check()
-  }
-
-  const backend: PaseoBridge['backend'] = {
-    async [methods.bootstrap]() {
-      return catalog(await current())
-    },
-    async [methods.history]() {
-      return history(config, await current())
-    },
-    async [methods.get]({ agentId }) {
-      return (await lookup(await current(), agentId))?.result ?? null
-    },
-    async [methods.create]({ agentId, provider, workspaceId: requested, initialPrompt, idempotencyKey, clientMessageId }) {
-      const selected = config.providers.find(item => item.id === provider)
-      if (!selected || requested !== workspaceId) throw new BackendError('oa:error.forbidden')
-      const connection = await current()
-      const state = await catalog(connection)
-      if (!state.providers.some(item => item.id === provider && item.available)) {
-        throw new BackendError('oa:error.unavailable')
+  function handler(row: Direct) {
+    if (row.kind === 'watch') {
+      return (...args: Args<typeof row.id>) => {
+        lifetime.signal.throwIfAborted()
+        const stream = watch(acquire, client => client[row.method](...args), () => streams.delete(stream))
+        streams.add(stream)
+        return stream
       }
-      if (closing) throw new BackendError('oa:error.offline')
-      beforeTurn(selected)
-      // The native lifecycle claims the UUID and checks the complete intent against its durable receipt.
-      const agent = await invoke(connection, () => connection.client.createAgent({
-        agentId, provider, workspaceId, initialPrompt, idempotencyKey, clientMessageId,
-        cwd: config.workspacePath, modeId: mode[selected.family],
-        ...(selected.model === null ? {} : { model: selected.model }),
-      }), true)
-      authorize(config, connection, agentId, agent)
-      if (agent.provider !== provider) throw new BackendError('oa:error.forbidden')
-      return agent
-    },
-    async [methods.send](agentId, text, { messageId }) {
-      const { connection, agent, provider } = await target(agentId)
-      if (agent.status === 'closed' && !agent.persistence?.sessionId) throw new BackendError('oa:error.unavailable')
-      beforeTurn(provider)
-      return invoke(connection, () => connection.client.sendAgentMessage(agentId, text, { messageId }), true)
-    },
-    async [methods.cancel](agentId) {
-      const { connection } = await target(agentId)
-      return invoke(connection, () => connection.client.cancelAgent(agentId), true)
-    },
-    async [methods.fetch](agentId, options) {
-      const { connection, provider } = await target(agentId)
-      const page = await invoke(connection, () => connection.client.fetchAgentTimeline(agentId, options))
-      if (page.agentId !== agentId || (page.agent && page.agent.provider !== provider.id) ||
-          page.entries.some(entry => entry.provider !== provider.id)) throw new BackendError('oa:error.forbidden')
-      if (page.agent) authorize(config, connection, agentId, page.agent)
-      return page
-    },
-    [methods.watch]([agentId], options) {
-      const stream = watch(config, agentId, options, signal => target(agentId, signal),
-        () => streams.delete(stream))
-      streams.add(stream)
-      return stream
-    },
-    async [methods.respond](agentId, requestId, { behavior }) {
-      const { connection, agent, provider } = await target(agentId)
-      const pending = agent.pendingPermissions.filter(item => item.id === requestId)
-      const request = pending[0]
-      if (!request) throw new BackendError('oa:error.not-found')
-      if (pending.length !== 1 || request.provider !== provider.family) throw new BackendError('oa:error.forbidden')
-      if (!supportsPermission(provider, agent.provider, request)) throw new BackendError('oa:error.unsupported')
-      const result = await invoke(connection, () =>
-        connection.client.respondToPermissionAndWait(agentId, requestId, { behavior }), true)
-      if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.forbidden')
-      return result
-    },
+    }
+    return async (...args: unknown[]) => {
+      const { client, ended } = await acquire()
+      const signal = AbortSignal.any([ended, lifetime.signal])
+      return untilEnded(signal, () => Reflect.apply(client[row.method], client, args))
+    }
   }
-  return { dataRoot: config.dataRoot, backend: Object.freeze(backend), close }
+
+  async function shutdown() {
+    lifetime.abort(new BackendError('oa:error.offline'))
+    const releases = await Promise.allSettled(Array.from(streams, stream => stream.release()))
+    await runtime.close()
+    const failures = releases.filter(result => result.status === 'rejected').map(result => result.reason)
+    if (failures.length) throw new AggregateError(failures, 'Failed to release observations')
+  }
+
+  const direct = Object.values(capabilities).filter(row => row.kind === 'pass' || row.kind === 'watch')
+  const backend = Object.fromEntries([
+    [methods.bootstrap, bootstrap], ...direct.map(row => [row.id, handler(row)]),
+  ]) as PaseoBridge['backend']
+  return { dataRoot: config.dataRoot, backend: Object.freeze(backend), close: () => closing ??= shutdown() }
 }
