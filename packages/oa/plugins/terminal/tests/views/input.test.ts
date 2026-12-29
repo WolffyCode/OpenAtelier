@@ -443,3 +443,51 @@ for (const committed of [true, false]) {
     assert.deepEqual(await messages(page), [{ type: 'text', text: '拼' }, { type: 'text', text: 'a' }])
   })
 }
+
+async function drag(page: Page, x: number, y: number) {
+  await page.mouse.move(6, 10)
+  await page.mouse.down()
+  await page.mouse.move(x, y, { steps: 4 })
+  await page.mouse.up()
+}
+
+for (const scenario of ['word', 'two lines', 'unmount']) {
+  test('context menu selection is never submitted on blur: ' + scenario, async (t) => {
+    const page = await setup(t, 'hello world\r\nsecond line')
+    if (scenario === 'word') await page.mouse.dblclick(15, 10)
+    else await drag(page, 48, 28)
+    await page.mouse.click(15, 10, { button: 'right' })
+    const text = await page.evaluate(() => window.screenView.terminal.textarea!.value)
+    assert.equal(text, scenario === 'word' ? 'hello' : 'hello world\nsecond')
+    if (scenario === 'unmount') await page.evaluate(() => window.unmountInput())
+    else await page.evaluate(() => document.body.appendChild(document.createElement('input')).focus())
+    await page.evaluate(() => window.nextFrame())
+    assert.deepEqual(await messages(page), [])
+    assert.equal(await page.evaluate(() => window.screenView.terminal.textarea?.value ?? ''), '')
+  })
+}
+
+test('repeated drag of the same search selection copies on each gesture', async (t) => {
+  const page = await setup(t, 'hello world')
+  await page.keyboard.press('Meta+f')
+  await page.locator('[role=search] input').fill('hello')
+  for (let i = 0; i < 3; i++) await drag(page, 41, 10)
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello', 'hello', 'hello'])
+})
+
+for (const mode of [1000, 1002, 1003]) {
+  test('mouse reporting keeps drags unless Option forces selection: ' + mode, async (t) => {
+    const page = await setup(t, `hello world\x1b[?${mode}h`)
+    await page.evaluate(() => window.screenView.terminal.select(0, 0, 5))
+    await drag(page, 41, 10)
+    assert.deepEqual(await page.evaluate(() => window.inputLog.copied), [])
+    assert.ok((await messages(page)).length >= 2)
+    await page.keyboard.down('Alt')
+    await page.mouse.move(48, 10)
+    await page.mouse.down()
+    await page.mouse.move(83, 10, { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['world'])
+  })
+}

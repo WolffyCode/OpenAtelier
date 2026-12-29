@@ -14,22 +14,30 @@ export function observeImeCommits(terminal: Terminal, signal: AbortSignal) {
   // otherwise that delayed diff can include the next committed punctuation or even the next word.
   const helper = (terminal as Terminal & { _core: { _compositionHelper: { _isComposing: boolean } } })._core._compositionHelper
 
+  // The context menu also stores arbitrary selected output in the textarea. Never use its value as input.
+  let preedit = ''
   function commit(text: string) {
+    preedit = ''
     textarea.value = ''
     if (text) terminal.input(text, true)
   }
 
+  root.addEventListener('compositionupdate', (event) => { preedit = event.data }, { capture: true, signal })
   root.addEventListener('compositionend', (event) => {
     event.stopPropagation()
     helper._isComposing = false
     overlay.classList.remove('active')
-    // Hiding a tab can end composition with empty data but leave the accepted text in the textarea.
-    commit(event.data || textarea.value)
+    // Hiding a tab can end composition with empty data. Explicit cancellation first clears preedit.
+    commit(event.data || preedit)
+  }, { capture: true, signal })
+  root.addEventListener('beforeinput', (event) => {
+    // A tab can be removed during input capture. The committed text is already available before insertion.
+    if (!event.defaultPrevented && !event.isComposing && event.inputType === 'insertText' && event.data) commit(event.data)
   }, { capture: true, signal })
   root.addEventListener('input', (event) => {
     if (event.isComposing || event.inputType !== 'insertText') return
     event.stopPropagation()
-    commit(event.data ?? textarea.value)
+    textarea.value = ''
   }, { capture: true, signal })
   root.addEventListener('blur', (event) => {
     if (helper._isComposing && document.activeElement === textarea) {
@@ -37,8 +45,7 @@ export function observeImeCommits(terminal: Terminal, signal: AbortSignal) {
       event.stopPropagation()
       return
     }
-    // A tab can be removed during capture, before the input event reaches this element.
-    if (textarea.value) commit(textarea.value)
+    commit(preedit)
   }, { capture: true, signal })
 
   return (event: KeyboardEvent) => {

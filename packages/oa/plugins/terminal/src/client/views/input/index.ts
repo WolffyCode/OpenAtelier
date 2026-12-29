@@ -54,6 +54,30 @@ function keyboard(terminal: Terminal, commands: InputCommands, copy: () => void)
   }
 }
 
+function bindSelection(terminal: Terminal, copy: () => void, signal: AbortSignal) {
+  const root = terminal.element!
+  let press: MouseEvent | undefined
+  let dragged = false
+  root.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return
+    const reporting = terminal.modes.mouseTrackingMode !== 'none'
+    // Option bypasses reporting on macOS. Leave its normal rectangular selection behavior unchanged otherwise.
+    terminal.options.macOptionClickForcesSelection = reporting && event.altKey
+    press = reporting && !event.altKey ? undefined : event
+    dragged = false
+  }, { capture: true, signal })
+  document.addEventListener('mousemove', (event) => {
+    if (press && event.buttons & 1 && (press.clientX !== event.clientX || press.clientY !== event.clientY)) dragged = true
+  }, { capture: true, signal })
+  document.addEventListener('mouseup', (event) => {
+    if (event.button !== 0 || !press) return
+    const selected = dragged || press.detail === 2 || press.detail === 3
+    press = undefined
+    if (selected && terminal.hasSelection()) copy()
+  }, { capture: true, signal })
+  window.addEventListener('blur', () => { press = undefined }, { signal })
+}
+
 async function paste(terminal: Terminal, text: string, commands: InputCommands, signal: AbortSignal) {
   if (new TextEncoder().encode(text).length > 8 * 1024 * 1024) {
     commands.notify('内容太大，没有粘贴')
@@ -85,16 +109,7 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
     const text = terminal.getSelection()
     if (text) void navigator.clipboard.writeText(text).catch(() => commands.notify('没有复制成功'))
   }
-  let release: MouseEvent | undefined
-  const rememberRelease = (event: MouseEvent) => { release = event }
-  element.addEventListener('mousedown', (event) => {
-    if (event.button !== 0) return
-    document.addEventListener('mouseup', rememberRelease, { capture: true, once: true, signal })
-  }, { capture: true, signal })
-  const selection = terminal.onSelectionChange(() => {
-    // xterm announces a completed mouse selection during mouseup. A later programmatic selection has no active event.
-    if (release?.eventPhase === Event.BUBBLING_PHASE && commands.copyOnSelect()) copy()
-  })
+  bindSelection(terminal, () => { if (commands.copyOnSelect()) copy() }, signal)
   const handleKey = keyboard(terminal, commands, copy)
   terminal.attachCustomKeyEventHandler(event => ime(event) && handleKey(event))
   element.addEventListener('paste', (event) => {
@@ -108,7 +123,6 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
     dispose() {
       terminal.blur()
       lifetime.abort()
-      selection.dispose()
       bytes.dispose()
       links.dispose()
       terminal.options.linkHandler = null
