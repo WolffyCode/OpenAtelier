@@ -37,11 +37,11 @@ export function openTabs(doc: { boards: readonly Board[] }): TabRecord[] {
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-const id = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 512
+export const layoutId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 512
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string'
 
 export function tabKind(kind: unknown): kind is TabRecord['kind'] {
-  return id(kind) && (/^oa:[a-z][a-z0-9-]*$/u.test(kind) || /^oa:user\.[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9._-]+$/u.test(kind))
+  return layoutId(kind) && (/^oa:[a-z][a-z0-9-]*$/u.test(kind) || /^oa:user\.[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9._-]+$/u.test(kind))
 }
 
 function json(value: unknown, parents = new Set<object>()): boolean {
@@ -56,21 +56,21 @@ function json(value: unknown, parents = new Set<object>()): boolean {
 }
 
 export function validTab(tab: unknown): tab is TabRecord {
-  if (!object(tab) || !id(tab.id) || !tabKind(tab.kind)) return false
+  if (!object(tab) || !layoutId(tab.id) || !tabKind(tab.kind)) return false
   if (![tab.name, tab.draft, tab.provider, tab.pendingMessageId, tab.hostId, tab.projectDir].every(optionalText)) return false
   if (tab.scroll !== undefined && !number(tab.scroll)) return false
   if (tab.state !== undefined && !json(tab.state)) return false
   const target = tab.target
   if (target !== undefined && (!object(target)
-    || !id(target.agentId) || !id(target.instanceId) || !id(target.workspaceId))) return false
+    || !layoutId(target.agentId) || !layoutId(target.instanceId) || !layoutId(target.workspaceId))) return false
   if (tab.links === undefined) return true
   return object(tab.links) && Object.entries(tab.links).every(([scene, rule]) =>
     scene.startsWith('oa:') && object(rule) && (rule.choice === 'new'
-      || (rule.choice === 'existing' && id(rule.cardId)) || (rule.choice === 'pin' && id(rule.group))))
+      || (rule.choice === 'existing' && layoutId(rule.cardId)) || (rule.choice === 'pin' && layoutId(rule.group))))
 }
 
 function unique(value: unknown, ids: Set<string>) {
-  if (!id(value) || ids.has(value)) return false
+  if (!layoutId(value) || ids.has(value)) return false
   ids.add(value)
   return true
 }
