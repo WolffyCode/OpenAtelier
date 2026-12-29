@@ -64,6 +64,9 @@ test('the browser rejects a different protocol before exposing a backend', async
 test('out-of-order replies retain their request, and invalid arguments reject only their request', async (t) => {
   const { socket, backend } = await setup(t)
   const invalid = backend[methods.send](agentId, '   ', { messageId: 'bad' })
+  assert.deepEqual(socket.sent[1], {
+    type: 'oa:call', requestId: '1', method: methods.send, args: [agentId, '   ', { messageId: 'bad' }],
+  })
   socket.receive({ type: 'oa:result', requestId: '1', ok: false, error: { code: 'oa:error.invalid', message: 'Invalid request' } })
   await assert.rejects(invalid, { code: 'oa:error.invalid' })
   const first = backend[methods.send](agentId, 'one', { messageId: 'm1' })
