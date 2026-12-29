@@ -75,7 +75,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   const links = bindings(owner,signal)
   const controls = cardActions(owner,links.panel,links.linked)
   // Only the gesture that makes the preview reads it. Anything else would save it with its own change.
-  const drag = gestures({ ...owner,current:shown },overlay,{ preview, propose, settle },interrupt,links.pick,signal)
+  const drag = gestures({ ...owner,current:shown },overlay,{ preview, propose, settle },land,links.pick,signal)
   function draw() {
     if (signal.aborted) return
     const canvas = shown()
@@ -118,6 +118,13 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     if (flight) cancelAnimationFrame(flight)
     flight = 0
     transient = undefined
+  }
+  /** @returns Whether the camera was still flying. It stays where it is now. */
+  function land() {
+    const camera = flight ? transient : undefined
+    interrupt()
+    if (camera) commit({ ...canvas,camera })
+    return !!camera
   }
   const maximizedIn = (record: CanvasRecord) => record.cards.find(card => card.maximized)?.id
   function endResize() {
@@ -178,7 +185,10 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     interrupt()
     const camera = cameraInExtent(to,g.extent,g.box)
     if (Math.abs(camera.x-from.x) + Math.abs(camera.y-from.y) < 0.01 && camera.zoom === from.zoom) return
-    if (isMotionReduced(window)) return commit({ ...canvas, camera })
+    if (isMotionReduced(window) || drag.isPanning()) {
+      commit({ ...canvas, camera })
+      return drag.regrip()
+    }
     const anchor = target ? { x: target.x + target.w/2, y: target.y + target.h/2 } :
       { x: camera.x + g.box.w/2/camera.zoom, y: camera.y + g.box.h/2/camera.zoom }
     const animation = planFlight({ from, to:camera, anchor, area:area(), toCard: !!target, panOnly:canvas.mode !== 'free' })
@@ -285,6 +295,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     const result = wheelZoomedCamera(camera,event,anchor,handZoom)
     pinch = { zoom: result.handZoom, until:performance.now()+200 }
     commit({ ...canvas,camera:{ ...result.camera } })
+    drag.regrip()
   }
   stage.addEventListener('wheel', wheel, { capture:true, passive:false, signal })
   stage.addEventListener('contextmenu', controls.context, { signal })
