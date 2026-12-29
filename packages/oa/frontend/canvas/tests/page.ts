@@ -1,5 +1,5 @@
 /** The canvas as the shell mounts it, with tabs that hold what a user can lose: typed text, a caret and a scroll position. */
-import { installStyle, menu, settingSelect, theme } from '@openatelier/frontend-ui-base'
+import { confirm, installStyle, menu, settingSelect, Shortcuts, theme } from '@openatelier/frontend-ui-base'
 import { createCanvas, mountCanvas, type CanvasController, type CanvasRecord } from '../src/index.ts'
 
 interface Scene {
@@ -20,6 +20,7 @@ declare global {
     scene: Scene
     openScene(isMinimapFollowing?: boolean): void
     openFieldMenu(): void
+    openCovered(cover: 'menu' | 'dialog'): void
     openChoices(): void
   }
 }
@@ -84,6 +85,10 @@ window.openScene = (isMinimapFollowing = false) => {
       }
     },
   })
+  // The shell binds this key to the window.
+  const keys = new Shortcuts(true)
+  keys.register({ id: 'oa:card.maximize', key: { code: 'Enter', shift: true }, run: () => { controller.command('maximize') } })
+  keys.listen()
   const scene: Scene = {
     controller, saved: board, notices, shows, layouts,
     sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
@@ -102,6 +107,21 @@ window.openFieldMenu = () => {
   field.onblur = () => { applied.push(field.value) }
   menu({ x: 100, y: 100, header: field, items: ['看全部', '回到 100%'].map(label => ({ label, run: () => { applied.push(label) } })) })
   Object.assign(window, { applied })
+}
+
+/** Open a menu that offers one of three window commands, or a dialog over it, and note which commands run. */
+window.openCovered = (cover) => {
+  const ran: string[] = []
+  const keys = new Shortcuts(true)
+  for (const [id, code] of [['oa:offered', 'Digit0'], ['oa:disabled', 'Digit1'], ['oa:other', 'KeyD']] as const) {
+    keys.register({ id, key: { code, shift: true }, editing: true, run: () => ran.push(id) })
+  }
+  keys.listen()
+  menu({ x: 100, y: 100, header: document.createElement('input'), items: [
+    { label: '提供的', command: 'oa:offered' }, { label: '不能用的', command: 'oa:disabled', disabled: true },
+  ] })
+  if (cover === 'dialog') void confirm({ title: '关闭？' })
+  Object.assign(window, { ran })
 }
 
 /** A settings choice above a heading and a number field, neither of which belongs to its menu. */

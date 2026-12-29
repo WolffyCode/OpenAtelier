@@ -198,9 +198,11 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
       if (progress >= 1) {
         interrupt()
         commit({ ...canvas,camera })
+        drag.regrip()
         return
       }
       preview(animation.at(progress))
+      drag.regrip()
       flight = requestAnimationFrame(step)
     }
     flight = requestAnimationFrame(step)

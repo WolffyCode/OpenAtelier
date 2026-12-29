@@ -88,3 +88,29 @@ for (const what of ['pan', 'card'] as const) {
     assert.deepEqual(await canvas.box('[data-oa-card="B"]'), dragged)
   })
 }
+
+test('a card held while the canvas zooms or moves stays in the hand, and stays there on release', async (t) => {
+  const canvas = await open(t)
+  const { page } = canvas
+  const from = await canvas.headAt('B')
+  await canvas.drag(from, { x: from.x + 40, y: from.y + 170 })
+  const at = { x: from.x + 40, y: from.y + 170 }
+  const held = await canvas.box('[data-oa-card="B"]')
+  /** Where the hand holds the card, as a share of its size. */
+  const grip = (box: typeof held) => [(at.x - box.x) / box.width, (at.y - box.y) / box.height]
+  const isHeld = (box: typeof held) => grip(box).every((share, side) => Math.abs(share - grip(held)[side]!) < 0.03)
+
+  for (const key of HELD) await page.keyboard.down(key)
+  await page.mouse.wheel(0, 200)
+  await page.waitForFunction(() => window.scene.saved.camera.zoom !== 1)
+  const zoomed = await canvas.box('[data-oa-card="B"]')
+  assert.ok(zoomed.width < held.width && isHeld(zoomed), JSON.stringify([held, zoomed]))
+  for (const key of HELD) await page.keyboard.up(key)
+
+  await page.evaluate(() => { window.scene.controller.command('panRight') })
+  await page.waitForTimeout(500)
+  const panned = await canvas.box('[data-oa-card="B"]')
+  assert.ok(isHeld(panned), JSON.stringify([held, panned]))
+  await page.mouse.up()
+  assert.deepEqual(await canvas.box('[data-oa-card="B"]'), panned)
+})

@@ -6,7 +6,7 @@ import type { TabRecord } from '@openatelier/frontend-canvas'
 import { PageConnection } from './connection.ts'
 import { address, restore } from './navigation.ts'
 import { official } from './official/frontend.ts'
-import { createPluginHost, type Builtin } from '@openatelier/frontend-plugin-kernel'
+import { createPluginHost, type Builtin, type Business } from '@openatelier/frontend-plugin-kernel'
 
 function explanation(code: PublicError['code']) {
   switch (code) {
@@ -20,10 +20,26 @@ function explanation(code: PublicError['code']) {
   }
 }
 
+type PageApi = Pick<Business, 'invoke' | 'subscribe'>
+
+/** The shell outlives a socket, and never calls on behalf of a plugin. */
+export function pageApi(current: () => PageApi | undefined): PageApi {
+  function active() {
+    const api = current()
+    if (!api) throw new BackendError('oa:error.offline')
+    return api
+  }
+  return {
+    async invoke(id, input) { return active().invoke(id, input) },
+    subscribe(id, input) { return active().subscribe(id, input) },
+  }
+}
+
 /** Mount the authenticated workspace and its only transport. A restored location is never a send command. */
 export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: PluginManagement, additional: Builtin[] = []) {
   const release = installStyle(shellStyles)
   const connection = new PageConnection()
+  let activeApi: PageApi | undefined
   let writer: LayoutWriter | undefined
   let shell: ReturnType<typeof mountShell> | undefined
   let generation = 0
@@ -60,6 +76,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   }
   function mount(client: BackendConnection, snapshot: LayoutSnapshot, scope: { instanceId: string; workspaceId: string }) {
     const doc = parseLayout(snapshot)
+    activeApi = client.plugins
     if (writer && shell) {
       const dirty = writer.dirty
       writer.resume(client.backend, snapshot)
@@ -69,7 +86,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
       shell = mountShell(root, {
         layout: doc, scope,
         change: next => writer?.enqueue(next), navigate,
-        plugins, management,
+        plugins, management, api: pageApi(() => activeApi),
       })
       loading = false
       pop()
@@ -82,6 +99,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   connection.onConnection = (client, failure) => {
     const ticket = ++generation
     if (!client) {
+      activeApi = undefined
       plugins.disconnect()
       writer?.suspend()
       return failed(new BackendError(failure?.code ?? 'oa:error.offline'))
@@ -117,6 +135,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   void connection.open(opening)
   return () => {
     closed = true
+    activeApi = undefined
     generation++
     window.removeEventListener('beforeunload', beforeUnload)
     document.removeEventListener('visibilitychange', visibility)

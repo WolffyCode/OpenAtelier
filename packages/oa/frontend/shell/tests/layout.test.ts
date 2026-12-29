@@ -1,3 +1,4 @@
+import { restoreTabStatus } from '../src/index.ts'
 import { retained } from '../src/notices.ts'
 import { appearance, arrange } from '../src/design.ts'
 import assert from 'node:assert/strict'
@@ -205,3 +206,18 @@ test('visual corruption in a deleted board blocks saving even when every tab is 
   board.canvas.camera.zoom = 0
   pending.deleted.push({ board, index: 1, time: 0 })
 }))
+
+test('a new canvas receives cached titles and states for all its tabs, not other boards or closed cards', () => {
+  const { doc, second } = fixture()
+  const card = second.canvas.cards[0]!
+  card.tabs.push({ id: 'fresh', kind: 'oa:grid' })
+  second.canvas.closed.push({ ...card, id: 'old', tabs: [{ id: 'closed', kind: 'oa:grid' }], selected: 'closed' })
+  const titles = new Map([['first', 'build'], ['copy', 'shell'], ['closed', 'old']])
+  const states = new Map([['first', ''], ['copy', '回了话'], ['closed', '出错']])
+  const calls: unknown[] = []
+  const status = (ids: ReadonlySet<string>, title: string, state: string) => calls.push([[...ids], title, state])
+  restoreTabStatus(active(doc), { status }, titles, states)
+  assert.deepEqual(calls, [])
+  restoreTabStatus(second, { status }, titles, states)
+  assert.deepEqual(calls, [[['first'], 'build', ''], [['copy'], 'shell', '回了话']])
+})
