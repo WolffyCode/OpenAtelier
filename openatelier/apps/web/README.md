@@ -46,7 +46,7 @@ node openatelier/apps/web/lib/start.js "$HOME/openatelier-private/local.json"
 
 要退出，在页面的“设置”“通用”里点“退出 OpenAtelier”。所有终端和正在进行的对话会一起停止，此操作无法撤销。注销或关机时应用也会退出。重新构建代码后，先退出再启动，新代码才会生效。
 
-看守和终端进程的日志在数据目录的 `logs/` 里，不含命令、终端内容和登录地址。
+看守、后台和终端进程的日志在数据目录的 `logs/` 里，不含命令、终端内容和登录地址。
 
 开发时可以运行 `node openatelier/apps/web/tests/trial.ts`。它用临时的家目录和数据目录启动同一套程序，把登录地址印在终端里，按 Ctrl+C 退出并删除这些目录。
 

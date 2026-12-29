@@ -228,6 +228,21 @@ test('终端进程被强杀：先说不知道，再给空名册；重开时印�
   assert.doesNotMatch(output, /意外退出/)
 })
 
+test('登录配置写坏了：终端留着，画面里说明原因，后台日志记一行，不带配置里的内容', async (t) => {
+  const app = await application(t, 'print -u2 SECRET-IN-STARTUP\nexit 3\n')
+  const page = await app.signIn((await app.open()).address)
+  const list = roster(page)
+  await until(() => list.latest)
+  await page.plugins.invoke('oa:terminal.create', terminal('one'))
+  await until(() => list.find('one')?.state === 'failed')
+  const one = await view(page, 'one')
+  await one.see(/SECRET-IN-STARTUP[\s\S]*启动后不到 3 秒就退出了（退出码 3）/)
+  assert.equal(await one.ended, 'oa:error.unavailable')
+  const log = readFileSync(join(app.dataRoot, 'logs', 'backend.log'), 'utf8')
+  assert.match(log, /^\d{4}-\S+Z OpenAtelier: 无法读取登录环境/m)
+  assert.ok(!log.includes('SECRET'))
+})
+
 test('起不来时说出原因，不留看守', async (t) => {
   const app = await application(t)
   writeFileSync(app.file, '{')
