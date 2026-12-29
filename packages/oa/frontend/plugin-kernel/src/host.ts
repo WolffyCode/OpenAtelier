@@ -274,6 +274,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     let pool: Entry | undefined
     let ended = false
     let shown = false
+    let dragging = false
     function refresh() {
       if (ended) return
       const tab = tabs.find(record => record.id === initial.id && record.kind === initial.kind) ?? initial
@@ -298,6 +299,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
           current = mountSingle(root, item, { tab }, provider?.models, events)
           owner = item
           if (shown) current.onShow?.()
+          if (dragging) current.onDragStart?.()
           return
         } catch { quarantine(item) }
       }
@@ -310,6 +312,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return {
       onShow() { shown = true; current?.onShow?.() },
       onHide() { shown = false; current?.onHide?.() },
+      onDragStart() { dragging = true; current?.onDragStart?.() },
+      onDragEnd() { dragging = false; current?.onDragEnd?.() },
       focus() { current?.focus?.() },
       drop(files) { current?.drop?.(files) },
       dispose() {

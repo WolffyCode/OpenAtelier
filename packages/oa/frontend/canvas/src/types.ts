@@ -36,6 +36,10 @@ export interface ComponentView {
   focus?(): void
   onShow?(): void
   onHide?(): void
+  /** The tab, or the card showing it, is being moved. Its element may change parents before onDragEnd. */
+  onDragStart?(): void
+  /** Follows every onDragStart once, after the card has its final size. A cancelled move ends the same way. */
+  onDragEnd?(): void
   drop?(files: File[]): void
 }
 
