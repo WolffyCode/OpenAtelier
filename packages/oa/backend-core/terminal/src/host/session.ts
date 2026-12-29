@@ -6,10 +6,9 @@ import type { Palette, TerminalCreate, TerminalDown, TerminalInfo } from '../pro
 
 type Shell = ReturnType<typeof openShell>
 interface Prompt {
-  getSnapshot(): Pick<TerminalInfo, 'title' | 'cwd' | 'program' | 'attention' | 'activity' | 'jobs'>
+  getSnapshot(): Pick<TerminalInfo, 'title' | 'cwd' | 'program' | 'attention'>
   subscribe(listener: () => void): () => void
   rename(title: string): void
-  insert(text: string, timeoutMs: number): Promise<boolean>
   dispose(): void
 }
 
@@ -37,7 +36,7 @@ export class Session {
     this.fallbackTitle = basename(shell)
     this.info = {
       id, cwd, cols, rows, title: title || this.fallbackTitle, program: null, state: 'running', exitCode: null,
-      attention: false, activity: 'unknown', jobs: 0, startedAt: new Date().toISOString(),
+      attention: false, startedAt: new Date().toISOString(),
     }
     try {
       if (full) throw new Error('已经开了 64 个，关掉几个再开；还在跑的在 设置 → 终端 里')
@@ -80,11 +79,6 @@ export class Session {
     if (this.prompt) return this.prompt.rename(title)
     this.info.title = title || this.fallbackTitle
     this.changed()
-  }
-
-  insert(text: string, timeoutMs: number) {
-    if (this.info.state !== 'running') return false
-    return this.prompt!.insert(text, timeoutMs)
   }
 
   get failureReason() { return this.failure }

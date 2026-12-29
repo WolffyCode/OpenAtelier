@@ -67,16 +67,16 @@ class TestPrompt {
   }
 
   getSnapshot() {
-    return { title: this.title, cwd: this.cwd, program: null, attention: false, activity: 'unknown' as const, jobs: 0 }
+    return { title: this.title, cwd: this.cwd, program: null, attention: false }
   }
   subscribe(listener: () => void) {
     this.listener = listener
     return () => { delete this.listener }
   }
-  rename(title: string) { this.title = title; this.listener?.() }
-  async insert(text: string, timeoutMs: number) {
-    if (text === 'pending') await delay(timeoutMs)
-    return text === 'hello' && timeoutMs === 100
+  rename(title: string) {
+    if (title === 'disconnect-before-reply') return host?.disconnect()
+    this.title = title
+    this.listener?.()
   }
   dispose() { delete this.listener }
 }

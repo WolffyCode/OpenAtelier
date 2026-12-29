@@ -97,7 +97,6 @@ class Peer {
       case 'create': return this.registry.create(command.options, command.full)
       case 'close': return this.registry.close(command.id)
       case 'rename': return this.registry.get(command.id).rename(command.title)
-      case 'insert': return this.registry.get(command.id).insert(command.text, command.timeoutMs)
       case 'attach': {
         const { id } = command
         const session = this.registry.get(id, true)
