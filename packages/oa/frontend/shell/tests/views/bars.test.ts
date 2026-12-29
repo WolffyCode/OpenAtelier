@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { DEFAULT_BAR_LAYOUT, type BarEdge } from '../../src/bar-layout.ts'
+import { BAR_EDGES, DEFAULT_BAR_LAYOUT, EMPTY_ROW, type BarEdge } from '../../src/bar-layout.ts'
 import { openShell } from '../browser.ts'
 
 const CANVAS = 'oa:canvas.list'
@@ -68,6 +68,30 @@ test('an edge without buttons names itself, and lights up under the pointer', as
   assert.equal(await page.locator('.oa-bar-dropFrame[data-on] .oa-bar-slot').count(), 1)
   await page.mouse.up()
   assert.deepEqual(await drawn('left'), [BELL])
+})
+
+test('four empty bars leave the corners to just one dashed frame, including during a preview', async (t) => {
+  const { page, middle, box } = await open(t)
+  // Apply an empty arrangement between the press and the lift so even the source bar has no buttons.
+  await page.mouse.move(...await middle(at(BELL)))
+  await page.mouse.down()
+  await page.evaluate((empty) => {
+    window.shell.layout.boards[0]!.bars = { top: empty, bottom: empty, left: empty, right: empty }
+    window.dispatchEvent(new Event('resize'))
+  }, EMPTY_ROW)
+  for (const [x, y] of [[600, 400], [16, 75], [16, 710], [1260, 710], [400, 782], [1000, 20]] as const) {
+    await page.mouse.move(x, y)
+    assert.equal(await page.locator('.oa-bar-dropFrame > span').count(), 4)
+    const frames = await Promise.all(BAR_EDGES.map(edge => box(`[data-oa-drop-frame="${edge}"] > span`)))
+    for (const [i, a] of frames.entries()) {
+      for (const b of frames.slice(i + 1)) {
+        assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+          `overlapping frames at ${x},${y}: ${JSON.stringify({ a, b })}`)
+      }
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
 })
 
 test('the dashed frame encloses the entire slot at both ends of every empty bar', async (t) => {
