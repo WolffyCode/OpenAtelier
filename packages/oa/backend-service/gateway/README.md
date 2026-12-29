@@ -12,7 +12,7 @@ All sessions represent the same local user. A page can read and save its layout 
 
 The capability table binds the typed backend and any domain `Binding` entries once. Each domain entry supplies `kind`, `api` and one `handle` function. The registry rejects duplicate IDs. Only rows with a plugin declaration appear in the business catalog; plugin management has its own admission flow. The local command channel accepts only APIs declaring a command.
 
-After admission, every public route uses `Access.dispatch`. Direct operations take native positional arguments; the options slot and maximum argument count come from the row. Object-based operations use declared schemas. The handler never receives caller credentials. Unknown IDs and invalid arguments fail only the affected operation.
+After admission, every public route uses `Access.dispatch`. Direct operations take native positional arguments; the options slot and maximum argument count come from the row. Object-based operations use declared schemas. The handler never receives caller credentials. Unknown IDs, incorrect operation kinds and invalid arguments fail only the affected operation. All business subscriptions, including user-defined ones, use `oa:stream.open`. The gateway answers `oa:ping` locally with `oa:pong`.
 
 ## Lifetime and limits
 

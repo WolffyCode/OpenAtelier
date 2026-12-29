@@ -36,7 +36,7 @@ export async function commandSocket(root: string, invoke: (id: string, input: un
     return invoke(frame.id, frame.input)
   }
   const server = createServer({ allowHalfOpen: true }, (peer) => {
-    if (closing || peers.size >= 32) return peer.destroy()
+    if (closing) return peer.destroy()
     peers.add(peer)
     peer.once('close', () => peers.delete(peer))
     peer.on('error', () => peer.destroy())

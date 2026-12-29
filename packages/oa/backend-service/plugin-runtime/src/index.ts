@@ -103,7 +103,6 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     const task = tasks.get(owner)
     if (!task) return
     if (active.has(key)) return fail('invalid')
-    if (active.size >= 64 || nested.size >= 64 && op === 'subscribe') return overflow(key)
     active.set(key, owner)
     clearTimeout(task.timer)
     try {
@@ -206,7 +205,6 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
 
   function allocate() {
     if (closing) throw new BackendError('oa:error.unavailable')
-    if (tasks.size >= 64) throw new BackendError('oa:error.overflow')
     return String(++next)
   }
 

@@ -17,16 +17,19 @@ test('subscriptions release once, including on excess backlog and early exit', a
   for await (const value of feed) { assert.equal(value, 1); break }
   await feed.release()
   assert.equal(calls, 1)
-  const stalled = new PluginFeed<number>(() => { calls++ })
-  for (let i = 0; i < 129; i++) stalled.push(i)
+  const ordered = new PluginFeed<number>(() => { calls++ })
+  for (let i = 0; i < 129; i++) ordered.push(i)
+  for (let i = 0; i < 129; i++) assert.deepEqual(await ordered.next(), { done: false, value: i })
+  await ordered.release()
+  const stalled = new PluginFeed<string>(() => { calls++ })
+  stalled.push('x'.repeat(4 * 1024 * 1024))
   await assert.rejects(stalled.next(), { code: 'oa:error.overflow' })
-  assert.equal(calls, 2)
+  assert.equal(calls, 3)
 })
 
-test('web calls and subscriptions can identify their plugin without supplying permissions', () => {
-  for (const type of ['oa:api.invoke', 'oa:api.subscribe']) {
-    const frame = { type, key: 'p1', id: 'oa:sample.read', pluginId: 'oa:user.demo', input: {} }
-    assert.deepEqual(pluginRequest(frame), frame)
-    assert.throws(() => pluginRequest({ ...frame, grants: ['oa:app.read'] }), { code: 'oa:error.invalid' })
-  }
+test('only calls use the plugin request envelope and cannot supply permissions', () => {
+  const frame = { type: 'oa:api.invoke', key: 'p1', id: 'oa:sample.read', pluginId: 'oa:user.demo', input: {} }
+  assert.deepEqual(pluginRequest(frame), frame)
+  assert.throws(() => pluginRequest({ ...frame, grants: ['oa:app.read'] }), { code: 'oa:error.invalid' })
+  assert.throws(() => pluginRequest({ ...frame, type: 'oa:api.subscribe' }), { code: 'oa:error.invalid' })
 })

@@ -331,7 +331,7 @@ test('cancelled owners retire pending host calls and late replies cannot reach a
   }
 })
 
-test('64 genuinely pending host operations reject only the next request', async () => {
+test('64 genuinely pending host operations allow the next independent request', async () => {
   const config = fixture(`(mode,ctx) => {
     if (mode === 'probe') return ctx.invoke('probe')
     return (async function* () {
@@ -351,7 +351,7 @@ test('64 genuinely pending host operations reject only the next request', async 
   const worker = await launchPlugin(config)
   try {
     const reader = worker.subscribe(id, 'burst')[Symbol.asyncIterator]()
-    assert.deepEqual(await reader.next(), { done: false, value: overflow })
+    assert.deepEqual(await reader.next(), { done: false, value: 'excess' })
     assert.equal(count, 64)
     gate.resolve()
     assert.deepEqual(await reader.next(), { done: false, value: Array.from({ length: 64 }, (_, index) => index) })
@@ -360,7 +360,7 @@ test('64 genuinely pending host operations reject only the next request', async 
   } finally { gate.resolve(); await worker.close() }
 })
 
-test('a full set of nested subscriptions rejects only the excess stream', async () => {
+test('nested subscriptions remain independent beyond 64 streams', async () => {
   const config = fixture(`async (_,ctx) => {
     const subscriptions = Array.from({length:64}, () => ctx.subscribe('feed'))
     const items = await Promise.all(subscriptions.map(stream => stream.next()))
@@ -377,8 +377,26 @@ test('a full set of nested subscriptions rejects only the excess stream', async 
   }
   const worker = await launchPlugin(config)
   try {
-    assert.deepEqual(await worker.invoke(id, {}), [Array.from({ length: 64 }, (_, i) => i + 1), overflow, 'ok'])
-    assert.equal(opened, 64)
-    assert.equal(released, 64)
+    assert.deepEqual(await worker.invoke(id, {}), [Array.from({ length: 64 }, (_, i) => i + 1), { done: false, value: 65 }, 'ok'])
+    assert.equal(opened, 65)
+    assert.equal(released, 65)
   } finally { await worker.close() }
+})
+
+test('a child can have more than 64 open calls without interfering with another request', async () => {
+  const config = fixture('(value,ctx) => ctx.invoke(\'read\', [value])')
+  const gate = Promise.withResolvers<void>()
+  config.service.invoke = async (_, input) => {
+    const value = (input as number[])[0]!
+    if (value < 65) await gate.promise
+    return value
+  }
+  const worker = await launchPlugin(config)
+  try {
+    const all = Array.from({ length: 65 }, (_, i) => i)
+    const held = Promise.all(all.map(i => worker.invoke(id, i)))
+    assert.equal(await worker.invoke(id, 65), 65)
+    gate.resolve()
+    assert.deepEqual(await held, all)
+  } finally { gate.resolve(); await worker.close() }
 })

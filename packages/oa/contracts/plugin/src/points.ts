@@ -40,6 +40,6 @@ export function isOpenPoint(id: string, providers: readonly PluginManifest[] = [
 }
 
 export const apiWire = Object.freeze({ list:'oa:api.list', invoke:'oa:api.invoke',
-  changes:'oa:api.changes',subscribe:'oa:api.subscribe',release:'oa:api.release',
+  changes:'oa:api.changes',release:'oa:api.release',
   result:'oa:api.result',event:'oa:api.event',end:'oa:api.end',
 })

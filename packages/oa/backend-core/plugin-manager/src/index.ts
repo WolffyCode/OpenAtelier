@@ -30,7 +30,20 @@ function user(receipt: Receipt): User {
   return { receipt, record }
 }
 
-function checkDependencies(manifest: PluginManifest, others: PluginManifest[]) {
+function missingCapability(manifest: PluginManifest, apis: ApiDeclaration[]) {
+  for (const permission of manifest.permissions) {
+    if (permission.startsWith('oa:user.') || isOpenPoint(permission)) continue
+    if (permission === 'oa:frontend.run' || permission === 'oa:backend.run') continue
+    if (!apis.some(api => api.permission === permission)) return `未知授权：${permission}`
+  }
+  for (const { api } of manifest.contributes) {
+    if (api && !api.startsWith('oa:user.') && !apis.some(entry => entry.id === api)) return `未知接口：${api}`
+  }
+}
+
+function checkDependencies(manifest: PluginManifest, others: PluginManifest[], apis: ApiDeclaration[]) {
+  const missing = missingCapability(manifest, apis)
+  if (missing) throw new BackendError('oa:error.forbidden', missing)
   const requires = manifest.requires ?? []
   for (const id of requires) {
     if (!others.some(provider => provider.id === id)) throw new BackendError('oa:error.conflict', '缺少已启用的依赖插件')
@@ -65,15 +78,14 @@ function builtin(manifest: PluginManifest, kind: PluginRecord['kind']): PluginRe
  * @param apis Active business declarations from the same table as their implementations.
  * @returns A catalog and serialized lifecycle controls that never expose the registry files.
  */
-export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, apis?: ApiDeclaration[]) {
-  const management = publicManifest.apis.filter(api => api.permission === 'oa:plugins.manage')
-  const declarations = apis ?? publicManifest.apis.filter(api => api.permission !== 'oa:plugins.manage')
+export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, apis: ApiDeclaration[]) {
+  const management = publicManifest.apis
   const ids = new Set(management.map(api => api.id))
-  for (const api of declarations) {
+  for (const api of apis) {
     if (ids.has(api.id)) throw new BackendError('oa:error.conflict', `能力声明冲突：${api.id}`)
     ids.add(api.id)
   }
-  const core = { ...publicManifest, apis: [...declarations, ...management] }
+  const core = { ...publicManifest, apis: [...apis, ...management] }
   const store = openRegistry(root)
   const fixed = [builtin(core, 'public'), ...official.map(manifest => builtin(manifest, 'official'))]
   const peers = new Set<PluginFeed<PluginCatalog>>()
@@ -99,7 +111,8 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     const plugins = records()
     if (available) {
       for (const { manifest, digest } of store.candidates(new Set(users.keys()))) {
-        plugins.push({ kind: 'user', manifest, digest, enabled: false, state: 'available', priority: 0 })
+        const error = missingCapability(manifest, core.apis)
+        plugins.push({ kind: 'user', manifest, digest, enabled: false, state: 'available', priority: 0, ...(error && { error }) })
       }
     }
     return structuredClone(parseCatalog({
@@ -186,7 +199,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
   async function enable(current: User, startup = false) {
     if (current.record.enabled) return
     const { manifest } = current.record
-    checkDependencies(manifest, manifests())
+    checkDependencies(manifest, manifests(), core.apis)
     const receipt = { ...current.receipt, enabled: true, failure: undefined }
     const live = user(receipt)
     const source = receipt.files.backend
@@ -209,7 +222,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     }
     try {
       if (closed || failed) throw unavailable()
-      checkDependencies(manifest, manifests())
+      checkDependencies(manifest, manifests(), core.apis)
       if (!startup) write(entries(current, receipt))
       live.record.enabled = true
       live.record.state = 'active'
@@ -271,7 +284,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     if (closed || blocked) throw unavailable()
     const { manifest, digest } = inspectBundle(bundle)
     if (users.has(manifest.id) || users.size >= maxPlugins) throw new BackendError('oa:error.conflict')
-    checkDependencies(manifest, manifests())
+    checkDependencies(manifest, manifests(), core.apis)
     return { kind: 'user', manifest, digest, enabled: false, state: 'available', priority: 0 }
   }
 
@@ -283,7 +296,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     const priority = Math.min(10_000, 1 + Math.max(0, ...Array.from(users.values(), p => p.record.priority)))
     const receipt = { files: source.files, digest: source.digest, grants, priority, enabled: false }
     const entry = user(receipt)
-    checkDependencies(source.manifest, manifests())
+    checkDependencies(source.manifest, manifests(), core.apis)
     write([...entries(), receipt])
     users.set(id, entry)
     publish()

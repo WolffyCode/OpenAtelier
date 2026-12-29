@@ -2,7 +2,7 @@
 import { WebSocket } from 'ws'
 import {
   BackendError, parseClientFrame, remoteError, pluginRequest,
-  type Open, type PluginReply, type PluginRequest, type RemoteError, type ServerFrame,
+  type PluginReply, type PluginRequest, type RemoteError, type ServerFrame,
 } from '@openatelier/contracts-backend'
 import { apiWire, type Json } from '@openatelier/contracts-plugin'
 import { pluginPeer } from './plugin-peer.ts'
@@ -72,24 +72,22 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
     const { signal } = stream.controller
     const kind = access.kind(method)
     if (pluginId && !plugins) throw new BackendError('oa:error.unsupported')
-    const single = kind === 'duplex' || kind === 'feed'
-    if (pluginId && single && (!Array.isArray(args) || args.length > 1)) throw new BackendError('oa:error.invalid')
-    const input = pluginId && single ? (args as unknown[])[0] : args
     if (kind === 'duplex') {
-      const out: Parameters<Open<Json, Json, Json>>[1] = {
-        send(item) { if (!signal.aborted) emit({ type: 'oa:stream.item', subscriptionId, item }) },
-        end(error) { finish(subscriptionId, error && remoteError(error)) },
+      const out = {
+        signal,
+        send(item: Json) { emit({ type: 'oa:stream.item', subscriptionId, item }) },
+        end(error?: Error) { finish(subscriptionId, error && remoteError(error)) },
         get buffered() { return ws.bufferedAmount },
       }
       const port = pluginId && plugins
-        ? plugins.connect(method, input, pluginId, signal, out, async () => finish(subscriptionId))
+        ? plugins.connect(method, args, pluginId, signal, out, async () => finish(subscriptionId))
         : access.dispatch(method, 'duplex', args, out)
       stream.release = () => port.closed()
       stream.receive = value => port.receive(value)
       if (!signal.aborted) emit({ type: 'oa:stream.opened', subscriptionId })
       return
     }
-    const subscription = pluginId && plugins ? plugins.subscribe(method, input, pluginId)
+    const subscription = plugins && (pluginId || !kind) ? plugins.subscribe(method, args, pluginId)
       : access.dispatch(method, 'subscribe', args)
     stream.ack = subscription.ack
     stream.release = () => subscription.release()
@@ -140,13 +138,12 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
       return emit(frame)
     }
     if (!ready) return disconnect(1002)
+    if (frame.type === 'oa:ping') return emit({ type: 'oa:pong' })
     if (frame.type === 'oa:stream.close') return finish(frame.subscriptionId)
     if (frame.type === 'oa:stream.ack') return streams.get(frame.subscriptionId)?.ack?.()
     if (frame.type === 'oa:stream.send') return write(frame.subscriptionId, frame.value)
     const id = frame.type === 'oa:call' ? frame.requestId : frame.subscriptionId
     if (ids.has(id)) return disconnect(1002)
-    const kind = access.kind(frame.method)
-    if (kind && (kind === 'own' || kind === 'pass') !== (frame.type === 'oa:call')) return disconnect(1002)
     ids.add(id)
     if (frame.type === 'oa:call') return void dispatch(frame, id)
     const stream = { controller: new AbortController() }

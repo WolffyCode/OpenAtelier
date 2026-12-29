@@ -161,7 +161,7 @@ test('revocation releases the caller subscription before its plugin process star
   }))
   t.after(() => service.close())
   await install(listener)
-  const stream = service.subscribe(watch, {})
+  const stream = service.subscribe(watch, [{}])
   assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: 42, done: false })
   assert.deepEqual(events, [])
   await invoke(apiIds.disable, { id: listener })
@@ -206,10 +206,112 @@ for (const mode of ['disable', 'uninstall', 'dependency']) {
     } finally { socket.resume() }
     await plugins.catalog()
     assert.deepEqual(received, [10])
-    await assert.rejects(plugins.invoke(apiIds.history, {}, pluginId), { code: 'oa:error.forbidden' })
+    await assert.rejects(plugins.invoke(apiIds.history, [], pluginId), { code: 'oa:error.forbidden' })
     await stream.release()
     await port.release()
     assert.equal(cancelled, 1)
     assert.equal(closed, 1)
   })
 }
+
+test('the live table grants a new capability, and missing permissions and APIs remain visible in settings', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const permission = 'oa:sample.read'
+  const api = 'oa:sample.readCount'
+  const id = stage('dynamic', { backend: undefined, permissions: [permission] }, '')
+  const missing = stage('missing', { backend: undefined, permissions: ['oa:unknown.read'] }, '')
+  const absent = stage('absent', { backend: undefined, permissions: ['oa:chat.new', permission], contributes: [
+    { kind: 'action', id: 'oa:user.absent.read', point: 'oa:chat.new', api: 'oa:sample.missing' },
+  ] }, '')
+  const access = new Access(fake().backend, [{
+    kind: 'own', api: { ...action(api), type: 'call', permission }, handle: () => 41,
+  }])
+  const service = await pluginService(root, [], access, async () => assert.fail('no process'))
+  t.after(() => service.close())
+  const available = service.settingsCatalog().plugins
+  assert.equal(available.length, 3)
+  for (const [name, reason] of [[missing, '未知授权：oa:unknown.read'], [absent, '未知接口：oa:sample.missing']] as const) {
+    const entry = available.find(item => item.manifest.id === name)!
+    assert.equal(entry.state, 'available')
+    assert.equal(entry.error, reason)
+    await assert.rejects(install(name), { code: 'oa:error.forbidden', message: reason })
+  }
+  await install(id)
+  assert.equal(await service.invoke(api, {}, id), 41)
+  await invoke(apiIds.disable, { id })
+  await assert.rejects(service.invoke(api, {}, id), { code: 'oa:error.forbidden' })
+})
+
+test('web plugins read feed, store and a dependency over the same stream protocol', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const permission = 'oa:sample.read'
+  const external = 'oa:user.producer.read'
+  const producer = stage('producer', {
+    permissions: ['oa:backend.run', external], apis: [action(external, true)],
+  }, `export default { '${external}': async function* () { yield 1; yield 2; yield 3 } }`)
+  const caller = stage('consumer', { backend: undefined, requires: [producer], permissions: [permission, external] }, '')
+  const feed = 'oa:sample.updates'
+  const store = 'oa:sample.state'
+  let version = 0
+  const changes = new Set<() => void>()
+  const subscribe = (changed: () => void) => { changes.add(changed); return () => { changes.delete(changed) } }
+  const seen: unknown[] = []
+  const f = await setup(t, root, [
+    { kind: 'feed', api: { ...action(feed), type: 'subscribe', permission }, handle(input) {
+      seen.push(input)
+      return { getSnapshot: () => version, subscribe }
+    } },
+    { kind: 'store', api: { type: 'subscribe', id: store, summary: 'state', permission, method: 'agentQueue' }, max: 1,
+      handle(...args) {
+        seen.push(args)
+        return { getSnapshot: () => ({ status: 'error', data: null, hasOlder: false, loadingOlder: false,
+          pending: new Set([String(version)]), error: Object.assign(new Error('failed'), { code: 'NATIVE', version }) }), subscribe }
+      } },
+  ])
+  await install(producer)
+  await install(caller)
+  const client = await f.connect(undefined, { [store]: { id: store, kind: 'store', method: 'agentQueue', max: 1 } })
+  const frames: string[] = []
+  const send = f.sockets[0]!.send.bind(f.sockets[0]!)
+  t.mock.method(f.sockets[0]!, 'send', (data: string) => {
+    frames.push(JSON.parse(data).type)
+    send(data)
+  })
+  const a = client.plugins.subscribe(feed, {}, caller)
+  const b = client.plugins.subscribe(store, ['agent'], caller)
+  const c = client.plugins.subscribe(external, {}, caller)
+  const [states, queues, events] = [a, b, c].map(stream => stream[Symbol.asyncIterator]())
+  for (let i = 0; i < 4; i++) {
+    version = i
+    for (const update of changes) update()
+    assert.deepEqual(await states!.next(), { value: i, done: false })
+    const state = (await queues!.next()).value
+    assert.equal(state.status, 'error')
+    assert.deepEqual(state.pending, new Set([String(i)]))
+    assert.ok(state.error instanceof Error)
+    assert.equal(state.error.message, 'failed')
+    assert.equal(state.error.code, 'NATIVE')
+    assert.equal(state.error.version, i)
+  }
+  assert.deepEqual(seen, [{}, ['agent']])
+  for (const value of [1, 2, 3]) assert.deepEqual(await events!.next(), { done: false, value })
+  assert.deepEqual(await events!.next(), { done: true, value: undefined })
+  assert.deepEqual(frames.slice(0, 3), Array(3).fill('oa:stream.open'))
+  await invoke(apiIds.disable, { id: caller })
+  assert.equal(changes.size, 0)
+  await Promise.all([a.release(), b.release(), c.release()])
+})
+
+test('an authenticated command can finish with 32 other sockets still open', async (t) => {
+  const { root, invoke } = fixture(t)
+  const f = await setup(t, root)
+  const { socket } = JSON.parse(readFileSync(join(root, 'run', 'backend.json'), 'utf8'))
+  const peers = Array.from({ length: 32 }, () => createConnection(socket))
+  try {
+    await Promise.all(peers.map(peer => new Promise<void>((resolve, reject) => {
+      peer.once('connect', resolve)
+      peer.once('error', reject)
+    })))
+    assert.deepEqual(await invoke(apiIds.history, []), f.history)
+  } finally { for (const peer of peers) peer.destroy() }
+})

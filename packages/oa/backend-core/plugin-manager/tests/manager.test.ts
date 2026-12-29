@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { apiIds, points, type PluginManifest } from '@openatelier/contracts-plugin'
+import { apiIds, chatApis, points, type PluginManifest } from '@openatelier/contracts-plugin'
 import { createPluginManager } from '../src/index.ts'
 
 const core = 'oa:core'
@@ -17,7 +17,7 @@ function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-plugin-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const start = async () => {
-    const manager = createPluginManager(root, [chat], async () => { throw new Error('Cannot start a backend') })
+    const manager = createPluginManager(root, [chat], async () => { throw new Error('Cannot start a backend') }, Object.values(chatApis))
     await manager.start()
     t.after(() => manager.close())
     return manager
@@ -82,7 +82,11 @@ test('built-ins are trusted only from assembly and official enablement survives 
   const bad = stage('bad')
   chmodSync(join(bad.path, 'manifest.json'), 0o666)
   const service = await start()
-  assert.equal(service.catalog(true).plugins.length, 2)
+  assert.equal(service.catalog(true).plugins.length, 3)
+  const broken = service.catalog(true).plugins.find(entry => entry.manifest.id === 'oa:user.broken')!
+  assert.equal(broken.error, '未知授权：' + points.chatModel)
+  const approval = { id: broken.manifest.id, digest: broken.digest, grants: [points.chatModel] }
+  await assert.rejects(service.manage(apiIds.install, approval), denied)
   for (const action of [apiIds.install, apiIds.disable, apiIds.uninstall, apiIds.priority]) {
     await assert.rejects(service.manage(action, { id: core }), denied)
   }
@@ -154,4 +158,18 @@ test('damaged grants fail closed and cannot silently overwrite the installed cop
   assert.throws(() => reopened.inspect({}), { code: 'oa:error.unavailable' })
   await assert.rejects(reopened.manage(apiIds.enable, { id }), { code: 'oa:error.unavailable' })
   assert.equal(readFileSync(file, 'utf8'), broken)
+})
+
+test('a public contribution cannot invoke history or installation without the matching grant', async (t) => {
+  const { stage, start } = fixture(t)
+  const manager = await start()
+  for (const [slug, api] of [['read', apiIds.history], ['install', apiIds.install]] as const) {
+    const peer = stage(slug, { permissions: [points.tabMenu], contributes: [
+      { id: `oa:user.${slug}.copy`, kind: 'menu', point: points.tabMenu, api },
+    ] })
+    const staged = manager.settingsCatalog().plugins.find(item => item.manifest.id === peer.id)!
+    assert.equal(staged.state, 'available')
+    await assert.rejects(manager.manage(apiIds.install, { id: peer.id, digest: staged.digest, grants: [points.tabMenu] }), denied)
+    assert.equal(manager.catalog().plugins.some(item => item.manifest.id === peer.id), false)
+  }
 })

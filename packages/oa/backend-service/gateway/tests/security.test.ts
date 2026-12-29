@@ -73,14 +73,13 @@ test('WebSocket requires the exact origin, authority, path and a session from th
   }
 })
 
-test('strict first frame, binary, unknown methods and extra fields close with 1002', async (t) => {
+test('strict first frame, binary and extra fields close with 1002', async (t) => {
   const f = await setup(t)
   await f.connect()
   for (const [negotiated, frame] of [
     [false, bootstrap], [false, { ...hello, protocol: 'dsh:1' }], [false, { ...hello, extra: true }],
-    [false, Buffer.from(JSON.stringify(hello))], [true, hello], [true, { ...bootstrap, method: 'dsh:chat.send' }],
-    [true, { ...bootstrap, method: 'chat.send' }], [true, { ...bootstrap, method: 'constructor' }],
-    [true, { ...bootstrap, extra: true }], [true, { ...bootstrap, method: methods.watch }],
+    [false, Buffer.from(JSON.stringify(hello))], [true, hello],
+    [true, { ...bootstrap, extra: true }],
   ] as const) {
     const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
     await once(ws, 'open')
@@ -96,19 +95,59 @@ test('strict first frame, binary, unknown methods and extra fields close with 10
   assert.equal(f.calls.length, 0)
 })
 
-test('oversized observation fails with overflow, releases once and keeps request traffic usable', async (t) => {
+test('calling a watch rejects only the call and leaves the same socket usable', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+  t.after(() => ws.close())
+  await once(ws, 'open')
+  ws.send(JSON.stringify(hello))
+  assert.deepEqual(await outcome(ws), hello)
+  ws.send(JSON.stringify({ ...bootstrap, method: methods.watch }))
+  assert.deepEqual(await outcome(ws), { type: 'oa:result', requestId: 'r1', ok: false,
+    error: { name: 'Error', code: 'oa:error.unsupported', message: 'Unsupported operation' } })
+  ws.send(JSON.stringify(bootstrap))
+  assert.deepEqual(await outcome(ws), { type: 'oa:result', requestId: 'r1', ok: true, value: f.summary })
+  assert.equal(f.calls.length, 0)
+})
+
+test('unknown methods reject only the operation and free its ID', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+  t.after(() => ws.close())
+  await once(ws, 'open')
+  const exchange = async (frame: object) => {
+    ws.send(JSON.stringify(frame))
+    return JSON.parse(String((await once(ws, 'message'))[0]))
+  }
+  assert.deepEqual(await exchange(hello), hello)
+  for (const method of ['dsh:chat.send', 'chat.send', 'constructor']) {
+    const error = { name: 'Error', code: 'oa:error.not-found', message: 'Resource not found' }
+    assert.deepEqual(await exchange({ ...bootstrap, method }), { type: 'oa:result', requestId: 'r1', ok: false, error })
+    assert.deepEqual(await exchange({ type: 'oa:stream.open', method, subscriptionId: 'r1', args: [] }),
+      { type: 'oa:stream.end', subscriptionId: 'r1', error })
+    assert.deepEqual(await exchange(bootstrap), { type: 'oa:result', requestId: 'r1', ok: true, value: f.summary })
+  }
+  assert.equal(f.calls.length, 0)
+})
+
+test('a native update over 4 MiB is intact, releases once and keeps requests usable', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
   await backend[methods.bootstrap]()
   await backend[methods.get]({ agentId: a })
   const item = update(a)
-  assert.ok(item.kind === 'oa:update' && item.value.type === 'agent_stream' && item.value.payload.event.type === 'turn_failed')
+  assert.ok(item.kind === 'update' && item.value.type === 'agent_stream' && item.value.payload.event.type === 'turn_failed')
   item.value.payload.event.error = '汉'.repeat(1_400_000)
   const source = observation([first(a), item])
   f.backend[methods.watch] = () => source.watch
-  await assert.rejects(async () => {
-    for await (const value of backend[methods.watch]([a])) assert.equal(value.kind, 'oa:snapshot')
-  }, { code: 'oa:error.overflow' })
+  const watch = backend[methods.watch]([a])
+  const reader = watch[Symbol.asyncIterator]()
+  assert.deepEqual(await reader.next(), { done: false, value: first(a) })
+  assert.deepEqual(await reader.next(), { done: false, value: item })
+  await watch.release()
+  await source.released
   assert.equal(source.count(), 1)
   assert.deepEqual(await backend[methods.bootstrap](), f.summary)
 })
@@ -120,7 +159,7 @@ test('a close on a different connection cannot release an active observation wit
   await backend[methods.get]({ agentId: a })
   const stream = backend[methods.watch]([a])
   const iterator = stream[Symbol.asyncIterator]()
-  assert.equal((await iterator.next()).value.kind, 'oa:snapshot')
+  assert.equal((await iterator.next()).value.kind, 'snapshot')
   const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
   await once(ws, 'open')
   ws.send(JSON.stringify(hello))

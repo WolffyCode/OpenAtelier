@@ -1,7 +1,6 @@
 import { PALETTE_NAMES, isGlyph } from './appearance.ts'
-import { publicManifest } from './builtins/index.ts'
 import type { ApiDeclaration, Json, PluginCatalog, PluginManifest, Schema } from './types.ts'
-import { acceptsPoint, apiIds, isOpenPoint } from './points.ts'
+import { acceptsPoint } from './points.ts'
 
 /** Errors identify the broken declaration rule, never the submitted value. */
 export class PluginContractError extends Error {
@@ -218,9 +217,8 @@ export function parseUserManifest(value: unknown): PluginManifest {
   const depends = (id:string) => plugin.requires?.some(owner => owner.startsWith('oa:user.') && id.startsWith(owner+'.'))
   const granted = (id:string) => plugin.permissions.includes(id)
   for (const id of plugin.permissions) {
-    check(own(id) || depends(id) || isOpenPoint(id) || publicManifest.apis.some(api => api.permission === id && id !== 'oa:plugins.manage') ||
-      ['oa:frontend.run','oa:backend.run'].includes(id),
-    '权限不可申请')
+    check(id !== 'oa:plugins.manage' && id !== 'oa:app.manage', '权限不可申请')
+    if (id.startsWith('oa:user.')) check(own(id) || depends(id), '未声明授权所属的依赖')
   }
   if (plugin.backend) check(granted('oa:backend.run'),'缺少后台执行权限声明')
   if (plugin.frontend) check(granted('oa:frontend.run'),'缺少前端执行权限声明')
@@ -253,9 +251,11 @@ export function parseUserManifest(value: unknown): PluginManifest {
     if (item.kind === 'model') check(plugin.frontend,'模型必须提供前端实现')
     if (item.api) {
       check(!item.action,'贡献不能同时指定动作和接口')
-      const definition = [...plugin.apis,...publicManifest.apis].find(api => api.id === item.api)
-      check(depends(item.api) || (definition && granted(definition.permission)),'接口不存在或无权引用')
-      if (definition && !('method' in definition) && item.payload !== undefined) validateValue(definition.input,item.payload)
+      if (!item.api.startsWith('oa:user.')) continue
+      if (depends(item.api)) continue
+      const definition = plugin.apis.find(api => api.id === item.api)
+      check(definition && granted(definition.permission), '接口不存在或无权引用')
+      if (!('method' in definition) && item.payload !== undefined) validateValue(definition.input, item.payload)
     }
   }
   return plugin

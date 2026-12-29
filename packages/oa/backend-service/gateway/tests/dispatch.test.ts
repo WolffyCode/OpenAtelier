@@ -67,7 +67,7 @@ test('all six kinds use the same handler once per authorized entry, without read
     access, async () => assert.fail('official plugin has no process'))
   t.after(() => service.close())
   const sent: Json[] = []
-  const out = { send: (value: Json) => sent.push(value), end: () => assert.fail(), buffered: 0 }
+  const out = { signal: new AbortController().signal, send: (value: Json) => sent.push(value), end: () => assert.fail(), buffered: 0 }
   for (const plugin of [false, true]) {
     const call = (id: string, args: Json[]) => plugin ? service.invoke(id, id === own ? args[0] : args, reader) : access.dispatch(id, 'call', args)
     assert.deepEqual(await call(methods.history, []), history)
@@ -77,12 +77,12 @@ test('all six kinds use the same handler once per authorized entry, without read
       [queue, ['a'], { status: 'error', data: null, hasOlder: false, loadingOlder: false, pending: ['one'],
         error: { name: 'Error', message: 'native failure', code: 'NATIVE', extra: 123 } }],
     ] as const) {
-      const stream = plugin ? service.subscribe(id, id === feed ? {} : structuredClone([...args]) as Json, reader)
+      const stream = plugin ? service.subscribe(id, args, reader)
         : access.dispatch(id, 'subscribe', args)
       assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: expected, done: false })
       await stream.release()
     }
-    const port = plugin ? service.connect(duplex, {}, reader, new AbortController().signal, out, async () => {})
+    const port = plugin ? service.connect(duplex, [{}], reader, new AbortController().signal, out, async () => {})
       : access.dispatch(duplex, 'duplex', [{}], out)
     port.receive(3)
     port.closed()
@@ -164,6 +164,14 @@ test('a page, its plugin, a managed process and an authenticated command see the
   const page = { type: 'oa:call', method: methods.history, requestId: 'key', args: [] }
   const plugin = { type: apiWire.invoke, id: methods.history, key: 'key', pluginId, input: [] }
   assert.equal((await exchange({ ...page, method: 'oa:missing' })).error.code, 'oa:error.not-found')
+  for (const wrong of [
+    { ...page, method: methods.watch }, { ...plugin, id: methods.watch },
+    { type: 'oa:stream.open', method: methods.history, subscriptionId: 'key', args: [] },
+    { type: 'oa:stream.open', method: methods.history, subscriptionId: 'key', args: [], pluginId },
+  ]) {
+    assert.equal((await exchange(wrong)).error.code, 'oa:error.unsupported')
+    assert.deepEqual(await exchange({ type: 'oa:ping' }), { type: 'oa:pong' })
+  }
   assert.equal((await exchange({ ...plugin, id: methods.send })).error.code, 'oa:error.forbidden')
   assert.equal((await exchange({ ...plugin, id: methods.loadLayout })).error.code, 'oa:error.not-found')
   assert.equal((await exchange({ ...page, args: [{ subscribe: true }] })).error.code, 'oa:error.invalid')

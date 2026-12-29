@@ -34,4 +34,4 @@ Before starting the runtime and reconnecting offline, the application runs `code
 
 ## Known limitations
 
-The browser receives the verified instance ID, workspace ID and directory, connection status, provider IDs, families, configured models and live availability. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.
+The bootstrap summary includes the verified instance ID, workspace ID and directory, and connection status. Provider state is read independently through the native provider snapshot. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.

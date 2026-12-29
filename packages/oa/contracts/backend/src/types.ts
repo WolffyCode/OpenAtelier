@@ -83,7 +83,7 @@ export type AckFrame = { type: 'oa:stream.ack'; subscriptionId: string }
 export type SendFrame = { type: 'oa:stream.send'; subscriptionId: string; value: unknown }
 export type OpenedFrame = { type: 'oa:stream.opened'; subscriptionId: string }
 /** Accepted browser traffic. */
-export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame | SendFrame | AckFrame
+export type ClientFrame = HelloFrame | { type: 'oa:ping' } | CallFrame | OpenFrame | CloseFrame | SendFrame | AckFrame
 /** Absent value means undefined; null remains an explicit return value. */
 export type ResultFrame = { type: 'oa:result'; requestId: string } & (
   | { ok: true; value?: unknown }
@@ -94,4 +94,4 @@ export type ItemFrame<Value = TimelineItem> = { type: 'oa:stream.item'; subscrip
 /** Final frame for either release or failure. */
 export type EndFrame = { type: 'oa:stream.end'; subscriptionId: string; error?: RemoteError }
 /** Server traffic on the authenticated connection. */
-export type ServerFrame = HelloFrame | ResultFrame | OpenedFrame | ItemFrame<unknown> | EndFrame
+export type ServerFrame = HelloFrame | { type: 'oa:pong' } | ResultFrame | OpenedFrame | ItemFrame<unknown> | EndFrame

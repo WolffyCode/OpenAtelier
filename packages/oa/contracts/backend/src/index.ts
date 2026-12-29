@@ -1,5 +1,5 @@
 /** OpenAtelier backend protocol. Native payloads are type-only imports. */
-export { wireArguments } from './parameters.ts'
+export { directArguments, wireArguments } from './parameters.ts'
 export { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 export { BackendError, publicError, remoteError, restoreError, type ErrorCode, type RemoteError } from './errors.ts'
 export {
