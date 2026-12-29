@@ -51,6 +51,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     before?: string
     rect?: WorldRect
     camera?: Camera
+    finish?: () => void
   }
   let drag: Drag | undefined
   const frame = (id?: string) => id ? views.frames.get(id)?.frame : undefined
@@ -66,6 +67,12 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     marker.remove()
   }
   function cancel() {
+    const finish = drag?.finish
+    const cancelled = clear()
+    finish?.()
+    return cancelled
+  }
+  function clear() {
     if (!drag) return false
     const active = drag
     clearTarget()
@@ -173,6 +180,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
       stage.setPointerCapture(event.pointerId)
       if (!active.card && !active.pan && hints++ < 3) toast('按住 ⇧⌘ 拖动来平移画布')
       if (active.pan && current().mode === 'fixed') toast('固定一屏不能平移')
+      if (active.card && !active.edge) active.finish = views.startDrag(active.tab ?? active.card.selected)
     }
     active.moved = true
     event.preventDefault()
@@ -246,6 +254,14 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   function end(event: PointerEvent) {
     const active = drag
     if (!active || active.id !== event.pointerId) return
+    const settling = settle(active,event)
+    if (!active.finish) return
+    if (settling) settling.onfinish = active.finish
+    else active.finish()
+  }
+
+  /** @returns The animation that still changes the dropped card's size. */
+  function settle(active: Drag, event: PointerEvent): Animation | undefined {
     const { card,tab,target,rect,camera,geo } = active
     if (active.moved && target && chip.isConnected) {
       const head = views.frames.get(target)?.head
@@ -253,7 +269,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     }
     const moved = active.moved
     active.moved = false
-    cancel()
+    clear()
     if (!moved) {
       if (!active.pan && !card) commit(focus(current()))
       return
@@ -264,17 +280,19 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     const canvas = current()
     const live = cardAt(canvas,card.id)
     if (!live) return
+    let settling: Animation | undefined
     if (target) commit(transfer(canvas,card.id,target,tab,active.before,owner.options.tiles))
     else if (tab) {
       const next = detach(canvas,geo,tab,worldPointAt(geo.camera,point(event)))
       commit(next)
       const destination = frame(next.focus)
-      if (destination && next !== canvas) openTabCard(destination,{ width:196,height:36 })
+      if (destination && next !== canvas) settling = openTabCard(destination,{ width:196,height:36 })
     } else if (rect) {
       const fields = live.pinned ? { pinned:{ ...live.pinned,...rect } } : geo.store(rect)
       commit(patchCard(canvas,card.id,fields))
     }
     preview()
+    return settling
   }
 
   stage.addEventListener('pointerdown',begin,{ capture:true,signal })

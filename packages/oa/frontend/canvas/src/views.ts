@@ -11,6 +11,9 @@ interface View {
   instance?: ComponentView
   kind: string
   shown: boolean
+  /** The zoom the tab is drawn at, and the last one it was told. */
+  zoom?: number
+  givenZoom?: number
   problem?: { reason: Unavailable; recover?: { label:string;run():void } }
   archived?: boolean
   errorKey?: string
@@ -38,6 +41,20 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   let reading: string | undefined
   const pictures = new Map<string, HTMLCanvasElement>()
   let tier: ZoomTier = 'normal'
+  let dragged: { tab: string } | undefined
+  let zoomFrame = 0
+  function giveZoom(view: View) {
+    if (view.zoom === undefined) return
+    view.givenZoom = view.zoom
+    view.instance?.onZoom?.(view.zoom)
+  }
+  /** Several wheel events can arrive within one frame. Only the last zoom of the frame is given. */
+  function giveZooms() {
+    zoomFrame ||= requestAnimationFrame(() => {
+      zoomFrame = 0
+      for (const view of views.values()) if (view.shown && view.zoom !== view.givenZoom) giveZoom(view)
+    })
+  }
   function hide(view: View) {
     if (!view.shown) return
     view.shown = false
@@ -48,6 +65,19 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     hide(view)
     view.instance?.dispose()
     view.body.remove()
+  }
+  function endDrag(drag?: { tab: string }) {
+    if (!drag || drag !== dragged) return
+    dragged = undefined
+    views.get(drag.tab)?.instance?.onDragEnd?.()
+  }
+  /** @returns Ends this drag only. A drop still settling must not end the drag that follows it. */
+  function startDrag(tab: string) {
+    endDrag(dragged)
+    const drag = { tab }
+    dragged = drag
+    views.get(tab)?.instance?.onDragStart?.()
+    return () => endDrag(drag)
   }
   function status(ids: ReadonlySet<string>, title: string, state: string) {
     for (const id of ids) {
@@ -96,6 +126,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     }
     try {
       view.instance = options.mount(host, tab, actions)
+      if (dragged?.tab === tab.id) view.instance.onDragStart?.()
     } catch {
       actions.status(tab.name || options.tiles?.find(tile => tile.kind === tab.kind)?.label || '新页签', '打不开')
       view.problem = { reason:{ kind:'failed' }, recover:{ label:'重试',run:() => {
@@ -185,10 +216,12 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       }
       const moved = view.body.parentNode !== frame.body
       if (moved) frame.body.replaceChildren(view.body)
+      view.zoom = zoom
       if (inView && (moved || !view.shown)) {
         view.shown = true
+        giveZoom(view)
         view.instance?.onShow?.()
-      }
+      } else if (inView && view.zoom !== view.givenZoom) giveZooms()
     }
     for (const [id,view] of views) {
       if (!retained.has(id)) release(id,view)
@@ -197,6 +230,9 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   }
 
   function dispose() {
+    dragged = undefined
+    cancelAnimationFrame(zoomFrame)
+    zoomFrame = 0
     for (const [id,view] of views) release(id,view)
     for (const frame of frames.values()) frame.dispose()
     frames.clear()
@@ -208,7 +244,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   function clearGrids() {
     for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
   }
-  return { frames, views, labels, render, status, clearGrids, dispose }
+  return { frames, views, labels, render, startDrag, status, clearGrids, dispose }
 }
 
 export type Views = ReturnType<typeof createViews>

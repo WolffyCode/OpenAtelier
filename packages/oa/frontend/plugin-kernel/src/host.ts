@@ -245,11 +245,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return at(point, tab).find(entry => entry.models)
   }
   function unfinished(tab: TabRecord) {
-    const models = modelEntry(tab)?.models
-    if (models) {
-      const record = structuredClone(tab)
-      if (models.model(record)) return models.unfinished?.(record) ?? []
-    }
+    const running = all().some(entry => entry.contribution.point === points.tiles && tileKind(entry) === tab.kind)
+    if (running) return modelEntry(tab)?.models?.unfinished?.(structuredClone(tab)) ?? []
     if (tab.state === undefined && !tab.draft) return []
     return ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
   }
@@ -274,6 +271,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     let pool: Entry | undefined
     let ended = false
     let shown = false
+    let dragging = false
+    let zoom: number | undefined
     function refresh() {
       if (ended) return
       const tab = tabs.find(record => record.id === initial.id && record.kind === initial.kind) ?? initial
@@ -297,7 +296,9 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
         try {
           current = mountSingle(root, item, { tab }, provider?.models, events)
           owner = item
+          if (shown && zoom !== undefined) current.onZoom?.(zoom)
           if (shown) current.onShow?.()
+          if (dragging) current.onDragStart?.()
           return
         } catch { quarantine(item) }
       }
@@ -310,6 +311,9 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return {
       onShow() { shown = true; current?.onShow?.() },
       onHide() { shown = false; current?.onHide?.() },
+      onZoom(value) { zoom = value; current?.onZoom?.(value) },
+      onDragStart() { dragging = true; current?.onDragStart?.() },
+      onDragEnd() { dragging = false; current?.onDragEnd?.() },
       focus() { current?.focus?.() },
       drop(files) { current?.drop?.(files) },
       dispose() {

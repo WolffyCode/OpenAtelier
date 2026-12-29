@@ -450,10 +450,11 @@ export function closeTab(tab: HTMLElement): LeavingTab {
  * @param chip - the chip's size, in the card's own (world) pixels.
  * @param chip.width - its width.
  * @param chip.height - its height.
+ * @returns the animation while the card's size changes; undefined when it has its full size at once.
  */
-export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): void {
+export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): Animation | undefined {
   if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
-  card.animate([
+  return card.animate([
     { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
     { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
   ], { duration: DRAG_MS.expand, easing: DRAG_EASE })

@@ -140,6 +140,9 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
     focus: () => delegate(() => clean?.focus?.()),
     onShow: () => delegate(() => clean?.onShow?.()),
     onHide: () => delegate(() => clean?.onHide?.()),
+    onZoom: (zoom: number) => delegate(() => clean?.onZoom?.(zoom)),
+    onDragStart: () => delegate(() => clean?.onDragStart?.()),
+    onDragEnd: () => delegate(() => clean?.onDragEnd?.()),
     drop: (files: File[]) => delegate(() => clean?.drop?.(files)),
   }
 }

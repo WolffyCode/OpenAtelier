@@ -1,0 +1,88 @@
+/** The canvas as the shell mounts it, with tabs that hold what a user can lose: typed text, a caret and a scroll position. */
+import { installStyle, theme } from '@openatelier/frontend-ui-base'
+import { createCanvas, mountCanvas, type CanvasController, type CanvasRecord } from '../src/index.ts'
+
+interface Scene {
+  controller: CanvasController
+  /** What the shell would have stored. */
+  saved: CanvasRecord
+  /** The drag notices and disposals the tabs received. */
+  notices: string[]
+  /** The zooms and the showing and hiding of the tabs, in order. */
+  shows: string[]
+  /** How often the content of each tab was laid out at another size. */
+  layouts: Record<string, number>
+  sync(change: Partial<CanvasRecord>): void
+  maximize(id: string, isMaximized: boolean): void
+}
+declare global { interface Window { scene: Scene; openScene(): void } }
+
+const tab = (id: string) => ({ id, kind: 'oa:sample' as const, name: id })
+
+/** Card A holds the tabs a1 and a2; card B holds b1. */
+const board: CanvasRecord = {
+  ...createCanvas('画布'),
+  cards: [
+    { id: 'A', x: 80, y: 80, w: 480, h: 360, z: 1, selected: 'a1', tabs: [tab('a1'), tab('a2')] },
+    { id: 'B', x: 640, y: 300, w: 420, h: 320, z: 2, selected: 'b1', tabs: [tab('b1')] },
+  ],
+}
+
+function content(id: string) {
+  const text = document.createElement('textarea')
+  text.value = '打了一半的字'
+  text.style.height = '60px'
+  const list = document.createElement('div')
+  list.className = 'list'
+  list.style.cssText = 'height:100px;overflow:auto'
+  list.append(document.createElement('div'))
+  list.firstElementChild!.setAttribute('style', 'height:3000px')
+  const box = document.createElement('div')
+  box.dataset.sample = id
+  box.style.flex = '1'
+  box.append(text, list)
+  return box
+}
+
+window.openScene = () => {
+  installStyle(theme)
+  const root = document.createElement('div')
+  document.body.append(root)
+  // The shell keeps its bars around the canvas until a card is maximized.
+  const place = (isMaximized: boolean) => { root.style.cssText = 'position:fixed;inset:' + (isMaximized ? '0' : '40px 30px 40px 0') }
+  place(false)
+  const notices: string[] = []
+  const shows: string[] = []
+  const layouts: Record<string, number> = {}
+  const sizes = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const id = (target as HTMLElement).dataset.sample!
+      layouts[id] = (layouts[id] ?? 0) + 1
+    }
+  })
+  const controller = mountCanvas(root, {
+    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [], shortcut: () => '',
+    change(next) { scene.saved = next; controller.sync(next) },
+    mount(host, record) {
+      const box = content(record.id)
+      host.append(box)
+      sizes.observe(box)
+      const note = (event: string) => () => { notices.push(event + ' ' + record.id + ' ' + String(Math.round(host.getBoundingClientRect().width))) }
+      return {
+        onShow: () => { shows.push(record.id + ' show') },
+        onHide: () => { shows.push(record.id + ' hide') },
+        onZoom: (zoom) => { shows.push(record.id + ' ' + String(zoom)) },
+        onDragStart: note('start'), onDragEnd: note('end'), dispose: () => { notices.push('dispose ' + record.id) },
+      }
+    },
+  })
+  const scene: Scene = {
+    controller, saved: board, notices, shows, layouts,
+    sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
+    maximize(id, isMaximized) {
+      place(isMaximized)
+      scene.sync({ focus: id, cards: scene.saved.cards.map(card => card.id === id ? { ...card, maximized: isMaximized } : card) })
+    },
+  }
+  window.scene = scene
+}

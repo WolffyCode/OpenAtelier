@@ -36,6 +36,15 @@ export interface ComponentView {
   focus?(): void
   onShow?(): void
   onHide?(): void
+  /**
+   * How large the canvas draws the tab, 1 at its own size. Comes before every onShow, then with every change while the tab
+   * shows, at most once a frame.
+   */
+  onZoom?(zoom: number): void
+  /** The tab, or the card showing it, is being moved. Its element may change parents before onDragEnd. */
+  onDragStart?(): void
+  /** Follows every onDragStart once, after the card has its final size. A cancelled move ends the same way. */
+  onDragEnd?(): void
   drop?(files: File[]): void
 }
 
@@ -68,6 +77,7 @@ export interface CanvasOptions {
   extraMenu?(): (MenuItem | null)[]
   barsHidden?(): boolean
   links?(tab: TabRecord): LinkItem[]
+  shortcut(id: `oa:${string}`): string | undefined
 }
 
 export interface CanvasController {
