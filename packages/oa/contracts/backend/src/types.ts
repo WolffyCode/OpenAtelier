@@ -19,7 +19,7 @@ export type AgentHistory = Awaited<ReturnType<DaemonClient['fetchAgentHistory']>
 export type ProviderSnapshot = Awaited<ReturnType<DaemonClient['getProvidersSnapshot']>>
 export type TimelineSnapshot = Awaited<ReturnType<DaemonClient['observeTimeline']>['ready']>
 export type WatchItem<Snapshot> =
-  | { kind: 'snapshot'; value: Snapshot & { subscriptionId: string } }
+  | { kind: 'snapshot'; value: Snapshot }
   | { kind: 'update'; value: SessionOutboundMessage }
 export type TimelineItem = WatchItem<TimelineSnapshot>
 export type TimelineWatch = PluginStream<TimelineItem>
@@ -28,19 +28,23 @@ export type QueueSnapshot = ReturnType<ReturnType<DaemonClient['agentQueue']>['g
 type Options<T> = T extends object ? Omit<T, 'requestId' | 'subscribe' | 'signal' | 'onEvent'> : T
 type WireTuple<T extends unknown[], I> = { [K in keyof T]: K extends I ? Options<T[K]> : T[K] }
 type NativeMethod<R extends DirectCapability> = Extract<DaemonClient[R['method']], (...args: never[]) => unknown>
+// Remove only excess trailing slots, retaining the native tuple's labels and optional positions.
+type Cut<T extends unknown[], Max extends number> = `${Max}` extends keyof T
+  ? T extends [...infer Rest, unknown?] ? Cut<Rest, Max> : never
+  : T
 type NativeArgs<R extends DirectCapability> = R['method'] extends 'fetchAgent'
   ? [input: FetchAgentOptions | string]
-  : R['method'] extends 'respondToPermissionAndWait'
-    ? Parameters<NativeMethod<R>> extends [infer Agent, infer Request, infer Response, ...unknown[]]
-      ? [agentId: Agent, requestId: Request, response: Response] : never
-    : Parameters<NativeMethod<R>>
-export type DirectArgs<R extends DirectCapability> = WireTuple<NativeArgs<R>, R extends { options: number } ? `${R['options']}` : never>
+  : Parameters<NativeMethod<R>>
+export type DirectArgs<R extends DirectCapability> = WireTuple<
+  Cut<NativeArgs<R>, R['max']>, R extends { options: number } ? `${R['options']}` : never
+>
 
 type DirectReturn<R extends DirectCapability, T = ReturnType<NativeMethod<R>>> =
   R['kind'] extends 'watch' ? T extends { ready: Promise<infer S> } ? PluginStream<WatchItem<S>> : never
     : R['kind'] extends 'store' ? T extends { getSnapshot(): infer S } ? PluginStream<S> : never
       : T
-export type DirectMethod<R extends DirectCapability> = (...args: DirectArgs<R>) => DirectReturn<R>
+export type DirectMethod<R extends DirectCapability> = DirectArgs<R> extends infer A extends unknown[]
+  ? (...args: A) => DirectReturn<R> : never
 
 type Local = {
   [methods.bootstrap]: () => Promise<Bootstrap>

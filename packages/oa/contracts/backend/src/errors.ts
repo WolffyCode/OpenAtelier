@@ -54,14 +54,34 @@ export function publicError(error: unknown): { code: ErrorCode; message: string 
   return { code: 'oa:error.internal', message: messages['oa:error.internal'] }
 }
 
-/** Error.message and Error.cause are usually non-enumerable. */
-export function remoteError(error: unknown): RemoteError {
-  if (!error || typeof error !== 'object') return { name: 'Error', message: String(error) }
-  const fields = Object.fromEntries(Object.getOwnPropertyNames(error).map(key => [key, Reflect.get(error, key)]))
+function identity(error: object): RemoteError {
   const name = 'name' in error && typeof error.name === 'string' ? error.name : 'Error'
   const message = 'message' in error && typeof error.message === 'string' ? error.message : String(error)
-  if (fields.cause instanceof Error) fields.cause = remoteError(fields.cause)
-  return { ...fields, name, message }
+  return 'code' in error && typeof error.code === 'string' ? { name, message, code: error.code } : { name, message }
+}
+
+function properties(error: object, parents: Set<object>): RemoteError {
+  if (parents.has(error)) throw new TypeError('Circular error cause')
+  parents.add(error)
+  const keys = Object.getOwnPropertyNames(error).filter(key => key !== 'stack')
+  const fields = Object.fromEntries(keys.map(key => [key, Reflect.get(error, key)]))
+  if (fields.cause && typeof fields.cause === 'object' && 'message' in fields.cause) {
+    fields.cause = properties(fields.cause, parents)
+  }
+  return { ...fields, ...identity(error) }
+}
+
+/** Include non-enumerable diagnostics but never disclose server stack paths. */
+export function remoteError(error: unknown): RemoteError {
+  if (!error || typeof error !== 'object') return { name: 'Error', message: String(error) }
+  try {
+    const result = properties(error, new Set())
+    JSON.stringify(result)
+    return result
+  } catch {
+    // Cycles or non-JSON fields must not leave a request without a reply.
+    return identity(error)
+  }
 }
 
 export function restoreError(value: RemoteError): Error & RemoteError {
