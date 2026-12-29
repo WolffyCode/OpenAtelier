@@ -185,6 +185,37 @@ test('clicking the blank header keeps typing in the same field at the same posit
   assert.equal(await field.inputValue(), 'axb')
 })
 
+test('double clicks on the blank header still maximize and restore the card while typing', async (t) => {
+  const { page, saved, box, caret } = await open(t)
+  const card = '[data-oa-card="B"]'
+  const original = await box(card)
+  await page.locator('[data-sample="b1"] textarea').fill('a')
+  for (const maximized of [true, false]) {
+    assert.equal(await caret(), 'b1')
+    await page.locator(card + ' [data-oa-head-blank]').dblclick()
+    assert.equal(!!(await saved()).cards.find(item => item.id === 'B')!.maximized, maximized)
+    await page.locator(card + '[data-resizing]').waitFor({ state: 'detached' })
+    const current = await box(card)
+    if (maximized) assert.ok(current.width > original.width && current.height > original.height)
+    else assert.deepEqual(current, original)
+  }
+  await page.keyboard.press('x')
+  assert.equal(await page.locator('[data-sample="b1"] textarea').inputValue(), 'ax')
+})
+
+test('clicking the blank header while typing still dismisses an open menu', async (t) => {
+  const { page, caret } = await open(t)
+  const field = page.locator('[data-sample="b1"] textarea')
+  await page.evaluate(() => { window.openFieldMenu() })
+  await field.focus()
+  assert.equal(await caret(), 'b1')
+  assert.equal(await page.locator('.oa-menu').count(), 1)
+  await page.locator('[data-oa-card="B"] [data-oa-head-blank]').click()
+  assert.equal(await page.locator('.oa-menu').count(), 0)
+  await page.keyboard.press('x')
+  assert.match(await field.inputValue(), /x/)
+})
+
 test('panning from blank canvas or another card keeps typing in the original field', async (t) => {
   const canvas = await open(t, 'A')
   const { page } = canvas
