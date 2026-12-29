@@ -229,6 +229,42 @@ test('an action needs the destination kind’s new grant even when the tile is i
   }
 })
 
+test('a view replaced while its tab is dragged learns of the drag, and the drag ends once', async (t) => {
+  const document = { createElement: () => ({ dataset: {}, style: {}, append() {}, remove() {} }) }
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const manifest = { id: 'oa:sample', name: 'Sample', version: '1', permissions: [], apis: [], contributes: [
+    { kind: 'tile' as const, id: 'oa:sample.tile', point: points.tiles },
+    { kind: 'view' as const, id: 'oa:sample.view', point: 'oa:sample.view' },
+  ] }
+  const events: string[] = []
+  let mounted = 0
+  const trial = harness([{ manifest, activate(context) {
+    context.view('oa:sample.view', () => {
+      const name = String(++mounted)
+      const record = (event: string) => () => { events.push(name + ' ' + event) }
+      return { onShow: record('show'), onDragStart: record('start'), onDragEnd: record('end'), dispose: record('dispose') }
+    })
+  } }])
+  const send = (enabled: boolean) => trial.send([
+    { manifest, kind: 'official', priority: 0, state: enabled ? 'active' : 'disabled', enabled },
+  ])
+  await send(true)
+  const view = trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
+    status() {}, update() {}, open() {}, closeSelf() {},
+  })
+  view.onShow?.()
+  view.onDragStart?.()
+  await send(false)
+  await send(true)
+  view.onDragEnd?.()
+  await send(false)
+  await send(true)
+  assert.deepEqual(events, ['1 show', '1 start', '1 dispose', '2 show', '2 start', '2 end', '2 dispose', '3 show'])
+  view.dispose()
+  await trial.dispose()
+})
+
 test('the mounted view can only close its own tab and loses the callback on disposal', (t) => {
   const document = { createElement: () => ({ dataset: {}, style: {}, append() {}, remove() {} }) }
   Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
