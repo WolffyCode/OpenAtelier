@@ -204,7 +204,7 @@ test('a missing model warns about the saved contents without interpreting the pl
   const tab = { id: 'one', kind: 'oa:sample' } as const
   const warning = ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
   assert.deepEqual(trial.host.unfinished(tab), [])
-  assert.deepEqual(trial.host.unfinished({ ...tab, draft: 'unfinished' }), warning)
+  assert.deepEqual(trial.host.unfinished({ ...tab, state: { text: 'unfinished' } }), warning)
   for (const state of [false, 0, '', null, { saved: true }]) {
     assert.deepEqual(trial.host.unfinished({ ...tab, state }), warning)
   }
@@ -325,4 +325,29 @@ test('a running view-only plugin needs no model to close, but disabling it prote
   assert.deepEqual(trial.host.unfinished(tab), [])
   assert.deepEqual(tab.state, { saved: true })
   await trial.dispose()
+})
+
+test('history keeps native entries and cursors, bootstrap runs only on demand', async () => {
+  const calls: unknown[][] = []
+  const changes = new PluginFeed<PluginCatalog>(() => {})
+  const history = { requestId: 'r', entries: [{ agent: { id: 'chat', workspaceId: 'other' }, project: null }],
+    pageInfo: { hasMore: true, nextCursor: 'next', prevCursor: null } }
+  const client: PluginClient = {
+    changes: () => changes, async catalog() { throw new Error() },
+    connect() { throw new Error() }, subscribe() { throw new Error() },
+    async invoke(...args) {
+      calls.push(args)
+      if (args[0] === 'oa:agents.history') return history
+      return { instanceId: 'local', workspace: { id: 'default', cwd: '/project' }, status: 'oa:ready' }
+    },
+  }
+  const host = createPluginHost({ add: () => assert.fail(), reconnect: assert.fail }, [], assert.fail)
+  const live = host.connect(client)
+  const options = { search: 'branch', page: { limit: 200, cursor: 'second' } }
+  assert.equal(await host.history(options), history)
+  assert.deepEqual(calls, [['oa:agents.history', [options]]])
+  assert.equal(await host.instanceId(), 'local')
+  assert.deepEqual(calls[1], ['oa:app.bootstrap', {}])
+  host.dispose()
+  await live
 })

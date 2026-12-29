@@ -29,7 +29,7 @@ export function ensure(signal: AbortSignal) {
 /** A contribution cannot retain a backend subscription beyond either its view or its owner. */
 export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<Operations, 'client' | 'apis' | 'report'>): Business {
   const pluginId = record.manifest.id
-  function check(id: string, type: ApiDeclaration['type']) {
+  function check(id: string, type: ApiDeclaration['type'], input: unknown) {
     ensure(signal)
     const client = host.client()
     if (!client) throw new BackendError('oa:error.offline')
@@ -42,7 +42,8 @@ export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<
     const own = id.startsWith(pluginId + '.')
     if (!own && id.startsWith('oa:user.') &&
       !record.manifest.requires?.some(owner => id.startsWith(owner + '.'))) throw new BackendError('oa:error.forbidden')
-    return client
+    const payload = input === undefined ? ('method' in api ? [] : {}) : input
+    return { client, payload }
   }
   function bindStream(source: PluginStream<Json>) {
     let done: Promise<void> | undefined
@@ -65,16 +66,19 @@ export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<
     }
   }
   return Object.freeze({
-    async invoke(id: string, input: unknown) {
-      const result = await check(id, 'call').invoke(id, input, pluginId)
+    async invoke(id: string, input?: unknown) {
+      const { client, payload } = check(id, 'call', input)
+      const result = await client.invoke(id, payload, pluginId)
       ensure(signal)
       return result
     },
     subscribe(id: string, input?: unknown) {
-      return bindStream(check(id, 'subscribe').subscribe(id, input, pluginId))
+      const { client, payload } = check(id, 'subscribe', input)
+      return bindStream(client.subscribe(id, payload, pluginId))
     },
     connect(id: string, input?: unknown) {
-      const source = check(id, 'duplex').connect(id, input, pluginId)
+      const { client, payload } = check(id, 'duplex', input)
+      const source = client.connect(id, payload, pluginId)
       return {
         ...bindStream(source), opened: source.opened,
         send(value: Json) {

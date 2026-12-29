@@ -163,7 +163,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
           const live = cardAt(current(),card.id)
           const source = live?.tabs.find(t => t.id === tab.id)
           if (!live || !source) return
-          const copy = newTab({ ...structuredClone(source), pendingMessageId: undefined })
+          const copy = newTab(structuredClone(source))
           const before = live.tabs[live.tabs.indexOf(source) + 1]?.id
           commit(patchCard(current(),card.id,{ ...withTabs(live,[copy],copy.id,before), collapsed: false }))
         } },
@@ -184,8 +184,8 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     items.push({ label:'卡片联动…', icon:'link-chain', note:badge ? '已联动 '+badge : undefined,run:run('link') },
       { label:'新增页签', icon:'general/add', shortcut: shortcut('oa:tab.new'), run:run('newTab') },
       { label:card.maximized ? '还原' : '放大',icon:card.maximized ? 'restore-arrows' : 'max-arrows',
-        shortcut:tab ? undefined : '⇧⌘↩', run:run('maximize') },
-      { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,shortcut:tab ? undefined : '⇧⌘2',
+        shortcut:tab ? undefined : shortcut('oa:card.maximize'), run:run('maximize') },
+      { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,shortcut:tab ? undefined : shortcut('oa:canvas.focus'),
         run:() => reveal(card.id,undefined,true) })
     if (card.tabs.length > 1) items.push(null,{ label:card.collapsed ? '展开页签条' : '收起页签条', run:run('collapse') },
       { label:'重命名卡片…', icon:'general/edit',run:() => rename(card) })

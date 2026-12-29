@@ -7,9 +7,6 @@ export interface TabRecord {
   state?: Json
   name?: string
   target?: { instanceId: string; workspaceId: string; agentId: string } | undefined
-  draft?: string | undefined
-  provider?: string | undefined
-  pendingMessageId?: string | undefined
   scroll?: number | undefined
   links?: Record<string, LinkRule>
   hostId?: string
@@ -57,7 +54,7 @@ function json(value: unknown, parents = new Set<object>()): boolean {
 
 export function validTab(tab: unknown): tab is TabRecord {
   if (!object(tab) || !layoutId(tab.id) || !tabKind(tab.kind)) return false
-  if (![tab.name, tab.draft, tab.provider, tab.pendingMessageId, tab.hostId, tab.projectDir].every(optionalText)) return false
+  if (![tab.name, tab.hostId, tab.projectDir].every(optionalText)) return false
   if (tab.scroll !== undefined && !number(tab.scroll)) return false
   try {
     if (tab.state !== undefined && !json(tab.state)) return false
@@ -97,7 +94,7 @@ export function validCanvasTabs(value: unknown): boolean {
 
 /** Undo entries reserve their IDs too, but only a live board can be selected. */
 export function validLayoutTabs(value: unknown): boolean {
-  if (!object(value) || value.version !== 1 || typeof value.muted !== 'boolean') return false
+  if (!object(value) || value.version !== 1) return false
   if (!Array.isArray(value.boards) || !Array.isArray(value.deleted)) return false
   const ids = new Set<string>()
   function board(entry: unknown) {
