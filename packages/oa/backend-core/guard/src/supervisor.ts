@@ -23,7 +23,7 @@ export class Supervisor {
   private readonly workers = new Map<string, Managed>()
   private readonly crashes = new Crashes()
   private readonly exits = new Map<string, ExitObservation>()
-  private readonly claims = new Map<string, Promise<void>>()
+  private readonly claims = new Map<string, Promise<Managed>>()
   private readonly config: Launch
   private readonly path: string
   private state: 'running' | 'transferring' | 'quitting' | 'retired' = 'running'
@@ -195,6 +195,7 @@ export class Supervisor {
     try {
       await worker.ready
       this.monitor(name, worker)
+      return worker
     } finally {
       await previous?.detach()
     }
@@ -234,7 +235,10 @@ export class Supervisor {
     for (const [name, worker] of [...this.workers]) {
       if (this.state !== 'transferring') return
       try {
-        await this.claim(name, worker.address)
+        // This worker belongs to us again even if the backend never starts.
+        const reclaimed = await this.claim(name, worker.address)
+        if (this.state !== 'transferring') return
+        await reclaimed.request({ type: 'settled' })
       } catch (error) {
         this.log(`${name} 无法接回：${failure(error)}`)
         this.detach([name])
@@ -242,7 +246,10 @@ export class Supervisor {
     }
     if (this.state !== 'transferring') return
     this.state = 'running'
-    await this.start('backend', this.config.backend, 'resume', true)
-    await this.settle()
+    try {
+      await this.start('backend', this.config.backend, 'resume', true)
+    } catch (error) {
+      this.log(`旧后台恢复失败：${failure(error)}`)
+    }
   }
 }
