@@ -13,3 +13,5 @@ export type { AgentSnapshotPayload, AgentStreamMessage, SessionOutboundMessage }
 export type {
   AgentPermissionRequest, AgentPermissionResponse, AgentStreamEvent, AgentTimelineItem, ToolCallTimelineItem,
 } from '@getpaseo/protocol/agent-types'
+export { PluginFeed, pluginRequest, type PluginClient, type PluginStream, type PluginRequest, type PluginReply } from './plugins.ts'
+export type { PluginEndpoint, PluginLaunch, PluginLauncher, PluginProcess } from './host.ts'

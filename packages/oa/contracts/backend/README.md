@@ -21,3 +21,7 @@ Use `matchesProvider` against the selected entry when restoring an agent. The ou
 ## Workspace data
 
 A ready connection can list selectable conversations with `methods.history` and load the current layout with `methods.loadLayout`. The layout document is a JSON object serialized as a string. Its wire encoding is limited to 7 MiB. The canvas validates the content before display. A save includes the returned instance ID, workspace ID and revision. A fresh workspace has revision zero and a null document. A successful write returns the new snapshot. A stale revision fails with `oa:error.conflict`.
+
+## Business APIs
+
+The authenticated connection also carries a plugin client. Catalog observation begins with a complete snapshot. Calls and observations identify the API and its arguments. The gateway supplies the caller identity, looks up the current declaration, and checks argument and result schemas. Releasing an observation ends that observation alone. A lost invocation receipt is unconfirmed and must never trigger an automatic replay.

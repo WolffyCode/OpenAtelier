@@ -13,3 +13,5 @@ The connection aborts `ended` on loss, explicit close or a call exceeding 60 sec
 The package contains no views. Run the package tests after building the public protocol. The gateway tests exercise the built client over real loopback connections.
 
 After bootstrap, use `methods.loadLayout` to read the current revision. A save can lose its receipt. Compare the current document and revision before retrying. Selecting an item returned by `methods.history` still requires `methods.get` on this connection.
+
+Use `connection.plugins` after the browser handshake. Call `catalog()` for a single snapshot or consume `changes()` for the initial snapshot and all subsequent revisions. Use `invoke(id, input)` or `subscribe(id, input)` with the active catalog's declared API. Stop iterating or call `release()` when leaving a view. On disconnect the application must establish a new connection and recreate observations.

@@ -3,11 +3,15 @@ import {
   BackendError, isWrite, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, parseClientFrame, protocol, publicError,
   type Args, type Backend, type CallMethod, type PublicError, type Result, type ServerFrame,
 } from '@openatelier/contracts-backend'
+import { apiWire } from '@openatelier/contracts-plugin'
+import type { PluginClient, PluginReply, PluginRequest } from '@openatelier/contracts-backend'
+import { pluginChannel } from './plugins.ts'
 import { Observation } from './watch.ts'
 
 /** A single negotiated connection. Reconnection is an explicit application decision. */
 export interface BackendConnection {
   readonly backend: Backend
+  readonly plugins: PluginClient
   readonly ended: AbortSignal
   /** End observation and reject pending calls without cancelling agent execution. */
   close(): void
@@ -39,6 +43,7 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
   const encoder = new TextEncoder()
   const handshake = Promise.withResolvers<BackendConnection>()
   const lifetime = new AbortController()
+  const plugins = pluginChannel(frame => send(frame, true))
   const pending = new Map<string, Pending>()
   const streams = new Map<string, Observation>()
   let ready = false
@@ -55,13 +60,17 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
       request.reject(isWrite(request.method) ? new BackendError('oa:error.unconfirmed') : error)
     }
     pending.clear()
+    plugins.close()
     for (const stream of streams.values()) stream.end(error)
     streams.clear()
     socket.close()
   }
 
-  function send(input: unknown) {
-    const text = JSON.stringify(parseClientFrame(input))
+  function send(input: PluginRequest, plugin: true): void
+  function send(input: unknown): void
+  function send(input: unknown, plugin = false) {
+    const text = JSON.stringify(plugin ? input : parseClientFrame(input))
+    if (encoder.encode(text).byteLength > 8 * 1024 * 1024) throw new BackendError('oa:error.overflow')
     if (lifetime.signal.aborted || socket.readyState !== WebSocket.OPEN) throw new BackendError('oa:error.offline')
     if (socket.bufferedAmount > 8 * 1024 * 1024) throw new BackendError('oa:error.overflow')
     try {
@@ -113,15 +122,21 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
     },
   }
 
-  function receive(frame: ServerFrame, text: string) {
+  function receive(frame: ServerFrame | PluginReply, text: string) {
     if (!ready) {
       if (parseClientFrame(frame).type !== 'oa:hello') throw new BackendError('oa:error.invalid')
       ready = true
       clearTimeout(timeout)
-      handshake.resolve({ backend, ended: lifetime.signal, close: () => stop() })
+      handshake.resolve({ backend, plugins: plugins.client, ended: lifetime.signal, close: () => stop() })
       return
     }
     switch (frame.type) {
+      case apiWire.result:
+      case apiWire.event:
+      case apiWire.end:
+        if (frame.type === apiWire.end && frame.error) failure(frame.error)
+        plugins.receive(frame)
+        return
       case 'oa:result': {
         const request = pending.get(frame.requestId)
         if (!request || typeof frame.ok !== 'boolean') throw new BackendError('oa:error.invalid')

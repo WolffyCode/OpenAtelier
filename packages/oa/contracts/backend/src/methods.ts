@@ -1,12 +1,14 @@
+import { apiIds } from '@openatelier/contracts-plugin'
+
 /** Version exchanged in the first WebSocket message. */
 export const protocol = 'oa:1'
 
 /** The single source of method identifiers for callers, validators and implementations. */
 export const methods = Object.freeze({
-  bootstrap: 'oa:app.bootstrap',
+  bootstrap: apiIds.bootstrap,
   loadLayout: 'oa:layout.load',
   saveLayout: 'oa:layout.save',
-  history: 'oa:agents.history',
+  history: apiIds.history,
   create: 'oa:chat.create',
   get: 'oa:agents.get',
   send: 'oa:chat.send',
