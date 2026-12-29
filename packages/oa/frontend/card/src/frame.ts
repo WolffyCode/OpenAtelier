@@ -26,10 +26,10 @@ function control(label: string, glyph: string, run: () => void, cls = 'headButto
   return button
 }
 
-function statusMark(status: string, selected: boolean, multi = false) {
-  const { kind, light, wordInStrip } = statuses.get(status) ?? statuses.get('失败')!
+function statusMark(status: string, selected: boolean) {
+  const { kind, light } = statuses.get(status) ?? statuses.get('失败')!
   const word = statusWord(status)
-  const isChip = selected && !!word && (!multi || wordInStrip)
+  const isChip = selected && !!word
   const mark = element('span', isChip ? 'statusChip' : 'tabMark')
   if (isChip) mark.dataset.oaStatusChip = kind
   else mark.dataset.oaTabMark = kind
@@ -144,7 +144,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
         badge.dataset.oaSyncBadge = String(label.copies)
         button.append(badge)
       }
-      if (label.status) button.append(statusMark(label.status, selected, multi))
+      if (label.status) button.append(statusMark(label.status, selected && !multi))
       if (multi || !card.maximized) {
         const close = control('关闭页签', 'general/close', () => run('closeTab', tab.id), 'tabClose', 14)
         close.dataset.oaTabClose = ''
