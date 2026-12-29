@@ -129,3 +129,14 @@ test('崩溃时间窗在六万毫秒处滑动，手工重试清零', async () =>
   crashes.reset()
   assert.equal(crashes.record(60_002), false)
 })
+
+test('同一数据根经软链接启动不能替换正在使用的登记', async (t) => {
+  const { symlinkSync } = await import('node:fs')
+  const app = await suite(t)
+  const alias = join(app.config.root, 'alias')
+  symlinkSync(app.config.root, alias)
+  const opened = await app.launch({ ...app.config, root: alias })
+  assert.deepEqual(opened.guard, app.guard)
+  assert.equal(opened.state, 'focused')
+  assert.equal(app.events().filter(row => row.name === 'backend' && row.event === 'start').length, 1)
+})

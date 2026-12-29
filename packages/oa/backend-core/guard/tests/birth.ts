@@ -15,7 +15,10 @@ export function recordChildren(workerRoot?: string) {
     child.once('spawn', () => {
       const pid = child.pid!
       const row = processes(pid).get(pid)
-      if (row?.parent === process.pid) trace(root, 'spawned', { pid, started: row.started })
+      if (row?.parent !== process.pid) return
+      const target = { pid, started: row.started }
+      trace(root, 'spawned', target)
+      if (row.program === 'zsh') child.once('exit', () => trace(root, 'exit', target))
     })
   })
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs'
+import { mkdtempSync, realpathSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { observeLaunch, recordChildren } from './birth.ts'
 import { history } from './trace.ts'
@@ -20,7 +20,7 @@ export async function until<T>(read: () => T | Promise<T>, timeout = 10_000) {
 }
 
 export function temporary() {
-  const root = mkdtempSync('/tmp/guard-')
+  const root = realpathSync(mkdtempSync('/tmp/guard-'))
   const preload = new URL('./preload.ts', import.meta.url).href
   const env = { NODE_OPTIONS: `--import=${preload}`, HOME: root, OA_DATA_ROOT: root, PATH: '/usr/bin:/bin' }
   return { root, env }
