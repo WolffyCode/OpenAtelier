@@ -204,8 +204,7 @@ export function createChatModel(options: {
       }
       const target = state.target
       if (!target) {
-        const saved = bootstrap.providers.find(p => p.id === options.provider)?.id
-        const provider = state.provider ?? saved ?? bootstrap.providers.find(p => p.available)?.id ?? null
+        const provider = state.provider ?? options.provider ?? bootstrap.providers.find(p => p.available)?.id ?? null
         publish({ bootstrap, provider, connection: status })
         return
       }
