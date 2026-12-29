@@ -332,14 +332,32 @@ test('after SIGKILL of the backend the worker releases its lock without removing
 }, 45_000)
 
 test('after parent loss a replaced lease with identical contents survives', async (context) => {
-  const { lease, killParent, runtime } = await application(context)
+  const { lease, killParent, runtime, stage, first } = await application(context)
   const contents = readFileSync(lease)
   renameSync(lease, lease + '.original')
   writeFileSync(lease, contents, { mode: 0o600, flag: 'wx' })
   await killParent()
   expect(readFileSync(lease).equals(contents)).toBe(true)
-  await expect(runtime().connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+  const saved = lstatSync(stage, { bigint: true })
+  const next = await runtime().connect()
+  expect(next.serverId).toBe(first.serverId)
+  expect((await next.client.fetchAgent(first.agentId))?.agent.id).toBe(first.agentId)
+  expect(lstatSync(stage, { bigint: true }).ino).toBe(saved.ino)
 }, 45_000)
+
+test.for(['legacy', 'truncated'] as const)('a %s lock record cannot prevent startup or leak its contents', { timeout: 30_000 }, async (kind, context) => {
+  const { runtime, options } = fixture(context)
+  const lock = join(options.dataRoot, 'paseo.lock')
+  writeFileSync(lock, kind === 'legacy' ? randomUUID() : '{"private":"' + randomUUID(), { mode: 0o600 })
+  const inode = lstatSync(lock).ino
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const { client } = await runtime().connect()
+    expect((await client.fetchAgents()).entries).toEqual([])
+    expect(lstatSync(lock).ino).toBe(inode)
+    expect(warning.mock.calls).toEqual([['无法解析上次的 Paseo 锁记录，保留原临时目录。']])
+  } finally { warning.mockRestore() }
+})
 
 test('SIGKILL of only the daemon permits its owning parent to reconnect without adopting another process', async (context) => {
   const { runtime, home } = fixture(context)
@@ -490,7 +508,7 @@ test('a waiting launch takes the same persistent lock after the previous worker 
   expect(lstatSync(lock).ino).toBe(inode)
 }, 45_000)
 
-test('a new backend can reclaim both killed owners without adopting a stale PID', async (context) => {
+test.for(['published', 'unpublished'] as const)('a new backend can reclaim both killed owners with %s listeners without adopting a stale PID', { timeout: 45_000 }, async (state, context) => {
   const { root, options, home, runtime } = fixture(context)
   const host = fork(join(import.meta.dirname, 'application.ts'), {
     cwd: root, env: { HOME: root, OA_DATA_ROOT: options.dataRoot, TMPDIR: root, PATH: options.environment.PATH },
@@ -515,6 +533,13 @@ test('a new backend can reclaim both killed owners without adopting a stale PID'
   host.kill('SIGKILL')
   await exit
   await vi.waitFor(() => expect(stopped(owner.pid)).toBe(true))
+  if (state === 'unpublished') {
+    // Reproduce the disk state between bind and the worker's second publication.
+    expect(lstatSync(owner.listen).isSocket()).toBe(true)
+    const lease = JSON.parse(readFileSync(path, 'utf8'))
+    delete lease.listeners
+    writeFileSync(path, JSON.stringify(lease))
+  }
   const record = join(home, 'paseo.pid')
   expect(existsSync(record)).toBe(true)
   const replacement = runtime()
@@ -524,7 +549,7 @@ test('a new backend can reclaim both killed owners without adopting a stale PID'
   expect(existsSync(stage)).toBe(false)
   expect(lstatSync(path).ino).toBe(inode)
   await replacement.close()
-}, 45_000)
+})
 
 test('backend death frees its own lock even while the old worker still holds the daemon lock', async (context) => {
   const { first, owner, host, options, killParent, runtime } = await application(context)

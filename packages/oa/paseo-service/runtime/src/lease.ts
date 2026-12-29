@@ -206,22 +206,41 @@ export function publishLease(fd: number, lease: Lease) {
   ftruncateSync(fd, line.length)
 }
 
+function previousRecord(fd: number): { lock: string; stage: { directory: string; identity: string } } | undefined {
+  const contents = readFileSync(fd, 'utf8')
+  if (!contents) return
+  try {
+    const record = JSON.parse(contents)
+    if (typeof record?.lock === 'string' && typeof record.stage?.directory === 'string' &&
+        typeof record.stage.identity === 'string') return record
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  // JSON diagnostics can contain fragments of the private record.
+  console.warn('无法解析上次的 Paseo 锁记录，保留原临时目录。')
+}
+
+function removePreviousStage(fd: number, lock: string) {
+  const previous = previousRecord(fd)
+  if (previous?.lock !== lock) return
+  const { directory, identity } = previous.stage
+  const name = basename(directory)
+  if (!name.startsWith('oa-paseo-') || directory !== join('/tmp', name)) return
+  if (!lstatSync(directory, { throwIfNoEntry: false }) || secure(directory, 'directory') !== identity) return
+  // The kernel lock proves the worker is gone, even if it died before publishing the bound sockets.
+  rmSync(directory, { recursive: true })
+}
+
 /** Only the lock holder can recover the private stage left by a killed worker. */
 export function recoverLease(root: string, fd: number): Lease {
   const lock = identity(fstatSync(fd, { bigint: true }), 'file')
   const rootIdentity = secure(root, 'directory')
   const lease = { root, rootIdentity, lock }
   verifyLease(lease)
-  const contents = readFileSync(fd, 'utf8')
-  if (!contents) return lease
-  const previous = JSON.parse(contents.split('\n')[0]!) as Lease
-  if (!previous.stage) return lease
-  if (previous.lock !== lock) throw new PaseoRuntimeError('oa:runtime.occupied')
-  const { directory } = previous.stage
-  if (previous.root !== root || previous.rootIdentity !== rootIdentity || dirname(directory) !== '/tmp' ||
-      !basename(directory).startsWith('oa-paseo-') || dirname(previous.stage.ownerEndpoint) !== join(directory, 'paseo')) {
-    throw new PaseoRuntimeError('oa:runtime.identity')
+  try {
+    removePreviousStage(fd, lock)
+  } catch {
+    console.warn('无法确认或清理上次的 Paseo 临时目录，跳过清理。')
   }
-  releaseLease(previous)
   return lease
 }
