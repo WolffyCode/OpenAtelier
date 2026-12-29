@@ -1,4 +1,4 @@
-import { fontSizes } from '../font-size.ts'
+import { terminalFontSize } from '@openatelier/contracts-backend'
 
 /**
  * What a terminal tab remembers in its canvas record. The tab id is the terminal id, and a name given by the user
@@ -16,7 +16,7 @@ export interface TerminalTabState {
 const isAbsolutePath = (value: unknown): value is string => typeof value === 'string' && value.startsWith('/')
 
 function isFontSize(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= fontSizes.min && value <= fontSizes.max
+  return typeof value === 'number' && Number.isInteger(value) && value >= terminalFontSize.min && value <= terminalFontSize.max
 }
 
 /**

@@ -51,7 +51,7 @@ test('IME preedit, commit and blur deliver only the text Chromium commits', asyn
   })
   assert.deepEqual(await sample(), ['rgb(0, 43, 54)', 'rgb(131, 148, 150)', 'underline'])
   await page.evaluate(() => {
-    window.screenView.setTheme({ ...window.screenView.terminal.options.theme, background: '#112233', foreground: '#ffeedd' })
+    window.screenView.setTheme({ ...window.solarizedDark, background: '#112233', foreground: '#ffeedd' })
   })
   assert.deepEqual(await sample(), ['rgb(17, 34, 51)', 'rgb(255, 238, 221)', 'underline'])
   await session.send('Input.insertText', { text: '你好' })

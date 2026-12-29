@@ -7,8 +7,4 @@ export const terminalSettingsStyle = `
 }
 .oa-terminal-preview {box-sizing:border-box; padding:12px 9px; overflow:hidden; pointer-events:none}
 .oa-terminal-preview + .oa-setting {border-top:1px solid var(--oa-alias-border-l1)}
-.oa-setting .oa-terminal-list {
-  min-width:96px; height:32px; padding:0 10px; border:1px solid var(--oa-border-field); border-radius:8px;
-}
-.oa-setting .oa-terminal-list:enabled:hover {background:var(--oa-alias-interactive-bg-hover)}
 `

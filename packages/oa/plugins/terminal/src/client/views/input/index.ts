@@ -1,4 +1,4 @@
-import { fontSizes } from '../../font-size.ts'
+import { terminalFontSize } from '@openatelier/contracts-backend'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { Terminal } from '@xterm/xterm'
 import type { TerminalScreen } from '../screen/index.ts'
@@ -27,7 +27,7 @@ function bindCommands(root: HTMLElement, commands: InputCommands, signal: AbortS
   ])
   function changeSize(delta: number) {
     const size = commands.fontSize() + delta
-    if (size >= fontSizes.min && size <= fontSizes.max) commands.setFontSize(size)
+    if (size >= terminalFontSize.min && size <= terminalFontSize.max) commands.setFontSize(size)
   }
   root.addEventListener('keydown', (event) => {
     if (!event.metaKey || event.altKey || event.shiftKey || event.ctrlKey || event.isComposing) return

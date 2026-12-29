@@ -326,7 +326,10 @@ test('search input shares terminal commands but owns editing, composition and pa
   assert.equal(await page.locator('output').textContent(), '第 1 处，共 2 处')
   await session.send('Input.insertText', { text: '你' })
   assert.deepEqual(await page.evaluate(() => window.inputLog.sent), [])
-  await page.evaluate(() => window.screenView.setTheme({ background: '#101010', foreground: '#787878', brightWhite: '#eeeeee', blue: '#99aabb' }))
+  await page.evaluate(() => window.screenView.setTheme({
+    ...window.solarizedDark, background: '#101010', foreground: '#787878',
+    indexed: window.solarizedDark.indexed.with(4, '#99aabb').with(15, '#eeeeee'),
+  }))
   await page.keyboard.press('Tab')
   const shot = PNG.sync.read(await page.screenshot())
   assert.equal(count(shot, '1a1a1a', 1100, 24, 200, 42), 8400)

@@ -1,7 +1,8 @@
 /** Adapted from packages/oa/component-terminal/src/client/view/TerminalScreen.tsx at 42559876 (MIT). */
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { solarizedDark, type TerminalColors } from '@openatelier/contracts-backend'
+import { Terminal } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
-import { solarizedDark } from '../colors.ts'
+import { xtermTheme } from '../colors.ts'
 import { useDomColors } from './dom-colors.ts'
 import { alignColumns, fitRaster, measure, rasterFont } from './metrics.ts'
 import { useGridCoordinates } from './mouse.ts'
@@ -119,13 +120,13 @@ export class TerminalScreen {
     this.renderFont()
   }
 
-  /** @param theme - Terminal colors, including the surface outside the character grid. */
-  setTheme(theme: ITheme & { background: string; foreground: string }) {
-    this.element.style.setProperty('--oa-terminal-background', theme.background)
-    this.element.style.setProperty('--oa-terminal-foreground', theme.foreground)
-    this.element.style.setProperty('--oa-terminal-blue', theme.blue ?? solarizedDark.blue)
-    this.element.style.setProperty('--oa-terminal-white', theme.brightWhite ?? solarizedDark.brightWhite)
-    this.terminal.options.theme = theme
+  /** @param colors - Also color the surface outside the character grid and the search field. */
+  setTheme(colors: TerminalColors) {
+    this.element.style.setProperty('--oa-terminal-background', colors.background)
+    this.element.style.setProperty('--oa-terminal-foreground', colors.foreground)
+    this.element.style.setProperty('--oa-terminal-blue', colors.indexed[4]!)
+    this.element.style.setProperty('--oa-terminal-white', colors.indexed[15]!)
+    this.terminal.options.theme = xtermTheme(colors)
   }
 
   /** @param family - Primary family. @param size - Font size in CSS pixels. */

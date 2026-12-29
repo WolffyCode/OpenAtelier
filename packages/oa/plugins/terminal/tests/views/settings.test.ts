@@ -3,12 +3,13 @@ import { test, type TestContext } from 'node:test'
 import { PNG } from 'pngjs'
 import { capture, openPage } from '../browser.ts'
 import { count } from '../pixels.ts'
+import { solarizedDark, type TerminalSettings } from '@openatelier/contracts-backend'
 
-async function settings(t: TestContext) {
+async function settings(t: TestContext, saved: Partial<TerminalSettings> = {}) {
   const page = await openPage()
   t.after(() => page.close())
   await page.setViewportSize({ width: 894, height: 750 })
-  await page.evaluate(() => { Object.assign(window, { mounted: window.mountSettings() }) })
+  await page.evaluate((saved) => { Object.assign(window, { mounted: window.mountSettings(saved) }) }, saved)
   await page.waitForSelector('.oa-terminal-preview .xterm-screen')
   const preview = page.locator('.oa-terminal-preview')
   const choose = async (label: string, name: string) => {
@@ -29,7 +30,7 @@ test('font, size, palette and contrast update the live preview and restore indep
   await choose('字体', 'Menlo')
   const font = await image()
   assert.notDeepEqual(font.data, base.data)
-  assert.equal(await page.evaluate(() => window.settings.fontFamily), 'Menlo')
+  assert.equal(await page.evaluate(() => window.settings.font), 'Menlo')
   const size = page.getByRole('spinbutton', { name: '字号' })
   await size.fill('18')
   await size.press('Enter')
@@ -39,11 +40,14 @@ test('font, size, palette and contrast update the live preview and restore indep
   const themed = await image()
   assert.ok(count(themed, '21252b', 0, 0, themed.width, themed.height) > themed.width * themed.height / 2)
   assert.ok(count(themed, '8cc265', 0, 0, themed.width, themed.height) > 0)
+  const app = await page.evaluate(() => window.settings.colors)
+  assert.deepEqual([app.background, app.indexed[2], app.indexed[8]], ['#21252b', '#8cc265', '#4f5666'])
   await capture(page, '02-changed')
   const reset = page.getByRole('button', { name: '恢复默认' })
   assert.equal(await reset.count(), 3)
   for (let i = 0; i < 3; i++) await reset.first().click()
   assert.deepEqual((await image()).data, base.data)
+  assert.deepEqual(await page.evaluate(() => window.settings.colors), solarizedDark)
   await page.getByRole('switch', { name: '暗色字提亮' }).click()
   const light = await image()
   assert.equal(count(light, '335e69', 0, 0, light.width, light.height), 0)
@@ -53,7 +57,7 @@ test('font, size, palette and contrast update the live preview and restore indep
   assert.deepEqual((await image()).data, base.data)
 })
 
-test('shell, scrollback and copy settings reset without changing preview; running list belongs to the caller', async (t) => {
+test('shell, scrollback and copy settings reset without changing the preview', async (t) => {
   const { page, preview, choose } = await settings(t)
   const before = await preview.screenshot()
   await choose('用哪个 shell', '/bin/bash')
@@ -69,12 +73,35 @@ test('shell, scrollback and copy settings reset without changing preview; runnin
   assert.deepEqual(await page.evaluate(() => [window.settings.shell, window.settings.history, window.settings.copyOnSelect]),
     [null, 10000, true])
   assert.equal(await reset.count(), 0)
-  assert.equal(await page.locator('.oa-setting').count(), 8)
-  await page.getByRole('button', { name: '查看…' }).click()
-  assert.equal(await page.getByRole('menuitem').count(), 3)
-  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.oa-setting').count(), 7)
   await page.getByRole('button', { name: '字体', exact: true }).click()
   await page.evaluate(() => Reflect.get(window, 'mounted').dispose())
   assert.equal(await page.locator('.oa-menu,.xterm,.oa-setting').count(), 0)
   assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), 0)
+})
+
+test('a saved font that is no longer installed keeps its name and can be left for an installed one', async (t) => {
+  const { page, choose } = await settings(t, { font: 'Gone Mono' })
+  const font = page.getByRole('button', { name: '字体', exact: true })
+  assert.equal(await font.textContent(), 'Gone Mono')
+  await font.click()
+  assert.deepEqual(await page.getByRole('menuitemradio').allTextContents(), ['Monaco', 'Menlo', 'PT Mono', 'Gone Mono'])
+  assert.equal(await page.getByRole('menuitemradio', { checked: true }).textContent(), 'Gone Mono')
+  await page.keyboard.press('Escape')
+  await choose('字体', 'PT Mono')
+  assert.equal(await page.evaluate(() => window.settings.font), 'PT Mono')
+})
+
+test('the largest font in a narrow panel stays inside the page and shows every preview line', async (t) => {
+  const { page } = await settings(t, { fontSize: 32 })
+  await page.setViewportSize({ width: 420, height: 900 })
+  await page.evaluate(() => window.nextFrame())
+  const measured = await page.evaluate(() => {
+    const preview = document.querySelector('.oa-terminal-preview')!.getBoundingClientRect()
+    const grid = document.querySelector('.oa-terminal-preview .xterm-screen')!.getBoundingClientRect()
+    return { overflow: document.documentElement.scrollWidth - innerWidth, below: Math.round(grid.bottom - preview.bottom) }
+  })
+  await capture(page, '04-narrow')
+  assert.equal(measured.overflow, 0)
+  assert.ok(measured.below <= 0, 'preview cut by ' + String(measured.below))
 })
