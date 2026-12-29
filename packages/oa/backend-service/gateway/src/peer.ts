@@ -79,8 +79,9 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
         end(error?: Error) { finish(subscriptionId, error && remoteError(error)) },
         get buffered() { return ws.bufferedAmount },
       }
+      const revoke = async () => finish(subscriptionId, remoteError(new BackendError('oa:error.forbidden')))
       const port = pluginId && plugins
-        ? plugins.connect(method, args, pluginId, signal, out, async () => finish(subscriptionId))
+        ? plugins.connect(method, args, pluginId, signal, out, revoke)
         : access.dispatch(method, 'duplex', args, out)
       stream.release = () => port.closed()
       stream.receive = value => port.receive(value)

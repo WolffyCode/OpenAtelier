@@ -9,6 +9,7 @@ import { WebSocket } from 'ws'
 import { startGateway } from '../src/index.ts'
 import { apiIds, apiWire, type Json } from '@openatelier/contracts-plugin'
 import { snapshot } from './snapshot.ts'
+import { setup } from './fixture.ts'
 import { Access, type Binding } from '../src/access.ts'
 import { pluginService } from '../src/plugins.ts'
 
@@ -257,4 +258,33 @@ test('store errors are data; retry uses the same source, with one unacknowledged
   assert.deepEqual(await iterator.next(), { done: true, value: undefined })
   assert.equal(released, 1)
   assert.equal(reads, 2)
+})
+
+test('page and both plugin paths deliver every send argument to the same handler', async (t) => {
+  const root = realpathSync(mkdtempSync('/tmp/oa-send-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const folder = join(root, 'plugins', 'writer')
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  const id = 'oa:user.writer'
+  const proxy = id + '.send'
+  const grants = ['oa:backend.run', 'oa:agents.write', proxy]
+  const args = ['agent', '  first\nsecond  ', { messageId: 'client-message', activeTurnBehavior: 'queue', extra: { value: null } }] as const
+  writeFileSync(join(folder, 'manifest.json'), JSON.stringify({
+    id, version: '1', name: 'writer', contributes: [], backend: 'backend.mjs', permissions: grants,
+    apis: [{ ...local, id: proxy, permission: proxy, type: 'call', output: { type: 'string' } }],
+  }), { mode: 0o600 })
+  writeFileSync(join(folder, 'backend.mjs'), `export default {
+    '${proxy}': async (_, ctx) => JSON.stringify(await ctx.invoke('${methods.send}', ${JSON.stringify(args)}))
+  }`, { mode: 0o600 })
+  const { connect, calls } = await setup(t, root)
+  const cli = command(root)
+  const staged = (await cli(apiIds.list, {})).value.plugins.find((entry: { manifest: { id: string } }) => entry.manifest.id === id)
+  assert.equal((await cli(apiIds.install, { id, digest: staged.digest, grants })).ok, true)
+  assert.equal((await cli(apiIds.enable, { id })).ok, true)
+  const { backend, plugins } = await connect()
+  const result = { deliveryStatus: 'queued', ...args[2] }
+  const receipts = [await backend[methods.send](...args), await plugins.invoke(methods.send, args, id),
+    JSON.parse(String(await plugins.invoke(proxy, {}, id)))]
+  assert.deepEqual(calls, Array(3).fill([methods.send, ...args]))
+  assert.deepEqual(receipts, Array(3).fill(result))
 })
