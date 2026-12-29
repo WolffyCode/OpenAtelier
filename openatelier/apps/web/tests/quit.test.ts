@@ -38,3 +38,14 @@ test('an answer lost with the connection still counts as the end', async () => {
   await quit
   assert.deepEqual(steps, ['save', 'request', 'leave', 'done'])
 })
+
+test('a layout that cannot be stored stops the quit before anything ends', async () => {
+  const steps: string[] = []
+  const exit = quitting({
+    save: async () => { throw new Error('unsaved') }, request: async () => { steps.push('request') },
+    leave: () => { steps.push('leave') }, done: () => { steps.push('done') },
+  })
+  await assert.rejects(exit.quit(), /unsaved/)
+  assert.equal(exit.disconnected(), false)
+  assert.deepEqual(steps, [])
+})

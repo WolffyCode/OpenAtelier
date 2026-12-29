@@ -227,3 +227,77 @@ test('a new canvas receives cached titles and states for all its tabs, not other
   restoreTabStatus(second, { status }, titles, states)
   assert.deepEqual(calls, [[['first'], 'build', ''], [['copy'], 'shell', '回了话']])
 })
+
+test('an explicit save joins an in-flight write and persists the last card move before returning', async () => {
+  const { doc, second } = fixture()
+  const first = Promise.withResolvers<LayoutSnapshot>()
+  const writes: LayoutWrite[] = []
+  const writer = new LayoutWriter(empty, { async [methods.saveLayout](input) {
+    writes.push(input)
+    if (writes.length === 1) return first.promise
+    return { ...input, revision: input.revision + 1 }
+  } }, error => assert.fail(String(error)))
+  writer.enqueue(doc)
+  const automatic = writer.flush()
+  const moved = structuredClone(doc)
+  moved.boards[1]!.canvas.cards[0]!.x = 220
+  writer.enqueue(moved)
+  let saved = false
+  const saving = writer.save().then(() => { saved = true })
+  await Promise.resolve()
+  assert.equal(saved, false)
+  assert.equal(writes.length, 1)
+  first.resolve({ ...writes[0]!, revision: 1 })
+  await saving
+  assert.equal(writer.dirty, false)
+  assert.equal(writes.length, 2)
+  const restored = parseLayout({ ...writes[1]!, revision: 2 }).boards[1]!.canvas
+  assert.deepEqual(restored.cards, [{ ...second.canvas.cards[0], x: 220 }])
+  await automatic
+})
+
+test('a refused explicit save rejects, keeps the layout and retries at the same revision', async () => {
+  const writes: LayoutWrite[] = []
+  const writer = new LayoutWriter(empty, { async [methods.saveLayout](input) {
+    writes.push(input)
+    if (writes.length === 1) throw new BackendError('oa:error.conflict')
+    return { ...input, revision: 1 }
+  } }, error => assert.fail(String(error)))
+  writer.enqueue(fixture().doc)
+  await assert.rejects(writer.save(), { code: 'oa:error.conflict' })
+  assert.equal(writer.dirty, true)
+  await writer.flush()
+  assert.equal(writes.length, 1)
+  await writer.save()
+  assert.deepEqual(writes[1], writes[0])
+  assert.equal(writer.dirty, false)
+})
+
+for (const reconnects of [false, true]) {
+  test(`a save cut off by a lost connection fails${reconnects ? ' even after reconnecting' : ''} and is not reported twice`, async () => {
+    const write = Promise.withResolvers<LayoutSnapshot>()
+    const writes: LayoutWrite[] = []
+    const reported: unknown[] = []
+    const writer = new LayoutWriter(empty, { async [methods.saveLayout](input) {
+      writes.push(input)
+      return write.promise
+    } }, error => reported.push(error))
+    writer.enqueue(fixture().doc)
+    const automatic = writer.flush()
+    const saving = assert.rejects(writer.save(), { code: 'oa:error.offline' })
+    writer.suspend()
+    if (reconnects) {
+      writer.resume({ async [methods.saveLayout](input) {
+        writes.push(input)
+        return { ...input, revision: input.revision + 1 }
+      } }, empty)
+    }
+    write.resolve({ ...writes[0]!, revision: 1 })
+    await Promise.all([saving, automatic])
+    assert.deepEqual(reported, [])
+    if (!reconnects) return assert.equal(writer.dirty, true)
+    await writer.save()
+    assert.equal(writes.length, 2)
+    assert.equal(writer.dirty, false)
+  })
+}
