@@ -110,7 +110,7 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
     await runtime.close()
     expect(exposed, 'provider material in startup arguments or on the private wire').toBe(false)
     expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
-    expect(existsSync(join(dataRoot, 'paseo.lock'))).toBe(false)
+    expect(lstatSync(join(dataRoot, 'paseo.lock')).isFile()).toBe(true)
     checkDisk(root, privateValues)
     expect(events().some(item => item.leak)).toBe(false)
     rmSync(root, { recursive: true, force: true })

@@ -47,7 +47,7 @@ async function workspace(client: PaseoConnection['client'], path: string) {
 export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
   const timeoutMs = options.timeoutMs ?? 30_000
   const quit = new AbortController()
-  let supervisor: ReturnType<typeof launch> | undefined
+  let supervisor: Awaited<ReturnType<typeof launch>> | undefined
   let opening: Promise<PaseoConnection> | undefined
   let active: PaseoConnection | undefined
   let closing: Promise<void> | undefined
@@ -83,7 +83,7 @@ export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
       if (supervisor?.exited) await stop()
       signal.throwIfAborted()
       if (!supervisor) {
-        supervisor = launch(options)
+        supervisor = await launch(options, signal)
         started = true
       }
       failure = 'oa:runtime.connection'

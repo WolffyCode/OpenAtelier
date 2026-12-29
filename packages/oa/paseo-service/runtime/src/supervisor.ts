@@ -1,6 +1,6 @@
 /** Keep the child handle until exit. A PID file alone never grants permission to signal a process. */
 import { fork } from 'node:child_process'
-import { lstatSync, unlinkSync } from 'node:fs'
+import { closeSync, lstatSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { daemonLaunchEnvironment, readDaemonInstance, waitForDaemonReady } from '@getpaseo/server/daemon-control'
@@ -8,21 +8,34 @@ import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 import { prepare } from './installation.ts'
 import { releaseLease, verifyFile, verifyLease, verifyListeners, type FileClaim, type Lease } from './lease.ts'
 
+async function waitForLock(options: PaseoRuntimeOptions, signal: AbortSignal) {
+  for (;;) {
+    signal.throwIfAborted()
+    const files = prepare(options)
+    if (files) return files
+    await delay(50, undefined, { signal })
+  }
+}
+
 /** @param options Trusted launch settings.
+ * @param signal Shared startup deadline, including waiting for a previous worker to finish.
  * @returns The owned daemon, its verified address lookup and its shutdown operation.
  */
-export function launch(options: PaseoRuntimeOptions) {
-  const files = prepare(options)
+export async function launch(options: PaseoRuntimeOptions, signal: AbortSignal) {
+  const files = await waitForLock(options, signal)
   const { home, env, worker, lease } = files
   let child
   try {
     child = fork(worker, [], {
-      cwd: home, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: true, execArgv: [],
+      cwd: home, stdio: ['ignore', 'ignore', 'ignore', 'ipc', files.fd], detached: true, execArgv: [],
       env: daemonLaunchEnvironment({ env, home, mode: 'managed' }),
     })
   } catch (error) {
     releaseLease(lease)
     throw error
+  } finally {
+    // The child now holds the same kernel lock until it exits, even if the backend is killed.
+    closeSync(files.fd)
   }
   const exited = new Promise<void>((resolve) => {
     child.once('error', () => {
@@ -82,7 +95,7 @@ export function launch(options: PaseoRuntimeOptions) {
         verifyFile(pidFile, pidClaim)
         unlinkSync(pidFile)
       }
-      releaseLease(lease)
+      if (child.exitCode !== 0) releaseLease(lease)
     },
   }
 }
