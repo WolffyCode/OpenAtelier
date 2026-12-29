@@ -1,10 +1,10 @@
 /** A controlled bootstrap exercises the page's actual connection lifecycle without an account. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, type Backend } from '@openatelier/contracts-backend'
+import { BackendError, methods, PluginFeed, type Backend } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
 import { createChatModel } from '@openatelier/plugin-chat/model'
-import { PageConnection } from '../src/connection.ts'
+import { pageApi, PageConnection } from '../src/connection.ts'
 
 function client() {
   const lifetime = new AbortController()
@@ -312,4 +312,36 @@ test('a superseded pending catalogue cannot authorize the next socket', async ()
   await later
   assert.equal(b.reads(), 1)
   page.close()
+})
+
+function service(name: string) {
+  return {
+    async invoke(...args: unknown[]) {
+      assert.deepEqual(args, ['oa:app.quit', {}])
+      return name
+    },
+    subscribe(...args: unknown[]) {
+      assert.deepEqual(args, ['oa:app.update', { scope: 'all' }])
+      const stream = new PluginFeed<string>(() => {})
+      stream.push(name)
+      return stream
+    },
+  }
+}
+
+test('the shell keeps a page-only API across disconnect and replacement of the backend', async () => {
+  let current: ReturnType<typeof service> | undefined = service('first')
+  const { invoke, subscribe } = pageApi(() => current)
+  async function check(name: string) {
+    assert.equal(await invoke('oa:app.quit', {}), name)
+    const stream = subscribe('oa:app.update', { scope: 'all' })
+    assert.equal((await stream[Symbol.asyncIterator]().next()).value, name)
+    await stream.release()
+  }
+  await check('first')
+  current = undefined
+  await assert.rejects(invoke('oa:app.quit', {}), { code: 'oa:error.offline' })
+  assert.throws(() => subscribe('oa:app.update'), { code: 'oa:error.offline' })
+  current = service('second')
+  await check('second')
 })

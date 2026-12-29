@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 
 export const webDir = '../../openatelier/apps/web'
-export const browserEntries = ['browser', 'launch', 'page', 'navigation', 'connection', 'official/frontend']
+export const browserEntries = ['browser', 'launch', 'page', 'navigation', 'connection', 'quit', 'official/frontend']
 export const fonts = [
   'inter-latin-wght-normal.woff2', 'Inter-OFL.txt',
   'jetbrains-mono-latin-wght-normal.woff2', 'JetBrainsMono-OFL.txt',
