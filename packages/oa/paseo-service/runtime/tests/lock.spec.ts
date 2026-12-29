@@ -43,7 +43,7 @@ test('a lock path cannot redirect owner diagnostics to another file', async (t) 
   }
 })
 
-test('resume does not retry a file identity failure', async (t) => {
+test('a guarded start does not retry a file identity failure', async (t) => {
   const root = mkdtempSync('/tmp/oa-invalid-lock-')
   t.onTestFinished(() => rmSync(root, { recursive: true }))
   const path = join(root, 'backend.lock')

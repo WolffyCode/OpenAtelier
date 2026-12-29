@@ -12,7 +12,7 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
-  "devDependencies": { "@openatelier/backend-core-guard": "workspace:*", "@openatelier/backend-core-layout": "workspace:*" },
+  "devDependencies": { "@openatelier/backend-core-layout": "workspace:*" },
   "dependencies": {
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/backend-core-configuration": "workspace:*",

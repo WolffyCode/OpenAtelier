@@ -489,21 +489,21 @@ test('the backend lock precedes home preparation, reports its owner and is relea
   reopened()
 })
 
-test('a resumed backend waits only for ownership before creating the home', async (t) => {
+test('a guarded backend waits only for ownership before creating the home', async (t) => {
   const options = fixture(t)
   const root = process.env.OA_DATA_ROOT!
   const home = join(root, 'home')
   rmSync(home, { recursive: true })
   const release = await lockBackend(root)
   try {
-    const opening = startPaseoBridge(options, 'resume')
+    const opening = startPaseoBridge(options, true)
     await new Promise(resolve => setTimeout(resolve, 100))
     assert.equal(existsSync(home), false)
     release()
     const bridge = await opening
     try {
       assert.equal(existsSync(home), true)
-      await assert.rejects(startPaseoBridge(options, 'fresh'), { code: 'oa:error.conflict' })
+      await assert.rejects(startPaseoBridge(options, false), { code: 'oa:error.conflict' })
     } finally { await bridge.close() }
   } finally { release() }
 })

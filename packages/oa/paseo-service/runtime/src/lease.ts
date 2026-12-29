@@ -75,8 +75,8 @@ function occupied(root: string, path: string) {
 }
 
 /** A backend holds this descriptor independently of every daemon launch. */
-export async function lockBackend(root: string, resume = false) {
-  const deadline = performance.now() + (resume ? 10_000 : 0)
+export async function lockBackend(root: string, waitForLock = false) {
+  const deadline = performance.now() + (waitForLock ? 10_000 : 0)
   const path = join(root, 'backend.lock')
   const contents = JSON.stringify({ pid: process.pid, startedAt })
   let fd: number
