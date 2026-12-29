@@ -2,7 +2,7 @@ import { points } from '@openatelier/contracts-plugin'
 import type { Business, PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
 import { BackendError, openTabs, type PluginManagement } from '@openatelier/contracts-backend'
 import {
-  mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
+  closeCard, mountCanvas, patchCard, tabAt, withoutTab, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
@@ -29,6 +29,22 @@ type Options = {
   management: PluginManagement
   plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
+}
+
+/** Publish once so a model never sees a partially closed set of tabs. */
+export function closeTabs(doc: Layout, ids: ReadonlySet<string>): Layout {
+  let next = doc
+  for (const board of doc.boards) {
+    let canvas = board.canvas
+    for (const id of ids) {
+      const match = tabAt(canvas, id)
+      if (!match) continue
+      const remaining = withoutTab(match.card, id)
+      canvas = remaining ? patchCard(canvas, match.card.id, remaining) : closeCard(canvas, match.card)
+    }
+    if (canvas !== board.canvas) next = updateBoard(next, canvas.id, item => ({ ...item, canvas }))
+  }
+  return next
 }
 
 /** Restore only this board's live tabs. Replaying model events would also replay notifications. */
@@ -211,6 +227,7 @@ export function mountShell(root: HTMLElement, options: Options) {
   })
   const extensions = contributedCommands(plugins, keys.registry, focused)
   const host: PluginWindow = {
+    close(ids) { set(closeTabs(doc, ids)) },
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },
     status(ids: ReadonlySet<string>, title: string, status: string) {
       const id = ids.values().next().value

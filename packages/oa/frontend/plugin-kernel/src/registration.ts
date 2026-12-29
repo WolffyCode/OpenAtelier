@@ -153,6 +153,11 @@ export class RegistrationScope {
         const models = factory(this.record.kind === 'official' ? host.connection : {
           add() { throw new BackendError('oa:error.forbidden') }, reconnect() { throw new BackendError('oa:error.forbidden') },
         }, {
+          close: (ids) => {
+            if (this.record.kind !== 'official') throw new BackendError('oa:error.forbidden')
+            ensure(this.signal)
+            host.window().close(ids)
+          },
           patch: (ids, patch) => {
             if (this.record.kind !== 'official') throw new BackendError('oa:error.forbidden')
             ensure(this.signal)
