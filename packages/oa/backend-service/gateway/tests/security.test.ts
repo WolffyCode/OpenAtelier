@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { request } from 'node:http'
 import { test } from 'node:test'
 import { WebSocket } from 'ws'
+import { apiWire } from '@openatelier/contracts-plugin'
 import { methods, protocol } from '@openatelier/contracts-backend'
 import { startGateway } from '../src/index.ts'
 import { a, endpoint, fake, first, observation, setup, update } from './fixture.ts'
@@ -149,19 +150,59 @@ test('only outstanding calls and subscriptions reserve identifiers', async (t) =
       assert.equal((await receive()).ok, true)
     }
     const hold = Promise.withResolvers<void>()
-    const original = f.backend[methods.bootstrap]
+    const original = f.backend[methods.get]
     if (mode === 'watch') {
       send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
       assert.equal((await receive()).ok, true)
+      f.backend[methods.watch] = () => observation([first(a)]).watch
       send({ type: 'oa:stream.open', method: methods.watch, subscriptionId: bootstrap.requestId, args: [[a]] })
       assert.equal((await receive()).type, 'oa:stream.item')
     } else {
-      f.backend[methods.bootstrap] = async () => { await hold.promise; return f.summary }
-      send(bootstrap)
+      f.backend[methods.get] = async (input) => { await hold.promise; return original(input) }
+      send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
     }
-    send(bootstrap)
-    assert.equal((await once(ws, 'close'))[0], 1002)
-    f.backend[methods.bootstrap] = original
-    hold.resolve()
+    try {
+      send(bootstrap)
+      assert.equal(await outcome(ws), 1002)
+    } finally {
+      f.backend[methods.get] = original
+      hold.resolve()
+      ws.close()
+    }
   }
+})
+
+function outcome(ws: WebSocket) {
+  return Promise.race([
+    once(ws, 'close').then(([code]) => code),
+    once(ws, 'message').then(([text]) => JSON.parse(String(text))),
+  ])
+}
+
+test('plugin and ordinary requests share one active ID space and free completed IDs', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+  t.after(() => ws.close())
+  await once(ws, 'open')
+  const send = (frame: object) => ws.send(JSON.stringify(frame))
+  send(hello)
+  assert.deepEqual(await outcome(ws), hello)
+  const list = { type: apiWire.list, key: bootstrap.requestId }
+  send(list)
+  const reply = await outcome(ws)
+  assert.equal(reply.type, apiWire.end)
+  assert.equal(reply.error.code, 'oa:error.unsupported')
+  send(bootstrap)
+  assert.equal((await outcome(ws)).ok, true)
+  const hold = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const original = f.backend[methods.get]
+  f.backend[methods.get] = async (input) => { entered.resolve(); await hold.promise; return original(input) }
+  try {
+    send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
+    await entered.promise
+    send(list)
+    assert.equal(await outcome(ws), 1002)
+  } finally { hold.resolve() }
 })

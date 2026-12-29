@@ -4,7 +4,9 @@ import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { apiIds, apiWire, parseCatalog, type PluginManifest } from '@openatelier/contracts-plugin'
-import { setup } from './fixture.ts'
+import { fake, setup } from './fixture.ts'
+import { Access } from '../src/access.ts'
+import { pluginService } from '../src/plugins.ts'
 
 function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-gateway-'))
@@ -138,4 +140,32 @@ test('disabling a caller releases its idle public feed without waiting for anoth
   assert.equal(releases, 1)
   await stream.release()
   assert.equal(releases, 1)
+})
+
+test('revocation releases the caller subscription before its plugin process starts stopping', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const watch = 'oa:user.passive.watch'
+  const listener = stage('passive', {
+    permissions: ['oa:backend.run', watch, 'oa:agents.read'], apis: [action(watch, true)],
+  }, 'export default {}')
+  const events: string[] = []
+  const changes = 'oa:sample.changes'
+  const access = new Access(fake().backend, [{
+    kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
+    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { events.push('released') } }),
+  }])
+  const service = await pluginService(root, [], access, async ({ service }) => ({
+    invoke: async () => assert.fail('unexpected invocation'),
+    subscribe: () => service.subscribe(changes, {}),
+    async close() { events.push('stopped') },
+  }))
+  t.after(() => service.close())
+  await install(listener)
+  const stream = service.subscribe(watch, {})
+  assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: 42, done: false })
+  assert.deepEqual(events, [])
+  await invoke(apiIds.disable, { id: listener })
+  assert.deepEqual(events, ['released', 'stopped'])
+  await stream.release()
+  assert.deepEqual(events, ['released', 'stopped'])
 })
