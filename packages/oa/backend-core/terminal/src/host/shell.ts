@@ -42,6 +42,8 @@ export function openShell(records: Records, options: ShellOptions) {
   const terminal = pty.spawn(shell, ['-il'], { cwd, cols, rows, env })
   let closing: Promise<void> | undefined
   let ended = false
+  let confirmed: SessionLeader | undefined
+  const cleaned = Promise.withResolvers<void>()
   const exited = new Promise<Exit>((resolve) => {
     terminal.onExit(({ exitCode, signal }) => {
       ended = true
@@ -53,14 +55,16 @@ export function openShell(records: Records, options: ShellOptions) {
   })
   const registered = register(records, id, terminal.pid)
   async function shutdown() {
-    terminal.resume()
+    if (!ended) terminal.resume()
     await registered
-    const target = await records.beginClose(id)
-    if (target && !await terminate(target)) records.log('终端会话强制结束后仍有程序在运行')
+    const retry = confirmed !== undefined
+    confirmed ??= await records.beginClose(id)
+    if (confirmed && !await terminate(confirmed, retry)) records.log('终端会话强制结束后仍有程序在运行')
     records.remove(id)
+    cleaned.resolve()
   }
   const done = exited.then(async (result) => {
-    if (closing) await closing
+    if (confirmed) await cleaned.promise
     else {
       // A shell's own exit deliberately leaves disowned jobs alone.
       await registered
@@ -69,8 +73,11 @@ export function openShell(records: Records, options: ShellOptions) {
     return result
   })
   async function close() {
-    if (ended) { await done; return }
-    closing ??= shutdown()
+    if (ended && !confirmed) { await done; return }
+    closing ??= shutdown().catch((error) => {
+      closing = undefined
+      throw error
+    })
     await closing
   }
   return { terminal, registered, done, close }
