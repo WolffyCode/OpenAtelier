@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { runCommand } from '../../apps/cli/lib/index.js'
 import { apiIds, points, publicManifest } from '../../../packages/oa/contracts/plugin/lib/index.js'
 import { startGateway } from '../../../packages/oa/backend-service/gateway/lib/index.js'
 import { chatManifest } from '../../../packages/oa/plugins/chat/lib/manifest.js'
@@ -88,6 +89,11 @@ try {
   assert(!Object.hasOwn((await list()).preferences,slot))
   assert.equal(await run(['demo','echo','--x','41']),41)
   await run(['demo','echo','--x','1.5'],2)
+  await gateway.close()
+  gateway = await startGateway({dataRoot:root,official:[chatManifest],backend})
+  const immediate = await runCommand(root,['demo','echo','--x','41','--json'])
+  assert.equal(immediate.code,0,'Previously enabled commands must be available when startup resolves')
+  assert.equal(JSON.parse(immediate.stdout),41)
   await change('disable',first.id)
   assert(!(await help()).includes(first.api.id))
   await run(['demo','echo','--x','1'],4)

@@ -15,7 +15,7 @@
   "id": "oa:user.demo",
   "name": "演示",
   "version": "1.0.0",
-  "permissions": ["oa:backend.run", "oa:user.demo.read", "oa:chat.new"],
+  "permissions": ["oa:backend.run", "oa:user.demo.read"],
   "backend": "backend.mjs",
   "apis": [
     {
@@ -31,15 +31,7 @@
       "command": ["demo", "echo"]
     }
   ],
-  "contributes": [
-    {
-      "id": "oa:user.demo.action",
-      "kind": "action",
-      "point": "oa:chat.new",
-      "api": "oa:user.demo.echo",
-      "payload": { "x": 1 }
-    }
-  ]
+  "contributes": []
 }
 ```
 
@@ -51,7 +43,7 @@ export default {
 }
 ```
 
-这个示例同时注册了一个替代“新会话”的演示动作，启用后会影响新会话入口。如只需要命令，先把 `contributes` 改成空数组，并从清单和安装授权中删除 `oa:chat.new`。此时跳过下文的偏好设置两行。
+这个示例只发布一个独立命令，保留原有的对话和界面入口。
 
 ### 查看、授权和运行
 
@@ -63,20 +55,17 @@ export default {
 
 ```sh
 digest='填写刚核对的摘要'
-./oa plugins install --id oa:user.demo --digest "$digest" --grants '["oa:backend.run","oa:user.demo.read","oa:chat.new"]'
+./oa plugins install --id oa:user.demo --digest "$digest" --grants '["oa:backend.run","oa:user.demo.read"]'
 ./oa plugins enable --id oa:user.demo
 ./oa demo echo --help
 ./oa demo echo --x 41 --json
 ./oa demo echo --input '{"x":7}' --json
-./oa plugins priority --id oa:user.demo --priority 3
-./oa plugins prefer --slot oa:chat.new --id oa:user.demo
-./oa plugins prefer --slot oa:chat.new --id null
 ./oa plugins disable --id oa:user.demo
 ./oa --help
 ./oa plugins uninstall --id oa:user.demo
 ```
 
-上面两次命令分别返回 JSON 整数 `41` 和 `7`。安装后默认停用。启用才注册接口和命令。清空偏好只撤销指定，仍会按优先级选择。停用会撤销登记和订阅，帮助中不再列出该命令。卸载会移除已批准副本，源目录由作者保留，因此仍可能显示为可安装。修改清单或模块后，应重新核对内容、卸载旧包并使用新摘要安装。
+上面两次命令分别返回 JSON 整数 `41` 和 `7`。安装后默认停用。启用才注册接口和命令。停用会撤销登记和订阅，帮助中不再列出该命令。卸载会移除已批准副本，源目录由作者保留，因此仍可能显示为可安装。修改清单或模块后，应重新核对内容、卸载旧包并使用新摘要安装。
 
 ## 设计接口和扩展点
 
@@ -88,7 +77,20 @@ digest='填写刚核对的摘要'
 
 ## 前端和后台的生命周期
 
-前端代码可选。如需执行，在清单声明 `"frontend":"frontend.mjs"` 和权限 `oa:frontend.run`。这是**受信任的同页代码**，能接触页面内容。只批准你已经检查过的来源。前端模块导出同步的 `activate(context)`，在返回之前注册清单中已列出的动作、模型或视图。下例替换上面示例的动作实现，使用同一后台 API。
+前端代码可选。如需执行，在清单声明 `"frontend":"frontend.mjs"` 和权限 `oa:frontend.run`。这是**受信任的同页代码**，能接触页面内容。只批准你已经检查过的来源。前端模块导出同步的 `activate(context)`，在返回之前注册清单中已列出的动作、模型或视图。下例仅用于单独的测试数据目录。它会让“新会话”按钮调用演示接口并显示数字，不会新建对话。请先卸载示例包，把清单中的 `contributes` 改成下方内容，增加 `frontend` 属性和 `oa:frontend.run`、`oa:chat.new` 两项权限，再保存前端文件。
+
+```json
+[
+  {
+    "id": "oa:user.demo.action",
+    "kind": "action",
+    "point": "oa:chat.new",
+    "label": "显示演示结果"
+  }
+]
+```
+
+### frontend.mjs
 
 ```js
 export function activate(context) {
@@ -97,6 +99,20 @@ export function activate(context) {
     if (!signal.aborted) notify(String(value))
   })
 }
+```
+
+在隔离目录重新核对摘要和权限，再执行以下命令。清空偏好只会撤销指定，仍会按优先级选择。停用演示插件后，已启用的官方“新会话”恢复。
+
+```sh
+./oa plugins list --json
+digest='填写修改后的摘要'
+./oa plugins install --id oa:user.demo --digest "$digest" --grants '["oa:backend.run","oa:user.demo.read","oa:frontend.run","oa:chat.new"]'
+./oa plugins enable --id oa:user.demo
+./oa plugins priority --id oa:user.demo --priority 3
+./oa plugins prefer --slot oa:chat.new --id oa:user.demo
+./oa plugins prefer --slot oa:chat.new --id null
+./oa plugins disable --id oa:user.demo
+./oa plugins uninstall --id oa:user.demo
 ```
 
 视图用 `context.view(id, mount)` 注册。`mount` 接收 `root`、`signal`、`api` 和宿主提供的其他上下文，只在指定根中绘制，返回清理函数。通过 `context.onDispose` 交还注册期间占用的资源。订阅结束时应主动调用 `release()`。不要在组件里再启动后台进程或保存第二份会话记录。
