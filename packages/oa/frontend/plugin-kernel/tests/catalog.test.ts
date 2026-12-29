@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
+import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
+import { createPluginHost } from '../src/index.ts'
+import { modelForView } from '../src/view.ts'
+
+function record(name: string, contributions: Contribution[], permissions: string[], priority = 0): PluginRecord {
+  return {
+    manifest: { id: 'oa:user.' + name, name, version: '1.0.0', apis: [], contributes: contributions, permissions },
+    kind: 'user', state: 'active', enabled: true, grants: permissions, priority, digest: 'a'.repeat(64),
+  }
+}
+
+function harness() {
+  const messages: string[] = []
+  const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, [], m => messages.push(m))
+  host.attach({
+    current: () => undefined, notify: text => messages.push(text),
+    open: tab => messages.push(tab.kind!), dialog() {}, status() {}, patch() {},
+  }, () => {})
+  const feed = new PluginFeed<PluginCatalog>(() => {})
+  const client: PluginClient = {
+    changes: () => feed, async catalog() { throw new Error('Unexpected read') },
+    async invoke() { throw new Error('Unexpected write') }, subscribe() { throw new Error('Unexpected subscription') },
+  }
+  const live = host.connect(client)
+  let revision = 0
+  return {
+    host, messages,
+    async send(plugins: PluginRecord[], preferences: Record<string, string> = {}) {
+      feed.push({ revision: revision++, plugins, apis: [], preferences })
+      await new Promise(resolve => setImmediate(resolve))
+    },
+    async dispose() { host.dispose(); await live },
+  }
+}
+
+test('an installed action point controls ordered invocation and disappears with its owner', async () => {
+  const test = harness()
+  const point = 'oa:user.button.run'
+  const button = record('button', [
+    { id: 'oa:user.button.open', point: points.bars, kind: 'button', action: point, label: 'Run' },
+  ], [points.bars])
+  button.manifest.points = [{ id: point, kind: 'action', replaceable: true, mode: 'sequence' }]
+  const handler = (name: string) => {
+    const plugin = record(name, [{ id: 'oa:user.' + name + '.action', point, kind: 'action', text: name }], [point])
+    plugin.manifest.requires = [button.manifest.id]
+    return plugin
+  }
+  const a = handler('a')
+  const b = handler('b')
+  await test.send([b, button, a], { [point]: b.manifest.id })
+  await test.host.dispatch(point)
+  assert.deepEqual(test.messages, ['b', 'a'])
+  const stale = test.host.at(points.bars)[0]!
+  await test.send([a, b])
+  assert.equal(test.host.at(points.bars).length, 0)
+  test.host.invoke(stale)
+  await assert.rejects(test.host.dispatch(point))
+  assert.deepEqual(test.messages, ['b', 'a'])
+  await test.dispose()
+})
+
+test('unapproved contributions stay absent, withdrawal removes stale callbacks and preferences only choose active owners', async () => {
+  const test = harness()
+  const name = 'oa:user.notes.open'
+  const user = record('notes', [{ kind: 'action', id: name, point: points.newChat, text: 'notes' }], [points.newChat])
+  await test.send([{ ...user, grants: [] }])
+  assert.equal(test.host.at(points.newChat).length, 0)
+  await test.send([user])
+  await test.host.dispatch(points.newChat)
+  assert.deepEqual(test.messages, ['notes'])
+  await test.send([{ ...user, enabled: false, state: 'disabled' }], { [points.newChat]: 'oa:user.notes' })
+  await assert.rejects(test.host.dispatch(points.newChat))
+  await test.dispose()
+})
+
+test('revoking a view removes subscriptions and blocks stale model commands but preserves live state', () => {
+  const life = new AbortController()
+  let listeners = 0
+  let sent = 0
+  const model = { getSnapshot: () => ({ draft: 'kept' }), send: () => sent++,
+    subscribe() { listeners++; return () => { listeners-- } }, dispose() { throw new Error('must not dispose') } }
+  const view = modelForView(model, life.signal, () => {}, false)
+  view.subscribe!(() => {})
+  view.send!()
+  life.abort()
+  assert.throws(() => view.send!())
+  assert.equal(view.dispose, undefined)
+  assert.equal(sent, 1)
+  assert.equal(listeners, 0)
+  assert.equal(model.getSnapshot().draft, 'kept')
+})
