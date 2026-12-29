@@ -108,6 +108,24 @@ export function addCard(canvas: CanvasRecord, geo: Geometry, tab: TabRecord, sou
   return background ? next : focus(next, card.id)
 }
 
+/** Opening a grid tile replaces that grid. A neighbour places the tab immediately after it. */
+export function placeTab(canvas: CanvasRecord, area: AreaSize, tab: TabRecord, beside?: string, destination?: string) {
+  const neighbour = beside && tabAt(canvas, beside)
+  if (neighbour) {
+    const { card } = neighbour
+    const before = card.tabs[card.tabs.indexOf(neighbour.tab) + 1]?.id
+    return focus(patchCard(canvas, card.id, { ...withTabs(card, [tab], tab.id, before), collapsed: false }), card.id)
+  }
+  const grid = destination && tabAt(canvas, destination)
+  if (grid && grid.tab.kind === 'oa:grid') {
+    const tabs = grid.card.tabs.map(item => item === grid.tab ? { ...item, ...tab } : item)
+    return focus(patchCard(canvas, grid.card.id, { tabs }), grid.card.id, tab.id)
+  }
+  const active = cardAt(canvas)
+  if (active?.maximized) return patchCard(canvas, active.id, withTabs(active, [tab], tab.id))
+  return addCard(canvas, geometry(canvas, area), tab, active)
+}
+
 /** Closing does not stop the underlying process. Undo restores exactly the same tab identities. */
 export function closeCard(canvas: CanvasRecord, card: CardRecord): CanvasRecord {
   const cards = canvas.cards.filter(item => item.id !== card.id)

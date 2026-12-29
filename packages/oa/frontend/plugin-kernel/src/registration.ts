@@ -1,5 +1,5 @@
-import { BackendError, type PluginClient } from '@openatelier/contracts-backend'
-import { apiIds, points, type ApiDeclaration, type Contribution, type PluginRecord } from '@openatelier/contracts-plugin'
+import { BackendError, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
+import type { Json, ApiDeclaration, Contribution, PluginRecord } from '@openatelier/contracts-plugin'
 import type { LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { element, icon, menu, confirm, toast } from '@openatelier/frontend-ui-base'
 import type { Activate, Business, Dispose, Extension, Models, Mount, PluginConnection, PluginWindow, Registration, Run, UI } from './types.ts'
@@ -27,46 +27,58 @@ export function ensure(signal: AbortSignal) {
 }
 
 /** A contribution cannot retain a backend subscription beyond either its view or its owner. */
-export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<Operations, 'client' | 'apis'>): Business {
-  function check(id: string, stream: boolean) {
+export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<Operations, 'client' | 'apis' | 'report'>): Business {
+  function check(id: string, type: ApiDeclaration['type']) {
     ensure(signal)
     const client = host.client()
     if (!client) throw new BackendError('oa:error.offline')
     const api = host.apis().find(value => value.id === id)
     const grant = record.kind === 'user' ? record.grants : record.manifest.permissions
-    if (!api || !!api.stream !== stream || !grant?.includes(api.permission) ||
+    if (!api || api.type !== type || !grant?.includes(api.permission) ||
         !record.manifest.permissions.includes(api.permission) || api.permission === 'oa:plugins.manage') {
       throw new BackendError('oa:error.forbidden')
     }
     const own = id.startsWith(record.manifest.id + '.')
-    if (!own && id !== apiIds.bootstrap && id !== apiIds.history &&
+    if (!own && id.startsWith('oa:user.') &&
       !record.manifest.requires?.some(owner => id.startsWith(owner + '.'))) throw new BackendError('oa:error.forbidden')
     return client
   }
+  function bindStream(source: PluginStream<Json>) {
+    let done: Promise<void> | undefined
+    const release = () => {
+      signal.removeEventListener('abort', close)
+      return done ??= source.release()
+    }
+    const close = () => { void release().catch(() => host.report(record)) }
+    signal.addEventListener('abort', close, { once: true })
+    return {
+      release,
+      async *[Symbol.asyncIterator]() {
+        try {
+          for await (const item of source) {
+            if (signal.aborted || done) break
+            yield item
+          }
+        } finally { await release() }
+      },
+    }
+  }
   return Object.freeze({
     async invoke(id: string, input: unknown) {
-      const result = await check(id, false).invoke(id, input)
+      const result = await check(id, 'call').invoke(id, input)
       ensure(signal)
       return result
     },
-    subscribe(id: string, input: unknown) {
-      const source = check(id, true).subscribe(id, input)
-      let done: Promise<void> | undefined
-      const release = () => {
-        signal.removeEventListener('abort', close)
-        return done ??= source.release()
-      }
-      const close = () => { void release().catch(() => {}) }
-      signal.addEventListener('abort', close, { once: true })
+    subscribe(id: string, input?: unknown) {
+      return bindStream(check(id, 'subscribe').subscribe(id, input))
+    },
+    connect(id: string, input?: unknown) {
+      const source = check(id, 'duplex').connect(id, input)
       return {
-        release,
-        async *[Symbol.asyncIterator]() {
-          try {
-            for await (const item of source) {
-              if (signal.aborted || done) break
-              yield item
-            }
-          } finally { await release() }
+        ...bindStream(source), opened: source.opened,
+        send(value: Json) {
+          ensure(signal)
+          source.send(value)
         },
       }
     },
@@ -135,7 +147,7 @@ export class RegistrationScope {
       model: (id, factory) => {
         const entry = byId(id, 'model')
         if (entry.models || typeof factory !== 'function') throw new BackendError('oa:error.invalid')
-        if (this.record.kind === 'user' && entry.contribution.point === points.chatModel) throw new BackendError('oa:error.forbidden')
+        if (this.record.kind === 'user' && !entry.contribution.point.startsWith('oa:user.')) throw new BackendError('oa:error.forbidden')
         const host = this.host
         const models = factory(this.record.kind === 'official' ? host.connection : {
           add() { throw new BackendError('oa:error.forbidden') }, reconnect() { throw new BackendError('oa:error.forbidden') },

@@ -31,7 +31,7 @@ export function folded(row: string[], room: number, vertical: boolean) {
 type BarHost = SettingsHost & {
   available(id: string): boolean
   extensions(): { id: string; label: string; glyph: string; color: Parameters<typeof paletteVar>[0] }[]
-  glyph(kind: string): string
+  tileGlyph(): string
   board(): Board
   get(): Layout
   set(doc: Layout): void
@@ -89,7 +89,7 @@ export function bars(root: HTMLElement, host: BarHost) {
   }
   function edit() {
     design(host, (container, selected, layout, apply) => {
-      const picture = el('div', 'oa-editor-picture', pictureContents(host.glyph('oa:chat'), selected))
+      const picture = el('div', 'oa-editor-picture', pictureContents(host.tileGlyph(), selected))
       if (selected) layout = layoutOf(selected)
       const controls = el('div', 'oa-editor-tiles')
       const scale = 6 / 7

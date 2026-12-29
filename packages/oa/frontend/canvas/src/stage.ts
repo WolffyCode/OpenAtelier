@@ -1,5 +1,5 @@
 import {
-  cardStyle, isMotionReduced, newTab, withTabs, type CardRecord, type TabRecord,
+  cardStyle, isMotionReduced, newTab, type CardRecord,
 } from '@openatelier/frontend-card'
 import { element, installStyle, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { cardActions, type Stage } from './actions.ts'
@@ -8,7 +8,7 @@ import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter } from
 import { cameraDestination, planFlight } from './layout/camera-flight.ts'
 import { placeNear } from './layout/placement.ts'
 import { worldPointAt, type Camera, type WorldRect, type Point } from './layout/world.ts'
-import { addCard, cardAt, focus, geometry, inMode, patchCard, patchTab, tabAt } from './model.ts'
+import { addCard, cardAt, focus, geometry, inMode, patchTab, tabAt } from './model.ts'
 import { overlays } from './overlays.ts'
 import { stageStyle } from './styles.ts'
 import { createViews } from './views.ts'
@@ -48,6 +48,10 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   const geo = () => geometry(transient ? { ...canvas, camera: transient } : canvas, area())
   const overlay = overlays(stage,reveal)
   const views = createViews(world,options,{
+    closeSelf(id) {
+      const match = tabAt(canvas, id)
+      if (match) controls.closeSelf(match.card, id)
+    },
     action: (id,name,tab) => controls.action(id,name,tab),
     change: (id,patch) => commit(patchTab(canvas,id,patch)),
     open: (id,scene,patch,background) => links.open(id,scene,patch,background),
@@ -102,8 +106,9 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   function commit(next: CanvasRecord) {
     if (signal.aborted || next === canvas) return
     canvas = next
-    draw()
+    // The shell must reconcile model pools before a newly copied or reopened view mounts.
     options.change(canvas)
+    draw()
   }
   function move(to: Camera, target?: WorldRect) {
     const g = geo()
@@ -140,21 +145,6 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     move(goal.to,rect)
   }
 
-  function open(initial: Partial<TabRecord>) {
-    if (!initial.kind) return
-    if (initial.id) {
-      const match = tabAt(canvas,initial.id)
-      if (match?.tab.kind !== 'oa:grid') return
-      commit(patchTab(canvas,initial.id,initial))
-      return reveal(match.card.id,initial.id)
-    }
-    const tab = newTab(initial)
-    const active = cardAt(canvas)
-    if (active?.maximized) return commit(patchCard(canvas,active.id,withTabs(active,[tab],tab.id)))
-    const next = addCard(canvas,geo(),tab,active)
-    commit(next)
-    if (next.focus) reveal(next.focus)
-  }
   function arrange() {
     const g = geo()
     const placed: WorldRect[] = []
@@ -247,7 +237,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     views.clearGrids()
     draw()
   }
-  return { sync, refreshExtensions, open, command, reveal, zoomTo, status:views.status, chooseFiles:drops.choose, dispose() {
+  return { sync, refreshExtensions, area, command, reveal, zoomTo, status:views.status, chooseFiles:drops.choose, dispose() {
     if (signal.aborted) return
     life.abort()
     observer.disconnect()

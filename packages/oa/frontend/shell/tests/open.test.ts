@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { openTabs, type TabRecord } from '@openatelier/contracts-backend'
+import { reopen } from '@openatelier/frontend-canvas'
+import { active, freshBoard, parseLayout, removeBoard, restoreBoard, type Layout } from '../src/layout.ts'
+import { openTab } from '../src/open.ts'
+
+const size = { width: 1024, height: 768 }
+const sample: TabRecord = { kind: 'oa:sample', id: 'task', state: { args: [1, false, null] } }
+function card(id: string, ...tabs: TabRecord[]) {
+  return { id, tabs, selected: tabs[0]!.id, x: 0, y: 0, w: 440, h: 360, z: 1 }
+}
+function reload(doc: Layout) {
+  return parseLayout({ revision: 1, layout: JSON.stringify(doc) })
+}
+function fixture() {
+  const doc = parseLayout({ revision: 0, layout: null })
+  active(doc).canvas.cards.push(card('dest', { id: 'anchor', kind: 'oa:grid' }, { id: 'last', kind: 'oa:grid' }))
+  return doc
+}
+
+for (const source of ['closed', 'deleted', 'deleted-closed']) {
+  for (const keep of [false, true]) {
+    test(`move one tab out of ${source}, with ${keep ? 'a neighbour' : 'no remaining tab'}`, () => {
+      let doc = fixture()
+      const board = freshBoard(doc.boards)
+      doc.boards.push(board)
+      const old = card('old', sample)
+      if (keep) old.tabs.push({ id: 'other', kind: 'oa:grid' })
+      if (source === 'deleted') {
+        board.canvas.cards.push(old)
+        board.canvas.focus = old.id
+      } else board.canvas.closed.push(old)
+      if (source !== 'closed') doc = removeBoard(doc, board.canvas.id)
+      const saved = reload(doc)
+      const result = openTab(saved, { ...sample, state: 'ignored', beside: 'anchor' }, size)
+      assert.deepEqual(saved, doc)
+      const next = reload(result.layout)
+      assert.deepEqual(openTabs(next).map(tab => tab.id), ['anchor', 'task', 'last'])
+      assert.equal(active(next).canvas.cards[0]!.selected, sample.id)
+      assert.deepEqual(openTabs(next)[1], sample)
+      assert.equal(result.id, sample.id)
+      assert.equal(next.deleted.length, keep && source !== 'closed' ? 1 : 0)
+      const restored = restoreBoard(next, board.canvas.id)
+      const original = restored.boards.find(item => item.canvas.id === board.canvas.id)
+      if (original) original.canvas = reopen(original.canvas)
+      const read = reload(restored)
+      assert.deepEqual(openTabs(read).map(tab => tab.id), keep ? ['anchor', 'task', 'last', 'other'] : ['anchor', 'task', 'last'])
+      assert.equal(original?.canvas.cards[0]?.selected, keep ? 'other' : undefined)
+    })
+  }
+}
+
+test('a live id wins over the new location and state, even on another board', () => {
+  const doc = fixture()
+  const board = freshBoard(doc.boards)
+  doc.boards.push(board)
+  board.canvas.cards.push(card('existing', { id: 'start', kind: 'oa:grid' }, sample))
+  const next = reload(openTab(doc, { ...sample, state: null, beside: 'anchor' }, size).layout)
+  assert.equal(next.selected, board.canvas.id)
+  assert.equal(active(next).canvas.cards[0]?.selected, sample.id)
+  assert.deepEqual(openTabs(next).filter(item => item.id === sample.id), [sample])
+})
+
+test('a grid activation delivered twice cannot create two copies of its tab id', () => {
+  const start = fixture()
+  const request = { kind: sample.kind, state: sample.state }
+  const first = openTab(start, request, size, 'anchor')
+  const again = openTab(first.layout, { ...request, state: 'ignored' }, size, 'anchor')
+  assert.equal(again.id, 'anchor')
+  assert.deepEqual(openTabs(reload(again.layout)), [{ ...sample, id: 'anchor' }, { id: 'last', kind: 'oa:grid' }])
+})

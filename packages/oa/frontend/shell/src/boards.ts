@@ -1,10 +1,12 @@
 import {
   element as el, icon, menu, PROJECT_COLOR_NAMES, projectColorOf, projectColorVar, toast,
 } from '@openatelier/frontend-ui-base'
+import type { TabRecord } from '@openatelier/contracts-backend'
 import { active, freshBoard, removeBoard, restoreBoard, updateBoard, type Board, type Layout } from './layout.ts'
 import { button, square, type Panels } from './panel.ts'
 
 type Options = {
+  unfinished(tab: TabRecord): readonly string[]
   get(): Layout
   set(doc: Layout): void
   tone(color: string): void
@@ -15,7 +17,7 @@ type Options = {
 
 const colors = ['紫', '蓝', '青', '绿', '橙', '玫红', '金', '湖蓝', '橄榄']
 
-export function boardPicker({ get, set, tone, panels, selector, mark }: Options) {
+export function boardPicker({ get, set, tone, panels, selector, mark, unfinished }: Options) {
   function finish(doc: Layout) {
     panels.close()
     set(doc)
@@ -87,6 +89,7 @@ export function boardPicker({ get, set, tone, panels, selector, mark }: Options)
   function remove(board: Board) {
     const { id, name, cards } = board.canvas
     if (id === get().primary) return toast('『' + name + '』是默认画布，不能删｜能改名、改颜色', undefined, 2200)
+    const warnings = cards.flatMap(card => card.tabs.flatMap(unfinished))
     const accept = button('删除', () => {
       panels.close()
       set(removeBoard(get(), id))
@@ -94,7 +97,8 @@ export function boardPicker({ get, set, tone, panels, selector, mark }: Options)
     accept.style.color = 'var(--oa-danger-soft-fg)'
     const box = el('section', 'oa-name-card', el('header', 'oa-name-head', '删除画布『' + name + '』？'),
       el('div', 'oa-name-body', '会挪进『最近删除的画布』，随时能找回。',
-        el('div', '', '上面的 ' + cards.length + ' 张卡跟着画布一起收起来；会话不会停，别的画布上的卡不受影响。')),
+        el('div', '', '上面的 ' + cards.length + ' 张卡跟着画布一起收起来；会话不会停，别的画布上的卡不受影响。'),
+        ...warnings.map(text => el('div', '', text))),
       el('footer', 'oa-name-foot', button('取消', panels.close, undefined, 'oa-name-button'), accept))
     box.style.width = 'min(420px, 100vw - 16px)'
     panels.open('oa:canvas.remove', box)

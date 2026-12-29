@@ -20,7 +20,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
   const { views, current, commit, reveal } = stage
   let popup: (() => void) | undefined
   const undos = new Set<() => void>()
-  function title(tab: TabRecord) { return views.labels.get(tab.id)?.title || tab.name || '对话' }
+  function title(tab: TabRecord) { return views.labels.get(tab.id)?.title || tab.name || '新页签' }
   function cardName(card: CardRecord) {
     return card.name || title(card.tabs[0]!) + (card.tabs.length > 1 ? ' 等 ' + card.tabs.length + ' 个' : '')
   }
@@ -31,16 +31,15 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       if (next.focus) reveal(next.focus)
     }
   }
+  function closeSelf(card: CardRecord, id: string) {
+    const remaining = withoutTab(card, id)
+    commit(remaining ? patchCard(current(), card.id, remaining) : closeCard(current(), card))
+  }
   async function close(card: CardRecord, tabId?: string, others = false) {
     const full = !others && (!tabId || card.tabs.length === 1)
     const closing = card.tabs.filter(tab => full || (others ? tab.id !== tabId : tab.id === tabId))
     if (!closing.length) return
-    const warnings = closing.flatMap((tab) => {
-      const state = views.labels.get(tab.id)?.status
-      if (state && ['执行中','正在开','等你批准'].includes(state)) return [title(tab) + ' · 进程在跑']
-      if (tab.draft) return [title(tab) + ' · 没保存']
-      return []
-    })
+    const warnings = closing.flatMap(tab => stage.options.unfinished(tab))
     const name = full ? cardName(card) : title(closing[0]!)
     if (linked(card,closing)) warnings.push('关掉以后，这几条联动将断开，其他卡片保留。')
     const owner = current().id
@@ -63,8 +62,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     } else if (others && tabId) {
       commit(patchCard(current(),latest.id, { tabs: latest.tabs.filter(tab => tab.id === tabId), selected: tabId, collapsed: false }))
     } else if (tabId) {
-      const next = withoutTab(latest, tabId)
-      if (next) commit(patchCard(current(),latest.id,next))
+      closeSelf(latest, tabId)
     }
   }
 
@@ -138,7 +136,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
           const live = cardAt(current(),card.id)
           const source = live?.tabs.find(t => t.id === tab.id)
           if (!live || !source) return
-          const copy = newTab({ ...source, pendingMessageId: undefined })
+          const copy = newTab({ ...structuredClone(source), pendingMessageId: undefined })
           const before = live.tabs[live.tabs.indexOf(source) + 1]?.id
           commit(patchCard(current(),card.id,{ ...withTabs(live,[copy],copy.id,before), collapsed: false }))
         } },
@@ -187,5 +185,5 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     popup = menu({ x: event.clientX, y: event.clientY, items, minWidth: tabId ? 264 : undefined })
   }
 
-  return { action, context, undo, dispose() { popup?.(); undos.forEach(remove => remove()); undos.clear() } }
+  return { action, context, undo, closeSelf, dispose() { popup?.(); undos.forEach(remove => remove()); undos.clear() } }
 }

@@ -50,7 +50,7 @@ export function restoreBoard(doc: Layout, id: string): Layout {
   return { ...doc, boards, selected: id, deleted: doc.deleted.filter(entry => entry !== item) }
 }
 
-/** Do not attach a tab before validating the entire stored document and its instance/workspace scope. */
+/** Do not attach a tab before validating the entire stored document. */
 export function parseLayout(snapshot: LayoutSnapshot): Layout {
   if (snapshot.layout === null) return initial()
   const invalid = () => new BackendError('oa:error.invalid')
@@ -69,12 +69,7 @@ export function parseLayout(snapshot: LayoutSnapshot): Layout {
     unique(board.canvas.id)
     for (const card of [...board.canvas.cards, ...board.canvas.closed]) {
       unique(card.id)
-      for (const tab of card.tabs) {
-        unique(tab.id)
-        if (tab.target && (tab.target.instanceId !== snapshot.instanceId || tab.target.workspaceId !== snapshot.workspaceId)) {
-          throw new BackendError('oa:error.forbidden')
-        }
-      }
+      for (const tab of card.tabs) unique(tab.id)
     }
   }
   for (const board of doc.boards) check(board)
@@ -84,11 +79,6 @@ export function parseLayout(snapshot: LayoutSnapshot): Layout {
     check(item.board)
   }
   return doc
-}
-
-/** One native agent can have several views, including views on other canvases. */
-export function openTabs(doc: Layout) {
-  return doc.boards.flatMap(({ canvas }) => canvas.cards.flatMap(card => card.tabs))
 }
 
 export function patchTabs(doc: Layout, ids: ReadonlySet<string>, patch: Partial<TabRecord>): Layout {
@@ -146,9 +136,6 @@ export class LayoutWriter {
   }
 
   resume(backend: LayoutSink, fresh: LayoutSnapshot) {
-    if (fresh.instanceId !== this.current.instanceId || fresh.workspaceId !== this.current.workspaceId) {
-      throw new BackendError('oa:error.forbidden')
-    }
     if (fresh.revision < this.current.revision ||
       (fresh.revision === this.current.revision && fresh.layout !== this.current.layout)) throw new BackendError('oa:error.conflict')
     if (fresh.revision !== this.current.revision && this.dirty) {
@@ -181,8 +168,7 @@ export class LayoutWriter {
           this.attempt = { layout, revision: this.current.revision }
           const saved = await backend[methods.saveLayout]({ ...this.current, layout })
           if (generation !== this.generation) return
-          if (saved.instanceId !== this.current.instanceId || saved.workspaceId !== this.current.workspaceId ||
-              saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
+          if (saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
           this.current = saved
           this.attempt = undefined
         }

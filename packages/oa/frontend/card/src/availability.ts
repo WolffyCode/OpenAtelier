@@ -9,7 +9,9 @@ export type Unavailable =
 
 export function explanation(reason: Unavailable, label: string) {
   switch (reason.kind) {
-    case 'no-plugin': case 'needs-plugin':
+    case 'no-plugin':
+      return { glyph:'nodes/plugin', title:'没有这个插件：「'+reason.label+'」', detail:'里面的东西还在，装回来就能接着用' }
+    case 'needs-plugin':
       return { glyph:'nodes/plugin', title:'「'+reason.label+'」插件被卸掉了', detail:'里面的东西还在，装回来就能接着用' }
     case 'broken-state':
       return { glyph:'status/warning', title:'存的状态对不上这一版的格式', detail:'「'+label+'」插件升级过，原来的东西没动' }

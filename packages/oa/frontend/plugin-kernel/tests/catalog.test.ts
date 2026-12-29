@@ -17,10 +17,11 @@ function harness() {
   const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, [], m => messages.push(m))
   host.attach({
     current: () => undefined, notify: text => messages.push(text),
-    open: tab => messages.push(tab.kind!), dialog() {}, status() {}, patch() {},
+    open(tab) { messages.push(tab.kind); return tab.id ?? crypto.randomUUID() }, dialog() {}, status() {}, patch() {},
   }, () => {})
   const feed = new PluginFeed<PluginCatalog>(() => {})
   const client: PluginClient = {
+    connect() { throw new Error('Unexpected duplex') },
     changes: () => feed, async catalog() { throw new Error('Unexpected read') },
     async invoke() { throw new Error('Unexpected write') }, subscribe() { throw new Error('Unexpected subscription') },
   }
@@ -81,8 +82,8 @@ test('revoking a view removes subscriptions and blocks stale model commands but 
   let listeners = 0
   let sent = 0
   const model = { getSnapshot: () => ({ draft: 'kept' }), send: () => sent++,
-    subscribe() { listeners++; return () => { listeners-- } }, dispose() { throw new Error('must not dispose') } }
-  const view = modelForView(model, life.signal, () => {}, false)
+    subscribe(_notify: () => void) { listeners++; return () => { listeners-- } }, dispose() { throw new Error('must not dispose') } }
+  const view = modelForView(model, ['subscribe', 'getSnapshot', 'send'], life.signal, () => {}, false)
   view.subscribe!(() => {})
   view.send!()
   life.abort()
@@ -173,4 +174,18 @@ test('host tiles and search share the manifest icon even when a tab declares ano
   assert.equal(trial.host.tiles()[0]?.color, 'sky')
   assert.equal(trial.host.glyph(name), 'stack-cards')
   await trial.dispose()
+})
+
+test('nested command groups retain their receiver but cannot outlive their view', () => {
+  const life = new AbortController()
+  const counter = { value: 0, increment() { return ++this.value } }
+  const model = { commands: { counter }, secret() { throw new Error() } }
+  const view = modelForView(model, ['commands'], life.signal, assert.fail, false)
+  const increment = view.commands!.counter.increment
+  assert.equal(increment(), 1)
+  assert.deepEqual(Object.keys(view), ['commands'])
+  assert.deepEqual(Object.keys(view.commands!.counter), ['increment'])
+  life.abort()
+  assert.throws(increment, { code: 'oa:error.cancelled' })
+  assert.equal(counter.value, 1)
 })

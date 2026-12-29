@@ -15,6 +15,8 @@ export function chatKey(tab: Pick<TabRecord, 'id' | 'target'>): string {
 
 /** Per-window pool. Tab disposal never stops an agent. No identity is shared across workspaces. */
 export class Sessions {
+  readonly exposed = ['getSnapshot', 'subscribe', 'setProvider', 'setDraft', 'send', 'stop', 'respond', 'refresh']
+
   private entries = new Map<string, Owned>()
   private readonly mounted = new Map<string, ComponentEvents>()
   private connection: PluginConnection
@@ -88,6 +90,13 @@ export class Sessions {
 
   model(tab: TabRecord) {
     return this.entries.get(chatKey(tab))?.model
+  }
+
+  unfinished(tab: TabRecord) {
+    const state = this.model(tab)?.getSnapshot()
+    const title = tab.name || state?.agent?.title || '新对话'
+    if (state && ['执行中', '正在开', '等你批准'].includes(chatStatus(state))) return [title + ' · 进程在跑']
+    return tab.draft ? [title + ' · 没保存'] : []
   }
 
   openChild(parent: TabRecord, child: { id: string; parentAgentId?: string }) {
