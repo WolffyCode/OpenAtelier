@@ -61,8 +61,9 @@ const packages = {
   'contracts/backend': {
     name: contract,
     exports: { ...entry, './arguments': { types: './lib/arguments/index.d.ts', default: './lib/arguments/index.js' } },
-    dependencies: { zod: '4.6.7', [plugin]: 'workspace:*' },
-    devDependencies: official,
+    dependencies: { zod: '4.6.7', [plugin]: 'workspace:*', '@getpaseo/protocol': official['@getpaseo/protocol'] },
+    devDependencies: { '@getpaseo/client': official['@getpaseo/client'] },
+    fileImports: { 'src/index.ts': ['@getpaseo/protocol/agent-labels'] },
     imports: ['zod',plugin],
     types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
     tests: [...nodeTests,plugin],
@@ -102,9 +103,7 @@ const packages = {
   },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*',
-      '@getpaseo/protocol': official['@getpaseo/protocol'] },
-    fileImports: { 'src/history.ts': ['@getpaseo/protocol/agent-labels'] },
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
     devDependencies: { [layout]: 'workspace:*' },
     imports: [contract, runtime, configuration],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout],

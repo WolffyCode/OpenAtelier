@@ -20,13 +20,15 @@ function checkBundle(root, app) {
   const external = ['contracts/backend/node_modules/zod', 'frontend/shell/node_modules/fuzzysort',
     'frontend/shell/node_modules/pinyin-pro'].map(dir => realpathSync(join(root, dir)))
   for (const dir of external) assert(dir.startsWith(join(root, 'node_modules/.pnpm') + sep))
+  const labels = realpathSync(join(root, 'contracts/backend/node_modules/@getpaseo/protocol/dist/agent-labels.js'))
+  assert(labels.startsWith(join(root, 'node_modules/.pnpm') + sep))
   const roots = [...modules.map(dir => join(root, dir)), ...external]
   const inputs = new Set()
   const manifest = join(root, 'plugins/chat/lib/manifest.js')
   for (const name of files) {
     const path = resolve(app, name)
     assert.equal(realpathSync(path), path)
-    assert(path === manifest || local.includes(name) || roots.some(dir => path.startsWith(dir + sep)), 'Unexpected browser input: ' + name)
+    assert(path === manifest || path === labels || local.includes(name) || roots.some(dir => path.startsWith(dir + sep)), 'Unexpected browser input: ' + name)
     assert.equal(statSync(path).size, meta.inputs[name].bytes, 'Stale browser input: ' + name)
     for (const edge of meta.inputs[name].imports) {
       assert(!edge.external && Object.hasOwn(meta.inputs, edge.path), 'Unbundled dependency: ' + edge.path)

@@ -14,7 +14,6 @@
   },
   "devDependencies": { "@openatelier/backend-core-layout": "workspace:*" },
   "dependencies": {
-    "@getpaseo/protocol": "0.22.4",
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/backend-core-configuration": "workspace:*",
     "@openatelier/paseo-service-runtime": "workspace:*"
