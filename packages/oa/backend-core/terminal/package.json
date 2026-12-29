@@ -5,6 +5,26 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-concurrency=2 tests/*.test.ts",
+    "test:login": "node --test tests/login.local.ts",
+    "stress": "node --expose-gc --test tests/*.stress.ts"
+  },
+  "devDependencies": {
+    "@openatelier/backend-core-configuration": "workspace:*"
+  },
+  "dependencies": {
+    "@openatelier/contracts-backend": "workspace:*",
+    "@openatelier/backend-core-guard": "workspace:*",
+    "@xterm/headless": "6.0.0",
+    "@xterm/addon-serialize": "0.14.0",
+    "node-pty": "1.2.0-beta.15"
   }
 }

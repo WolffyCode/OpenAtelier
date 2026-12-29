@@ -5,6 +5,12 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-concurrency=2 tests/*.test.ts",
+    "stress": "node --test tests/*.stress.ts"
   }
 }
