@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
-import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
+import { chatApis, points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentView } from '@openatelier/frontend-canvas'
 import { createPluginHost, type Builtin } from '../src/index.ts'
 import { RegistrationScope } from '../src/registration.ts'
@@ -14,7 +14,7 @@ function record(name: string, contributions: Contribution[], permissions: string
   }
 }
 
-function harness(builtins: Builtin[] = []) {
+function harness(builtins: Builtin[] = [], apis: PluginCatalog['apis'] = []) {
   const messages: string[] = []
   const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, builtins, m => messages.push(m))
   host.attach({
@@ -30,9 +30,9 @@ function harness(builtins: Builtin[] = []) {
   const live = host.connect(client)
   let revision = 0
   return {
-    host, messages,
+    host, messages, client,
     async send(plugins: PluginRecord[], preferences: Record<string, string> = {}) {
-      feed.push({ revision: revision++, plugins, apis: [], preferences })
+      feed.push({ revision: revision++, plugins, apis, preferences })
       await new Promise(resolve => setImmediate(resolve))
     },
     async dispose() { host.dispose(); await live },
@@ -408,21 +408,22 @@ for (const kind of ['official', 'user'] as const) {
   })
 }
 
-test('clicking a declared button with no payload sends an empty object', async (t) => {
-  const button = { append() {}, onclick: () => assert.fail('missing click handler') }
-  const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
-  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
-  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
-  const trial = harness()
-  t.after(() => trial.dispose())
-  const api = 'oa:agents.history'
-  const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api }], [points.tiles, 'oa:agents.read'])
-  await trial.send([plugin])
-  const item = trial.host.at(points.tiles)[0]!
-  const calls: unknown[][] = []
-  t.mock.method(item.plugin, 'api', () => ({ async invoke(...args: unknown[]) { calls.push(args) } }))
-  const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
-  button.onclick()
-  assert.deepEqual(calls, [[api, {}]])
-  mounted.dispose()
-})
+for (const [api, expected] of [[chatApis.history, []], [chatApis.bootstrap, {}]] as const) {
+  test(`clicking a declared button with no payload uses the default for ${api.id}`, async (t) => {
+    const button = { append() {}, onclick: () => assert.fail('missing click handler') }
+    const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
+    Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+    t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+    const trial = harness([], [api])
+    t.after(() => trial.dispose())
+    const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api: api.id }], [points.tiles, api.permission])
+    await trial.send([plugin])
+    const item = trial.host.at(points.tiles)[0]!
+    const calls: unknown[][] = []
+    t.mock.method(trial.client, 'invoke', async (...args: unknown[]) => { calls.push(args) })
+    const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
+    button.onclick()
+    assert.deepEqual(calls, [[api.id, expected, plugin.manifest.id]])
+    mounted.dispose()
+  })
+}
