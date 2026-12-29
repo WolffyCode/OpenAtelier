@@ -1,4 +1,4 @@
-import type { ApiDeclaration, Schema } from '@openatelier/contracts-plugin'
+import type { LocalApi, Schema } from '@openatelier/contracts-plugin'
 import { terminalInfo, type TerminalInfo } from './terminal.ts'
 
 /** What stops with the application. */
@@ -8,7 +8,7 @@ export interface Interrupted {
 
 const none: Schema = { type: 'object', properties: {} }
 
-function declare(id: string, summary: string, output: Schema): ApiDeclaration & { type: 'call' } {
+function declare(id: string, summary: string, output: Schema): LocalApi & { type: 'call' } {
   return { type: 'call', id, summary, permission: 'oa:app.manage', input: none, output }
 }
 
