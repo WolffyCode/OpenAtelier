@@ -272,3 +272,32 @@ test('a refused explicit save rejects, keeps the layout and retries at the same 
   assert.deepEqual(writes[1], writes[0])
   assert.equal(writer.dirty, false)
 })
+
+for (const reconnects of [false, true]) {
+  test(`a save cut off by a lost connection fails${reconnects ? ' even after reconnecting' : ''} and is not reported twice`, async () => {
+    const write = Promise.withResolvers<LayoutSnapshot>()
+    const writes: LayoutWrite[] = []
+    const reported: unknown[] = []
+    const writer = new LayoutWriter(empty, { async [methods.saveLayout](input) {
+      writes.push(input)
+      return write.promise
+    } }, error => reported.push(error))
+    writer.enqueue(fixture().doc)
+    const automatic = writer.flush()
+    const saving = assert.rejects(writer.save(), { code: 'oa:error.offline' })
+    writer.suspend()
+    if (reconnects) {
+      writer.resume({ async [methods.saveLayout](input) {
+        writes.push(input)
+        return { ...input, revision: input.revision + 1 }
+      } }, empty)
+    }
+    write.resolve({ ...writes[0]!, revision: 1 })
+    await Promise.all([saving, automatic])
+    assert.deepEqual(reported, [])
+    if (!reconnects) return assert.equal(writer.dirty, true)
+    await writer.save()
+    assert.equal(writes.length, 2)
+    assert.equal(writer.dirty, false)
+  })
+}

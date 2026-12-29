@@ -154,7 +154,11 @@ export class LayoutWriter {
     clearTimeout(this.timer)
     this.timer = undefined
     if (this.writing || this.blocked || !this.backend) return
-    try { await this.save() } catch (error) { this.report(error) }
+    const { generation } = this
+    try { await this.save() } catch (error) {
+      // The page already reports a lost connection.
+      if (generation === this.generation) this.report(error)
+    }
   }
 
   /** For quitting, which must wait for outstanding writes and learn whether they failed. */
@@ -184,7 +188,7 @@ export class LayoutWriter {
           parseLayout(request)
           this.attempt = request
           const saved = await backend[methods.saveLayout](request)
-          if (generation !== this.generation) return
+          if (generation !== this.generation) throw new BackendError('oa:error.offline')
           if (saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
           this.current = saved
           this.attempt = undefined
@@ -192,7 +196,7 @@ export class LayoutWriter {
         if (this.pending === doc) this.pending = undefined
       }
     } catch (error) {
-      if (generation !== this.generation) return
+      if (generation !== this.generation) throw new BackendError('oa:error.offline')
       this.blocked = true
       throw error
     }
