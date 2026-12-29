@@ -1,3 +1,12 @@
+import { statuses } from './records.ts'
+
+const statusColors = Array.from(statuses.values(), ({ kind, color, dotOnly }) => {
+  if (!color) return ''
+  const selectors = [`.tabMark[data-oa-tab-mark='${kind}']`]
+  if (!dotOnly) selectors.push(`.card[data-oa-status='${kind}']`, `.hiddenTabsMark[data-oa-hidden-mark='${kind}']`)
+  return `${selectors.join(', ')} { --oa-st: ${color}; }`
+}).join('\n')
+
 /** Screen geometry and theme tokens from the original OpenAtelier canvas at 02b04ff145. */
 export const cardStyle = `
 @property --oa-fade-top {
@@ -1389,16 +1398,12 @@ html[data-fullscreen] .windowRow {
   }
 }
 
-.card[data-oa-status='error'],
-.card[data-oa-status='failed'] { --oa-st: var(--oa-alias-state-error-primary); }
-.card[data-oa-status='approval'] { --oa-st: var(--oa-attention); }
-.card[data-oa-status='replied'] { --oa-st: var(--oa-unread); }
+${statusColors}
+
 .card[data-oa-status='running'] {
-  --oa-st: var(--oa-status-running);
   --oa-card-ring-focused: transparent;
   --oa-card-ring-status: transparent;
 }
-.card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
 .card[data-oa-status-light]:where(:not(
   [data-focused], [data-maximized], [data-oa-status-light='quiet'], [data-oa-face='summary'], [data-oa-face='block'],
@@ -1653,13 +1658,6 @@ html[data-fullscreen] .windowRow {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-st) 22%, transparent);
 }
 
-.tabMark[data-oa-tab-mark='error'] { --oa-st: var(--oa-alias-state-error-primary); }
-.tabMark[data-oa-tab-mark='failed'] { --oa-st: var(--oa-alias-state-error-primary); }
-.tabMark:is([data-oa-tab-mark='approval'], [data-oa-tab-mark='calling']) { --oa-st: var(--oa-attention); }
-.tabMark[data-oa-tab-mark='replied'] { --oa-st: var(--oa-unread); }
-.tabMark[data-oa-tab-mark='running'],
-.tabMark[data-oa-tab-mark='creating'] { --oa-st: var(--oa-status-running); }
-
 .tabMark[data-oa-tab-mark='running'] {
   width: 10px;
   height: 10px;
@@ -1713,13 +1711,6 @@ html[data-fullscreen] .windowRow {
   background: var(--oa-st);
   box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
 }
-
-.hiddenTabsMark[data-oa-hidden-mark='error'],
-.hiddenTabsMark[data-oa-hidden-mark='failed'] { --oa-st: var(--oa-alias-state-error-primary); }
-.hiddenTabsMark[data-oa-hidden-mark='approval'] { --oa-st: var(--oa-attention); }
-.hiddenTabsMark[data-oa-hidden-mark='replied'] { --oa-st: var(--oa-unread); }
-.hiddenTabsMark[data-oa-hidden-mark='running'],
-.hiddenTabsMark[data-oa-hidden-mark='creating'] { --oa-st: var(--oa-status-running); }
 
 .content[data-stale] {
   opacity: .4;
