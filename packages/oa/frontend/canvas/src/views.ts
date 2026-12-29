@@ -202,7 +202,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const { x, y, w, h, zoom } = rect
       if (frame.frame.parentNode !== world) world.append(frame.frame)
       // The hand places the card it drags. A redraw for a new status must not put the card back where it was.
-      if (!frame.frame.hasAttribute('data-dragging')) {
+      if (frame.frame.dataset.dragging !== 'card') {
         Object.assign(frame.frame.style, {
           transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')',
           width: w / zoom + 'px', height: h / zoom + 'px', zIndex: String(card.pinned ? 1_000_000 + card.z : card.z),

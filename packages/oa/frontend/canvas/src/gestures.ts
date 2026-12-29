@@ -239,7 +239,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     active.home = home
     // A corner beyond the canvas was moved inside it. The pointer still counts from the corner it asked for.
     active.start = { x:at.x-(corner.x-placed.x)*zoom, y:at.y-(corner.y-placed.y)*zoom }
-    drawn.frame.dataset.dragging = ''
+    drawn.frame.dataset.dragging = 'card'
     active.opening = openTabCard(drawn.frame,drawn.body,{ width,height:MERGE_CHIP.height })
     return drawn.frame
   }
@@ -274,7 +274,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     let source = frame(active.card?.id)
     if (!source) return
     stage.dataset.arranging = ''
-    source.dataset.dragging = ''
+    source.dataset.dragging = active.tab ? 'tab' : 'card'
     destination(active,event)
     if (active.tab && !active.target) {
       source = tearOff(active,at)
@@ -387,7 +387,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       return
     }
     // A pinned card does not move with the camera.
-    if (!active.card || (active.card.pinned && !active.tab)) return
+    if (!active.card || active.card.pinned) return
     const { x,y,zoom } = active.geo.camera
     const pressed = worldPointAt(before,active.start)
     active.start = { x:(pressed.x-x)*zoom, y:(pressed.y-y)*zoom }
