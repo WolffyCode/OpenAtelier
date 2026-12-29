@@ -12,7 +12,7 @@ test('two tabs share a native model, draft and lifetime while another agent is i
   let count = 0
   const connection: PluginConnection = { add() { count++; return () => { count-- } }, reconnect() {} }
   const patches: string[][] = []
-  const pool = new Sessions(connection, { patch(ids) { patches.push([...ids]) }, status() {} })
+  const pool = new Sessions(connection, { close() {}, patch(ids) { patches.push([...ids]) }, status() {} })
   pool.reconcile([a, b, c])
   const original = pool.model(a)!
   assert.equal(pool.model(b), original)

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { openTabs, type TabRecord } from '@openatelier/contracts-backend'
 import { reopen } from '@openatelier/frontend-canvas'
 import { active, freshBoard, parseLayout, removeBoard, restoreBoard, type Layout } from '../src/layout.ts'
+import { closeTabs } from '../src/index.ts'
 import { openTab } from '../src/open.ts'
 
 const size = { width: 1024, height: 768 }
@@ -136,4 +137,39 @@ test('state on other boards counts against a new tab, without blocking subsequen
   const add = (state: string) => openTab(doc, { ...sample, state, beside: 'anchor' }, size).layout
   assert.throws(() => add(state), { code: 'oa:error.overflow' })
   assert.deepEqual(openTabs(reload(add('ok'))).map(tab => tab.id), ['anchor', 'task', 'last', 'large'])
+})
+
+test('model close spans boards, selects a neighbour and archives only the last tab of a card', () => {
+  const doc = withHistory()
+  const other = freshBoard(doc.boards)
+  doc.boards.push(other)
+  other.canvas.cards.push(card('next', { ...sample, id: 'keep' }), card('retiring', sample))
+  other.canvas.focus = 'retiring'
+  const saved = structuredClone(doc)
+  const stale = new Set(['missing', 'closed-tab', 'deleted-tab'])
+  assert.equal(closeTabs(doc, stale), doc)
+  const ids = new Set(['anchor', 'task', ...stale])
+  const result = reload(closeTabs(doc, ids))
+  assert.equal(result.selected, doc.selected)
+  assert.deepEqual(openTabs(result).map(tab => tab.id), ['last', 'keep'])
+  assert.equal(active(result).canvas.cards[0]!.selected, 'last')
+  assert.deepEqual(active(result).canvas.closed, active(doc).canvas.closed)
+  assert.equal(result.boards[1]!.canvas.focus, 'next')
+  assert.deepEqual(result.boards[1]!.canvas.closed, [other.canvas.cards[1]])
+  assert.deepEqual(result.deleted, doc.deleted)
+  assert.equal(closeTabs(result, ids), result)
+  assert.deepEqual(doc, saved)
+})
+
+test('closing several tabs on one card uses the latest selection and ignores repeated IDs', () => {
+  const doc = fixture()
+  const first = active(doc).canvas.cards[0]!
+  first.tabs.push(sample)
+  const remaining = closeTabs(doc, new Set(['anchor', 'last']))
+  assert.deepEqual(openTabs(remaining), [sample])
+  assert.equal(active(remaining).canvas.cards[0]!.selected, sample.id)
+  const closed = closeTabs(doc, new Set(['anchor', 'last', sample.id]))
+  assert.deepEqual(active(closed).canvas.cards, [])
+  assert.deepEqual(active(closed).canvas.closed.map(item => item.tabs), [[sample]])
+  assert.equal(closeTabs(closed, new Set([sample.id])), closed)
 })

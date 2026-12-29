@@ -1,13 +1,13 @@
 import { points } from '@openatelier/contracts-plugin'
-import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
+import type { Business, PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
 import { BackendError, openTabs, type PluginManagement } from '@openatelier/contracts-backend'
 import {
-  mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
+  closeCard, mountCanvas, patchCard, tabAt, withoutTab, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
 import { openTab } from './open.ts'
-import { active, layoutOverflow, patchTabs, updateBoard, type Layout } from './layout.ts'
+import { active, layoutOverflow, patchTabs, updateBoard, type Board, type Layout } from './layout.ts'
 import { button, panels } from './panel.ts'
 import { boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
@@ -25,9 +25,39 @@ type Options = {
   scope: Omit<NonNullable<TabRecord['target']>, 'agentId'>
   layout: Layout
   change(layout: Layout): void
+  api: Pick<Business, 'invoke' | 'subscribe'>
   management: PluginManagement
   plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
+}
+
+/** Publish once so a model never sees a partially closed set of tabs. */
+export function closeTabs(doc: Layout, ids: ReadonlySet<string>): Layout {
+  let next = doc
+  for (const board of doc.boards) {
+    let canvas = board.canvas
+    for (const id of ids) {
+      const match = tabAt(canvas, id)
+      if (!match) continue
+      const remaining = withoutTab(match.card, id)
+      canvas = remaining ? patchCard(canvas, match.card.id, remaining) : closeCard(canvas, match.card)
+    }
+    if (canvas !== board.canvas) next = updateBoard(next, canvas.id, item => ({ ...item, canvas }))
+  }
+  return next
+}
+
+/** Restore only this board's live tabs. Replaying model events would also replay notifications. */
+export function restoreTabStatus(
+  board: Board, canvas: Pick<CanvasController, 'status'>,
+  titles: ReadonlyMap<string, string>, states: ReadonlyMap<string, string>,
+) {
+  for (const card of board.canvas.cards) {
+    for (const { id } of card.tabs) {
+      const title = titles.get(id)
+      if (title !== undefined) canvas.status(new Set([id]), title, states.get(id)!)
+    }
+  }
 }
 
 /** The shell owns the visible board and its chrome. Component lifetimes span canvas changes. */
@@ -86,6 +116,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     chrome.draw()
     showZoom?.()
     canvas?.sync(current)
+    if (canvas && before.id !== current.id) restoreTabStatus(board(), canvas, titles, states)
     options.navigate(focused())
   }
   function change(patch: Partial<ReturnType<typeof board>>) {
@@ -200,6 +231,7 @@ export function mountShell(root: HTMLElement, options: Options) {
   })
   const extensions = contributedCommands(plugins, keys.registry, focused)
   const host: PluginWindow = {
+    close(ids) { set(closeTabs(doc, ids)) },
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },
     status(ids: ReadonlySet<string>, title: string, status: string) {
       const id = ids.values().next().value
@@ -247,6 +279,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       tab ?? card.tabs.find(item => item.id === card.selected)),
     extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],
   })
+  restoreTabStatus(board(), canvas, titles, states)
   return {
     restore(next: Layout) { publish(next, false) },
     navigate(tab: Partial<TabRecord>) {
