@@ -1,3 +1,4 @@
+import { menu as openMenu } from '../src/index.ts'
 import { element, installStyle, popupStyle, settingNumber, settingRow, settingSelect, settingsStyle, settingSwitch, theme } from '../src/index.ts'
 
 /** Browser fixture for keyboard traversal, menu placement and controlled updates. */
@@ -48,14 +49,32 @@ export function verify() {
   const input = size.field as HTMLInputElement
   const menu = () => document.querySelector<HTMLElement>('[role=menu]')!
   try {
+    const variable = '--oa-alias-label-tertiary'
+    document.body.style.setProperty(variable, '#123456')
+    const close = openMenu({ x: 12, y: 12, items: [{ label: 'Unavailable', disabled: true }] })
+    expect(getComputedStyle(menu().querySelector('button:disabled')!).color, 'rgb(18, 52, 86)')
+    close()
     font.field.focus()
     key('ArrowDown')
     expect(focused(), 'Monaco')
+    expect(getComputedStyle(menu().querySelector('button:disabled')!).color, 'rgb(18, 52, 86)')
+    document.body.style.removeProperty(variable)
     key('ArrowDown')
     key('ArrowDown')
     expect(focused(), 'Courier New')
     key('Escape')
     expect(document.activeElement, font.field)
+    font.field.click()
+    const blank = document.querySelector('h1')!
+    const allowDefault = blank.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+    if (allowDefault) font.field.blur()
+    blank.click()
+    expect(document.activeElement, font.field)
+    key('ArrowDown')
+    expect(menu().isConnected, true)
+    expect(input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), true)
+    input.focus()
+    expect(document.activeElement, input)
     expect(font.value, 'Monaco')
     font.field.click()
     key('ArrowDown')
@@ -63,6 +82,10 @@ export function verify() {
     expect(font.value, 'Menlo')
     input.focus()
     input.value = '20'
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+    expect(size.value, 12)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true }))
+    expect(size.value, 12)
     key('Escape')
     expect(input.value, '12')
     input.value = '100'
@@ -93,6 +116,7 @@ export function verify() {
     const resets = document.querySelectorAll<HTMLButtonElement>('.oa-setting-reset:not([hidden])')
     expect(resets.length, 3)
     for (const reset of resets) reset.click()
+    expect(view.log.slice(-3).join(','), 'Monaco,12,false')
     expect(font.value, 'Monaco')
     expect(size.value, 12)
     expect(toggle.value, false)
@@ -100,6 +124,20 @@ export function verify() {
     size.setValue(16)
     expect(view.log.length, changes)
     expect(input.value, '16')
+    const written: number[] = []
+    const bounded = settingNumber({ value: 0, min: 0, max: 7, step: 3, onChange: n => written.push(n) })
+    const numeric = bounded.field as HTMLInputElement
+    document.body.append(bounded.element)
+    numeric.focus()
+    numeric.value = '99'
+    key('Enter')
+    expect(numeric.validity.valid, true)
+    expect(numeric.value, '6')
+    numeric.blur()
+    expect(written.join(','), '6')
+    expect(bounded.element.querySelectorAll('button')[1]!.disabled, true)
+    bounded.dispose()
+    bounded.element.remove()
     font.field.click()
   } finally {
     view.dispose()

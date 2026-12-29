@@ -120,6 +120,7 @@ export function menu(options: ({ x: number; y: number } | { trigger: HTMLElement
       submenus.push(branch)
     }
     box.onkeydown = (event) => {
+      if (event.isComposing || event.keyCode === 229) return
       const row = rows.findIndex(button => button === document.activeElement)
       switch (event.key) {
         case 'Home': rows[nextIndex(available, -1, 1)]?.focus(); break
@@ -157,7 +158,13 @@ export function menu(options: ({ x: number; y: number } | { trigger: HTMLElement
   document.addEventListener('oa:menu.dismiss', close, { signal })
   document.addEventListener('pointerdown', (event) => {
     if (trigger && event.composedPath().includes(trigger)) return
-    if (!stack.some(node => event.composedPath().includes(node))) close()
+    if (stack.some(node => event.composedPath().includes(node))) return
+    if (trigger && !event.composedPath().some(node => node instanceof HTMLElement &&
+      (node.tabIndex >= 0 || node.isContentEditable || node instanceof HTMLLabelElement))) {
+      // A pointer's default focus action runs after dismissal and would move focus from the trigger to the body.
+      event.preventDefault()
+    }
+    close()
   }, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   window.addEventListener('blur', close, { signal })

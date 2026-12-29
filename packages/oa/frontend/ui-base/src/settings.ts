@@ -96,6 +96,7 @@ export function settingSwitch(options: Value<boolean>) {
   const binding = control(options, field, field, value => field.setAttribute('aria-checked', String(value)))
   field.onclick = () => binding.commit(!binding.value)
   field.onkeydown = (event) => {
+    if (event.isComposing || event.keyCode === 229) return
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
     event.preventDefault()
     binding.commit(event.key === 'ArrowRight' || event.key === 'ArrowUp')
@@ -133,6 +134,7 @@ export function settingSelect<T>(options: Value<T> & { items: readonly SettingCh
   }
   field.onclick = () => { if (close) close(); else open() }
   field.onkeydown = (event) => {
+    if (event.isComposing || event.keyCode === 229) return
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     open()
@@ -140,21 +142,33 @@ export function settingSelect<T>(options: Value<T> & { items: readonly SettingCh
   return binding
 }
 
-interface Limits { min: number; max: number; step?: number }
+interface Limits { min: number; max?: number; step?: number }
 
-function decimalPlaces(n: number) {
-  const [decimal, exponent = '0'] = n.toString().split('e')
-  return Math.max(0, (decimal!.split('.')[1]?.length ?? 0) - Number(exponent))
+function decimal(value: number) {
+  const [base, power] = String(value).split('e')
+  const places = (base!.split('.')[1]?.length ?? 0) - Number(power ?? 0)
+  return { digits: BigInt(base!.replace('.', '')), places }
 }
 
-/** @returns A valid edit or the last committed value when the field is incomplete. */
+/** @returns The nearest step inside the interval. Exactly half a step rounds toward the larger value. */
 export function numberValue(text: string, previous: number, limits: Limits, direction: -1 | 0 | 1 = 0) {
-  const { min, max, step = 1 } = limits
   const parsed = Number(text)
-  const base = text.trim() && Number.isFinite(parsed) ? parsed : previous
-  const value = min + Math.round((base - min) / step + direction) * step
-  const precision = Math.max(...[min, step].map(decimalPlaces))
-  return Math.min(max, Math.max(min, Number(value.toFixed(precision))))
+  const input = text.trim() && Number.isFinite(parsed) ? parsed : previous
+  // Work in decimal units: dividing binary 0.15 by 0.1 puts the midpoint just below 1.5.
+  const values = [limits.min, limits.step ?? 1, input]
+  if (limits.max !== undefined) values.push(limits.max)
+  const parts = values.map(decimal)
+  const places = Math.max(0, ...parts.map(part => part.places))
+  const units = (index: number) => parts[index]!.digits * 10n ** BigInt(places - parts[index]!.places)
+  const lower = units(0)
+  const step = units(1)
+  const offset = units(2) - lower
+  let index = (2n * offset + step) / (2n * step) + BigInt(direction)
+  if (limits.max !== undefined) {
+    const last = (units(3) - lower) / step
+    if (index > last) index = last
+  }
+  return Number(String(lower + (index < 0n ? 0n : index) * step) + 'e-' + places)
 }
 
 /** @returns A bounded number field. Enter and blur commit edits; Escape cancels. */
@@ -162,7 +176,7 @@ export function settingNumber(options: Value<number> & Limits & { unit?: string 
   const field = element('input')
   field.type = 'number'
   field.min = String(options.min)
-  field.max = String(options.max)
+  if (options.max !== undefined) field.max = String(options.max)
   field.step = String(options.step ?? 1)
   const minus = button('oa-setting-step', '减少')
   const plus = button('oa-setting-step', '增加')
@@ -173,7 +187,7 @@ export function settingNumber(options: Value<number> & Limits & { unit?: string 
   const binding = control(options, node, field, (value) => {
     field.value = String(value)
     minus.disabled = field.disabled || value <= options.min
-    plus.disabled = field.disabled || value >= options.max
+    plus.disabled = field.disabled || numberValue(field.value, value, options, 1) === value
     if (options.unit) field.setAttribute('aria-valuetext', value + ' ' + options.unit)
   })
   function commit(direction: -1 | 0 | 1) {
@@ -185,7 +199,7 @@ export function settingNumber(options: Value<number> & Limits & { unit?: string 
   }
   field.onblur = () => commit(0)
   field.onkeydown = (event) => {
-    if (event.isComposing) return
+    if (event.isComposing || event.keyCode === 229) return
     switch (event.key) {
       case 'ArrowUp': commit(1); break
       case 'ArrowDown': commit(-1); break
