@@ -42,6 +42,36 @@ test('a shown tab without a terminal starts one where it was, at the size of its
     { type: 'processed', sequence: 1 }, { type: 'processed', sequence: 2 }])
 })
 
+// Let Node report any unhandled rejection from the detached acknowledgement before this test finishes.
+async function checkRejections() { await new Promise(resolve => setImmediate(resolve)) }
+
+test('a failed drawing sends no receipt and leaves no unhandled rejection', async (t) => {
+  const { backend, show } = open(t)
+  await backend.list([info('one')])
+  const { viewer } = show()
+  await settle()
+  viewer.output = async () => { throw new Error('drawing failed') }
+  backend.last.push({ type: 'output', sequence: 1, text: 'one' })
+  await checkRejections()
+  assert.deepEqual(backend.last.sent, [{ type: 'size', cols: 100, rows: 30 }])
+})
+
+test('a stream closed before its reader sees the end refuses the last receipt without an unhandled rejection', async (t) => {
+  const { backend, show } = open(t)
+  await backend.list([info('one')])
+  const { viewer } = show()
+  await settle()
+  const drawing = Promise.withResolvers<boolean>()
+  viewer.output = () => drawing.promise
+  backend.last.push({ type: 'output', sequence: 2, text: 'last' })
+  await settle()
+  drawing.resolve(true)
+  backend.last.end()
+  await checkRejections()
+  assert.deepEqual(backend.last.refused, [{ type: 'processed', sequence: 2 }])
+  assert.deepEqual(backend.last.sent, [{ type: 'size', cols: 100, rows: 30 }])
+})
+
 test('nothing starts for a hidden tab, before a size is known, or while the roster is unknown', async (t) => {
   const { backend, model } = open(t)
   await backend.list([])

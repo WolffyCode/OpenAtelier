@@ -4,18 +4,60 @@ import { element } from '@openatelier/frontend-ui-base'
 import { ensure, type Entry } from './registration.ts'
 import type { Context, Dispose, Models, Mount, ViewContext } from './types.ts'
 
+/** Keep callback identity within a view, not across two views sharing a model. */
+function viewArguments(signal: AbortSignal, failure: () => void) {
+  const wrappers = new WeakMap<object, object>()
+  const receivers = new WeakMap<object, object>()
+
+  function callback(fn: Function) {
+    const saved = wrappers.get(fn)
+    if (saved) return saved
+    function invoke(this: object, ...args: unknown[]) {
+      if (signal.aborted) return
+      try {
+        const result = Reflect.apply(fn, receivers.get(this) ?? this, args)
+        // Observe rejection without putting a second promise in the model's rendering path.
+        if (result instanceof Promise) void result.catch(failure)
+        return result
+      } catch { failure() }
+    }
+    wrappers.set(fn, invoke)
+    return invoke
+  }
+
+  return function protect(value: unknown) {
+    if (typeof value === 'function') return callback(value)
+    if (!value || typeof value !== 'object' || Object.prototype.toString.call(value) !== '[object Object]') return value
+    const saved = wrappers.get(value)
+    if (saved) return saved
+    // Look up methods once. Run them on the original instance so private fields remain accessible.
+    let group: object | undefined
+    const seen = new Set<PropertyKey>()
+    for (let owner = value; owner && owner !== Object.prototype; owner = Object.getPrototypeOf(owner)) {
+      for (const key of Reflect.ownKeys(owner)) {
+        if (seen.has(key) || (key === 'constructor' && owner !== value)) continue
+        seen.add(key)
+        const descriptor = Object.getOwnPropertyDescriptor(owner, key)!
+        if (typeof descriptor.value !== 'function') continue
+        group ??= Object.create(value) as object
+        Object.defineProperty(group, key, { ...descriptor, value: callback(descriptor.value) })
+      }
+    }
+    if (!group) return value
+    receivers.set(group, value)
+    wrappers.set(value, group)
+    return group
+  }
+}
+
 /** A view's model commands and callbacks expire when the view is removed, even if another view owns the same model. */
 export function modelForView<T extends object>(model: T, exposed: readonly string[], signal: AbortSignal,
   failure: () => void, trustedBuiltin: boolean): Partial<T> {
+  const protect = viewArguments(signal, failure)
   function subscribe(method: (fn: () => void) => Dispose, listener: unknown) {
     if (typeof listener !== 'function') throw new BackendError('oa:error.invalid')
-    const unsubscribe = method(() => {
-      if (signal.aborted) return
-      try {
-        const result = listener()
-        if (result instanceof Promise) void result.catch(failure)
-      } catch { failure() }
-    })
+    // A model keeps its listeners in a set. The same function subscribed twice still has two subscriptions.
+    const unsubscribe = method(() => { (listener as () => void)() })
     let active = true
     const off = () => {
       if (!active) return
@@ -23,7 +65,9 @@ export function modelForView<T extends object>(model: T, exposed: readonly strin
       signal.removeEventListener('abort', off)
       unsubscribe()
     }
-    signal.addEventListener('abort', off, { once: true })
+    // Some models deliver the first update inside subscribe itself.
+    if (signal.aborted) off()
+    else signal.addEventListener('abort', off, { once: true })
     return off
   }
   function commands(owner: object, names: readonly string[]) {
@@ -37,6 +81,7 @@ export function modelForView<T extends object>(model: T, exposed: readonly strin
       if (typeof member !== 'function') continue
       methods[name] = (...args: unknown[]) => {
         ensure(signal)
+        for (let i = 0; i < args.length; i++) args[i] = protect(args[i])
         if (owner === model && name === 'subscribe') return subscribe(member.bind(owner), args[0])
         const result = member.apply(owner, args)
         return owner === model && name === 'getSnapshot' && !trustedBuiltin ? structuredClone(result) : result
@@ -79,6 +124,9 @@ export type ViewServices = {
   failure(entry: Entry): void
 }
 
+// A built-in plugin stays after a failure, and a broken view can fail on every frame. Mounting it again starts afresh.
+const reported = new WeakSet<Entry['plugin']>()
+
 /** Move rendering only. Disposing this handle doesn't cancel a command or release the owning model. */
 export function view(root: HTMLElement, item: Entry, services: ViewServices, models?: Models, events?: ComponentEvents) {
   const life = new AbortController()
@@ -89,7 +137,11 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
   host.dataset.oaPlugin = item.owner
   host.dataset.oaView = item.contribution.id
   host.style.display = 'contents'
-  const fail = () => { if (!signal.aborted) services.failure(item) }
+  const fail = () => {
+    if (signal.aborted || reported.has(item.plugin)) return
+    reported.add(item.plugin)
+    services.failure(item)
+  }
   const base = services.context(item, signal)
   const model = base.tab && models?.model(base.tab)
   const context: ViewContext = {
@@ -126,6 +178,7 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
     }
     if (typeof result === 'function') clean = { dispose: result }
     else if (result) clean = result
+    reported.delete(item.plugin)
     if (signal.aborted) dispose()
   } catch (error) {
     revoke()
