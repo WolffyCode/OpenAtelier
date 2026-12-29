@@ -60,9 +60,19 @@ export interface TimelineWatch extends AsyncIterable<TimelineItem> {
 type Send = Input<'sendAgentMessage'>
 type SendOptions = Required<Pick<NonNullable<Send[2]>, 'messageId'>>
 type FetchResult = ReturnType<DaemonClient['fetchAgentTimeline']>
+/** One saved document per private instance and workspace. Revision zero means no document yet. */
+export type LayoutSnapshot = { instanceId: string; workspaceId: string; revision: number; layout: string | null }
+/** A write must match the revision and scope read by this client. */
+export type LayoutWrite = LayoutSnapshot & { layout: string }
+/** Selecting a history entry still requires a separate authorization of the current agent. */
+export type AgentHistory = { agents: { id: string; title: string | null; provider: Provider }[] }
+
 /** The complete set of callable capabilities for one authenticated peer. */
 export type Backend = {
   [methods.bootstrap]: () => Promise<Bootstrap>
+  [methods.loadLayout]: () => Promise<LayoutSnapshot>
+  [methods.saveLayout]: (input: LayoutWrite) => Promise<LayoutSnapshot>
+  [methods.history]: () => Promise<AgentHistory>
   [methods.create]: (input: CreateInput) => ReturnType<DaemonClient['createAgent']>
   [methods.get]: (input: Pick<FetchAgentOptions, 'agentId'>) => ReturnType<DaemonClient['fetchAgent']>
   [methods.send]: (agentId: Send[0], text: Send[1], options: SendOptions) => ReturnType<DaemonClient['sendAgentMessage']>

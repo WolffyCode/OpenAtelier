@@ -235,3 +235,23 @@ test('the authenticated scope pins selected identities and never substitutes a b
     await assert.rejects(backend[methods.send](a, text, { messageId: 'never' }), denied)
   }
 })
+
+test('layout and history use the authenticated workspace and never grant agent access', async (t) => {
+  const f = await setup(t)
+  const { backend } = await f.connect()
+  await assert.rejects(backend[methods.history](), denied)
+  await assert.rejects(backend[methods.loadLayout](), denied)
+  await backend[methods.bootstrap]()
+  const initial = await backend[methods.loadLayout]()
+  assert.deepEqual(initial, { instanceId: 'one', workspaceId: 'work', revision: 0, layout: null })
+  const save = { ...initial, layout: JSON.stringify({ active: 'home', draft: 'dsh:demo' }) }
+  await assert.rejects(backend[methods.saveLayout]({ ...save, workspaceId: 'another' }), denied)
+  await assert.rejects(backend[methods.saveLayout]({ ...save, instanceId: 'another' }), denied)
+  assert.deepEqual(await backend[methods.saveLayout](save), { ...save, revision: 1 })
+  assert.deepEqual(await backend[methods.history](), { agents: [{ id: a, title: null, provider: 'codex' }] })
+  await assert.rejects(backend[methods.cancel](a), denied)
+  f.backend[methods.loadLayout] = async () => ({ ...initial, workspaceId: 'another' })
+  await assert.rejects(backend[methods.loadLayout](), denied)
+  f.backend[methods.history] = async () => ({ agents: [{ id: a, title: null, provider: 'claude' }] })
+  await assert.rejects(backend[methods.history](), denied)
+})

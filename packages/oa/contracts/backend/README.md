@@ -17,3 +17,7 @@ With Node 24 and pnpm 11.28.5, run `pnpm -C packages/oa install --frozen-lockfil
 The bootstrap summary gives the exact native provider ID, adapter family, selected model and current availability. Use the ID unchanged when creating a conversation. The request parser checks its syntax. Only the trusted deployment determines which IDs are available. Each family can supply one selection. Derived selections require an explicit model and cannot be mixed with built-in selections.
 
 Use `matchesProvider` against the selected entry when restoring an agent. The outer session and stream use the selected ID. A pending command request carries the underlying adapter family. Use `supportsPermission` with the trusted selection and the current agent's provider. The backend must still verify the agent and unique pending request ID before submitting a one-time decision.
+
+## Workspace data
+
+A ready connection can list selectable conversations with `methods.history` and load the current layout with `methods.loadLayout`. The layout document is a JSON object serialized as a string. Its wire encoding is limited to 7 MiB. The canvas validates the content before display. A save includes the returned instance ID, workspace ID and revision. A fresh workspace has revision zero and a null document. A successful write returns the new snapshot. A stale revision fails with `oa:error.conflict`.

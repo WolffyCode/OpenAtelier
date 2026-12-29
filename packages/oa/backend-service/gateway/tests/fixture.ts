@@ -67,6 +67,9 @@ export function fake() {
   const watches: ReturnType<typeof observation>[] = []
   const backend: Backend = {
     [methods.bootstrap]: async () => summary,
+    [methods.loadLayout]: async () => ({ instanceId: 'one', workspaceId: 'work', revision: 0, layout: null }),
+    [methods.saveLayout]: async input => ({ ...input, revision: input.revision + 1 }),
+    [methods.history]: async () => ({ agents: [{ id: a, title: null, provider: 'codex' }] }),
     [methods.create]: async (input) => {
       calls.push([methods.create, input])
       return snapshot(input.agentId)

@@ -1,6 +1,6 @@
 /** Bind authenticated peers to the one trusted backend and its workspace. */
 import {
-  BackendError, matchesProvider, methods, parseBootstrap, targetAgent,
+  BackendError, matchesProvider, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, targetAgent,
   type AgentSnapshotPayload, type Backend, type Bootstrap, type CallFrame, type OpenFrame,
 } from '@openatelier/contracts-backend'
 
@@ -49,8 +49,9 @@ export class PeerAccess {
   async authorize(frame: CallFrame | OpenFrame, signal: AbortSignal) {
     if (frame.method !== methods.bootstrap) {
       requireAccess(this.ready)
-      if (frame.method !== methods.create && frame.method !== methods.get) {
-        requireAccess(this.agents.has(targetAgent(frame)!))
+      const agent = targetAgent(frame)
+      if (agent !== undefined && frame.method !== methods.create && frame.method !== methods.get) {
+        requireAccess(this.agents.has(agent))
       }
     }
     const state = await this.access.summary()
@@ -76,6 +77,23 @@ export class PeerAccess {
     const backend = this.access.backend
     switch (frame.method) {
       case methods.bootstrap: return state
+      case methods.loadLayout:
+      case methods.saveLayout: {
+        const scoped = (value: { instanceId: string; workspaceId: string }) =>
+          requireAccess(value.instanceId === state.instanceId && value.workspaceId === state.workspace?.id)
+        if (frame.method === methods.saveLayout) scoped(frame.args[0])
+        const result = frame.method === methods.loadLayout
+          ? await backend[methods.loadLayout]()
+          : await backend[methods.saveLayout](...frame.args)
+        const snapshot = parseLayoutSnapshot(result)
+        scoped(snapshot)
+        return snapshot
+      }
+      case methods.history: {
+        const history = parseAgentHistory(await backend[methods.history]())
+        requireAccess(history.agents.every(agent => state.providers.some(item => item.id === agent.provider)))
+        return history
+      }
       case methods.create: {
         const [input] = frame.args
         const agent = await backend[methods.create](input)

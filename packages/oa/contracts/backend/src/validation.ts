@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { BackendError } from './errors.ts'
 import { providerId, providerSelection, consistentProviders } from './providers.ts'
 import { methods, protocol } from './methods.ts'
-import type { Bootstrap, CallFrame, CallMethod, ClientFrame, Method, OpenFrame } from './types.ts'
+import type { AgentHistory, Bootstrap, CallFrame, CallMethod, ClientFrame, LayoutSnapshot, Method, OpenFrame } from './types.ts'
 
 const id = z.string().min(1).max(256).regex(/^[^\s\p{Cc}]+$/u)
 const agent = z.uuid()
@@ -18,6 +18,23 @@ const bootstrap = z.strictObject({
   providers: z.array(providerSelection.extend({ available: z.boolean() })).max(2),
 }).refine(value => value.status !== 'oa:ready' || value.workspace !== null)
   .refine(value => consistentProviders(value.providers))
+
+// Bound the encoded document including JSON escaping, before it enters an 8 MiB frame.
+const layout = z.string().min(2).max(7 * 1024 * 1024).refine((value) => {
+  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 7 * 1024 * 1024) return false
+  try {
+    const document = JSON.parse(value)
+    return typeof document === 'object' && document !== null && !Array.isArray(document)
+  } catch {
+    return false
+  }
+})
+const layoutWrite = z.strictObject({ instanceId: id, workspaceId: id, revision: z.int().nonnegative(), layout })
+const layoutSnapshot = layoutWrite.extend({ layout: layout.nullable() })
+  .refine(value => (value.revision === 0) === (value.layout === null))
+const history = z.strictObject({
+  agents: z.array(z.strictObject({ id: agent, title: z.string().max(2048).nullable(), provider: providerId })).max(2000),
+})
 
 const create = z.strictObject({
   agentId: agent, provider: providerId, workspaceId: id, initialPrompt: text, idempotencyKey: id, clientMessageId: id,
@@ -38,6 +55,9 @@ function call<M extends CallMethod, A extends z.ZodType>(method: M, args: A) {
 
 const calls = z.discriminatedUnion('method', [
   call(methods.bootstrap, z.tuple([])),
+  call(methods.loadLayout, z.tuple([])),
+  call(methods.saveLayout, z.tuple([layoutWrite])),
+  call(methods.history, z.tuple([])),
   call(methods.create, z.tuple([create])),
   call(methods.get, z.tuple([z.strictObject({ agentId: agent })])),
   call(methods.send, z.tuple([agent, text, z.strictObject({ messageId: id })])),
@@ -91,21 +111,35 @@ export function parseBootstrap(input: unknown): Bootstrap {
   return parse(bootstrap, input)
 }
 
+/** Validate the storage envelope, leaving interpretation of the document to the canvas. */
+export function parseLayoutSnapshot(input: unknown): LayoutSnapshot {
+  return parse(layoutSnapshot, input)
+}
+
+/** Only the fields needed to select a conversation may cross the wire. */
+export function parseAgentHistory(input: unknown): AgentHistory {
+  return parse(history, input)
+}
+
 /**
  * @param method - Validated capability name.
  * @returns Whether losing a receipt leaves a potentially committed operation.
  */
 export function isWrite(method: Method): boolean {
-  return method === methods.create || method === methods.send || method === methods.cancel || method === methods.respond
+  return method === methods.saveLayout || method === methods.create || method === methods.send
+    || method === methods.cancel || method === methods.respond
 }
 
 /**
  * @param frame - A validated request to authorize.
- * @returns The requested agent ID, including a proposed creation ID, or undefined for bootstrap.
+ * @returns The requested agent ID, including a proposed creation ID, or undefined for a workspace operation.
  */
 export function targetAgent(frame: CallFrame | OpenFrame): string | undefined {
   switch (frame.method) {
-    case methods.bootstrap: return undefined
+    case methods.bootstrap:
+    case methods.loadLayout:
+    case methods.saveLayout:
+    case methods.history: return undefined
     case methods.create:
     case methods.get: return frame.args[0].agentId
     case methods.watch: return frame.args[0][0]

@@ -1,6 +1,6 @@
 /** Browser connection to the current loopback origin. */
 import {
-  BackendError, isWrite, methods, parseBootstrap, parseClientFrame, protocol, publicError,
+  BackendError, isWrite, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, parseClientFrame, protocol, publicError,
   type Args, type Backend, type CallMethod, type PublicError, type Result, type ServerFrame,
 } from '@openatelier/contracts-backend'
 import { Observation } from './watch.ts'
@@ -87,6 +87,9 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
 
   const backend: Backend = {
     [methods.bootstrap]: (...args) => call(methods.bootstrap, args),
+    [methods.loadLayout]: (...args) => call(methods.loadLayout, args),
+    [methods.saveLayout]: (...args) => call(methods.saveLayout, args),
+    [methods.history]: (...args) => call(methods.history, args),
     [methods.create]: (...args) => call(methods.create, args),
     [methods.get]: (...args) => call(methods.get, args),
     [methods.send]: (...args) => call(methods.send, args),
@@ -129,6 +132,10 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
             request.resolve(undefined)
           } else if (request.method === methods.bootstrap) {
             request.resolve(parseBootstrap(frame.value))
+          } else if (request.method === methods.loadLayout || request.method === methods.saveLayout) {
+            request.resolve(parseLayoutSnapshot(frame.value))
+          } else if (request.method === methods.history) {
+            request.resolve(parseAgentHistory(frame.value))
           } else {
             if (typeof frame.value !== 'object' || Array.isArray(frame.value)
               || (frame.value === null && request.method !== methods.get)) throw new BackendError('oa:error.invalid')

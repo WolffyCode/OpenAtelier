@@ -11,3 +11,5 @@ Each observation has one reader. Await `watch.release()` when leaving it. This s
 The connection aborts `ended` on loss, explicit close or a call exceeding 60 seconds. A write awaiting its receipt fails with `oa:error.unconfirmed`. The client never reconnects or replays writes by itself. On recovery, open a new connection, check the instance and agent, and reconcile outstanding IDs before any new submission.
 
 The package contains no views. Run the package tests after building the public protocol. The gateway tests exercise the built client over real loopback connections.
+
+After bootstrap, use `methods.loadLayout` to read the current revision. A save can lose its receipt. Compare the current document and revision before retrying. Selecting an item returned by `methods.history` still requires `methods.get` on this connection.

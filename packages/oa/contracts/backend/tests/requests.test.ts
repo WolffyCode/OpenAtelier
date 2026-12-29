@@ -14,7 +14,11 @@ const page = { limit: 40, projection: 'projected', wholeTurns: true, direction: 
 const cursor = { epoch: 'epoch', seq: 0 }
 const call = { type: 'oa:call', requestId: 'r1' } as const
 const open = { type: 'oa:stream.open', method: methods.watch, subscriptionId: 's1' } as const
+const write = { instanceId: 'o', workspaceId: 'w1', revision: 0, layout: '{}' }
 const cases = {
+  'oa:layout.load': { ...call, method: methods.loadLayout, args: [] },
+  'oa:layout.save': { ...call, method: methods.saveLayout, args: [write] },
+  'oa:agents.history': { ...call, method: methods.history, args: [] },
   'oa:app.bootstrap': { ...call, method: methods.bootstrap, args: [] },
   'oa:chat.create': { ...call, method: methods.create, args: [create] },
   'oa:agents.get': { ...call, method: methods.get, args: [{ agentId }] },
@@ -30,18 +34,26 @@ function invalid(value: unknown) {
     error instanceof BackendError && error.code === 'oa:error.invalid')
 }
 
-test('eight exact capabilities preserve IDs, body whitespace, ownership targets and write semantics', () => {
+test('exact capabilities preserve IDs, body whitespace, ownership targets and write semantics', () => {
   assert.deepEqual(Object.values(methods).sort(), Object.keys(cases).sort())
   for (const [name, input] of Object.entries(cases)) {
     assert.equal(name, input.method)
     const frame = parseClientFrame(input)
     assert.deepEqual(frame, input)
     assert.ok(frame.type === 'oa:call' || frame.type === 'oa:stream.open')
-    assert.equal(targetAgent(frame), name === 'oa:app.bootstrap' ? undefined : agentId)
-    assert.equal(isWrite(frame.method), ['oa:chat.create', 'oa:chat.send', 'oa:chat.cancel', 'oa:permission.respond'].includes(name))
+    assert.equal(targetAgent(frame), ['oa:app.bootstrap', 'oa:layout.load', 'oa:layout.save', 'oa:agents.history'].includes(name) ? undefined : agentId)
+    assert.equal(isWrite(frame.method), ['oa:layout.save', 'oa:chat.create', 'oa:chat.send', 'oa:chat.cancel', 'oa:permission.respond'].includes(name))
     invalid({ ...input, args: [...input.args, null] })
     invalid({ ...input, owner: 'admin' })
   }
+})
+
+test('layout writes require exact scope, revision and a bounded JSON document', () => {
+  for (const patch of [
+    { instanceId: '' }, { workspaceId: ' a' }, { revision: -1 }, { revision: 1.5 },
+    { revision: 2 ** 53 }, { layout: null }, { layout: 'null' }, { layout: '[]' }, { layout: '{' },
+    { layout: JSON.stringify({ draft: '海'.repeat(2_500_000) }) }, { path: '/tmp' },
+  ]) invalid({ ...cases[methods.saveLayout], args: [{ ...write, ...patch }] })
 })
 
 test('only the negotiated hello and connection-scoped close are accepted as controls', () => {

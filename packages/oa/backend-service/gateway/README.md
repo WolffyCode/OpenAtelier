@@ -15,3 +15,5 @@ A connection permits 64 concurrent calls and 32 observations independently. An o
 Await `gateway.close()` before stopping the backend. It stops new work, closes connections and waits for releases. Calls already dispatched may still have effects. Verify outstanding writes before retrying.
 
 Build the public protocol and browser client before running the package tests. Tests use random loopback ports and a fake backend.
+
+The ready workspace grants access to its saved layout and authorized conversation directory. Neither operation grants access to an agent. The gateway checks the scope of saves and returned snapshots, and verifies listed providers against its pinned selection.
