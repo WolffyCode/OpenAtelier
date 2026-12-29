@@ -175,6 +175,36 @@ test('content that shows because of a drag, a zoom, a pan or another canvas does
   assert.equal(await canvas.caret(), '')
 })
 
+test('clicking the blank header keeps typing in the same field at the same position', async (t) => {
+  const { page } = await open(t)
+  const field = page.locator('[data-sample="b1"] textarea')
+  await field.fill('ab')
+  await page.keyboard.press('ArrowLeft')
+  await page.locator('[data-oa-card="B"] [data-oa-head-blank]').click()
+  await page.keyboard.press('x')
+  assert.equal(await field.inputValue(), 'axb')
+})
+
+test('panning from blank canvas or another card keeps typing in the original field', async (t) => {
+  const canvas = await open(t, 'A')
+  const { page } = canvas
+  const field = page.locator('[data-sample="b1"] textarea')
+  await field.fill('a')
+  for (const place of ['canvas', 'tab']) {
+    const from = place === 'canvas' ? { x: 1100, y: 100 } : await canvas.tabAt('a1')
+    const before = (await canvas.saved()).camera.x
+    await page.keyboard.down('Shift')
+    await page.keyboard.down('Meta')
+    await canvas.drag(from, { x: from.x - 30, y: from.y })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
+    assert.equal((await canvas.saved()).camera.x, before + 30)
+    await page.keyboard.press('x')
+  }
+  assert.equal(await field.inputValue(), 'axx')
+})
+
 for (const way of ['its header', 'its edge', 'its header, then Escape'] as const) {
   test(`a card dragged by ${way} gives the caret back to where it was`, async (t) => {
     const canvas = await open(t)
@@ -245,6 +275,19 @@ test('a hidden tab that draws its content only after the drag gets the caret the
   await page.mouse.up()
   await page.waitForTimeout(400)
   assert.equal(await canvas.caret(), 'a2')
+})
+
+test('a key outside a field leaves the caret reserved for content that comes late', async (t) => {
+  const canvas = await open(t)
+  const { page } = canvas
+  await canvas.setKind('a2', 'oa:late')
+  await canvas.reveal('A', 'a2')
+  assert.equal(await canvas.caret(), '')
+  await page.keyboard.press('x')
+  await page.evaluate(() => { window.scene.arrive() })
+  assert.equal(await canvas.caret(), 'a2')
+  await page.keyboard.press('y')
+  assert.match(await page.locator('[data-sample="a2"] textarea').inputValue(), /y/)
 })
 
 for (const elsewhere of ['nowhere', 'a click', 'typing'] as const) {

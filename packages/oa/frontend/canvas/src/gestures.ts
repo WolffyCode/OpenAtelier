@@ -4,7 +4,7 @@ import {
 } from '@openatelier/frontend-card'
 import { element, toast } from '@openatelier/frontend-ui-base'
 import type { Stage } from './actions.ts'
-import { focusedElement } from './caret.ts'
+import { focusedElement, usedField } from './caret.ts'
 import { cameraInExtent } from './extent.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds } from './layout/placement.ts'
 import { snapMove, snapResize, type SnapGuide } from './layout/snap.ts'
@@ -150,11 +150,18 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       if (target.closest('button,input,textarea,[contenteditable]')) return
       if (!target.closest('.head,.resize,.viewCover,.summary-face,.summary-block')) return
     }
+    const inCard = focused && isInside(focused,frame(card?.id))
+    // Keep the field focused through the press itself, without breaking an unfinished composition.
+    const blankHead = inCard && target.closest('.head') && !target.closest('[data-tab]')
+    const keepField = (pan || blankHead) && usedField(focused)
+    if (keepField) event.preventDefault()
     if (current().cards.some(item => item.maximized)) return
-    const tab = target.closest<HTMLElement>('[role=tab]')?.dataset.tab
-    const edge = target.closest<HTMLElement>('[data-edge]')?.dataset.edge
-    drag = { id:event.pointerId,start:point(event),card:pan ? undefined : card,tab,edge,pan,moved:false,geo:owner.geo() }
-    if (focused && isInside(focused,frame(card?.id))) drag.focused = focused
+    drag = { id:event.pointerId,start:point(event),pan,moved:false,geo:owner.geo() }
+    if (pan) return
+    drag.card = card
+    drag.tab = target.closest<HTMLElement>('[role=tab]')?.dataset.tab
+    drag.edge = target.closest<HTMLElement>('[data-edge]')?.dataset.edge
+    if (inCard && !keepField) drag.focused = focused
   }
 
   /** @returns The card whose header is on top under the pointer, below the card being dragged. */
