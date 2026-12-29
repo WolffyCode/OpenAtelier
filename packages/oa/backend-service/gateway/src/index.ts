@@ -41,7 +41,7 @@ export async function startGateway(options: {
   const management = managementAccess()
   const sessions = new Map<string, number>()
   const peers = new Set<() => Promise<void>>()
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 101 * 1024 * 1024, perMessageDeflate: false })
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 })
   let shutdown: Promise<void> | undefined
 
