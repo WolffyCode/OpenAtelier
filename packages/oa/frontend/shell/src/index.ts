@@ -90,6 +90,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     toast('卡片已关闭')
   }
   const center = notices({
+    key: 'oa:app.notices/' + JSON.stringify([options.scope.instanceId, options.scope.workspaceId]),
     get, panels: layers, mute: () => set({ ...doc, muted: !doc.muted }),
     update: () => chrome.draw(), reveal,
   })
@@ -188,6 +189,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       canvas?.status(ids, title, status)
       const prior = states.get(id)
       for (const tab of ids) { titles.set(tab, title); states.set(tab, status) }
+      if (prior === '等你批准' && prior !== status) center.settle(ids)
       if (status === prior || (document.hasFocus() && ids.has(focused()?.id ?? ''))) return
       if (status === '等你批准' || status === '出错') center.push(id, title, status)
       else if (!status && prior === '执行中') center.push(id, title, '已完成')

@@ -1,7 +1,8 @@
+import { retained } from '../src/notices.ts'
 import { appearance, arrange } from '../src/design.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, type Backend, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
+import { BackendError, methods, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
 import { active, freshBoard, openTabs, LayoutWriter, parseLayout, patchTabs, removeBoard, restoreBoard } from '../src/layout.ts'
 import { matchItems } from '../src/matching.ts'
 import { BAR_BUTTON_IDS, DEFAULT_BAR_LAYOUT, layoutOf, spotOf, withButtonAt } from '../src/bar-layout.ts'
@@ -82,7 +83,7 @@ test('serialize writes and coalesce intervening edits without moving the revisio
       if (calls.length === 1) return pending.promise
       return { ...input, revision: input.revision + 1 }
     },
-  } as Backend
+  }
   const writer = new LayoutWriter(empty, backend, error => assert.fail(String(error)))
   writer.enqueue(doc)
   const first = writer.flush()
@@ -101,7 +102,7 @@ test('a conflicting writer preserves local edits, stops automatic replay and ref
   const { doc } = fixture()
   const errors: unknown[] = []
   const conflict = new BackendError('oa:error.conflict')
-  const backend = { [methods.saveLayout]: async () => { throw conflict } } as unknown as Backend
+  const backend = { [methods.saveLayout]: async () => { throw conflict } }
   const writer = new LayoutWriter(empty, backend, error => errors.push(error))
   writer.enqueue(doc)
   await writer.flush()
@@ -125,4 +126,45 @@ test('design followers receive new default bars and independent boards keep cust
   assert.equal(restored.boards[1]?.bars, undefined)
   const saved = parseLayout({ ...empty, revision: 1, layout: JSON.stringify(restored) })
   assert.deepEqual(appearance(saved.boards[1]!, saved), shared)
+})
+
+test('a late receipt cannot replace newer edits after a verified reconnect', async () => {
+  const { doc } = fixture()
+  const first = Promise.withResolvers<LayoutSnapshot>()
+  const writes: LayoutWrite[] = []
+  const failures: unknown[] = []
+  const live = {
+    [methods.saveLayout]: async (request: LayoutWrite) => {
+      writes.push(request)
+      return { ...request, revision: request.revision + 1 }
+    },
+  }
+  const stale = { [methods.saveLayout]: () => first.promise }
+  const writer = new LayoutWriter(empty, stale, error => failures.push(error))
+  writer.enqueue(doc)
+  const pending = writer.flush()
+  writer.enqueue({ ...doc, muted: true })
+  writer.suspend()
+  const stored = { ...empty, layout: JSON.stringify(doc), revision: 1 }
+  writer.resume(live, stored)
+  first.reject(new BackendError('oa:error.unconfirmed'))
+  await pending
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0]?.revision, 1)
+  assert.equal(parseLayout(writes[0]!).muted, true)
+  assert.equal(writer.dirty, false)
+  assert.deepEqual(failures, [])
+  assert.throws(() => writer.resume(live, stored), { code: 'oa:error.conflict' })
+})
+
+test('notice retention never persists actionable requests or evicts an unread item in favour of a read one', () => {
+  const now = 999999999
+  const base = { id: 'one', event: '已完成', title: 'test', attention: false, read: true, time: now }
+  const retainedUnread = { ...base, id: 'unread', read: false, time: 0 }
+  const recent = Array.from({ length: 500 }, (_, id) => ({ ...base, id: String(id) }))
+  const result = retained([...recent, retainedUnread, { ...base, attention: true, read: false }], now)
+  assert.equal(result.length, 500)
+  assert.equal(result.at(-1), retainedUnread)
+  assert.equal(result.some(n => n.attention), false)
+  assert.deepEqual(retained([{ ...base, time: 0 }], now), [])
 })

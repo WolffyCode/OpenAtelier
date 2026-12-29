@@ -110,17 +110,21 @@ export function patchTabs(doc: Layout, ids: ReadonlySet<string>, patch: Partial<
   return changed ? { ...doc, boards } : doc
 }
 
+type LayoutSink = Pick<Backend, typeof methods.saveLayout>
+
 /** Coalesces edits while one write is in flight. A conflict never overwrites another window's work. */
 export class LayoutWriter {
   private current: LayoutSnapshot
   private pending?: Layout
-  private backend?: Backend
+  private backend?: LayoutSink
+  private attempt?: { layout: string; revision: number }
+  private generation = 0
   private writing = false
   private blocked = false
   private report: (error: unknown) => void
   private timer?: ReturnType<typeof setTimeout>
 
-  constructor(snapshot: LayoutSnapshot, backend: Backend, report: (error: unknown) => void) {
+  constructor(snapshot: LayoutSnapshot, backend: LayoutSink, report: (error: unknown) => void) {
     this.current = snapshot
     this.backend = backend
     this.report = report
@@ -134,19 +138,28 @@ export class LayoutWriter {
   }
 
   suspend() {
+    this.generation++
+    this.writing = false
     this.backend = undefined
     clearTimeout(this.timer)
     this.timer = undefined
   }
 
-  resume(backend: Backend, fresh: LayoutSnapshot) {
+  resume(backend: LayoutSink, fresh: LayoutSnapshot) {
     if (fresh.instanceId !== this.current.instanceId || fresh.workspaceId !== this.current.workspaceId) {
       throw new BackendError('oa:error.forbidden')
     }
+    if (fresh.revision < this.current.revision ||
+      (fresh.revision === this.current.revision && fresh.layout !== this.current.layout)) throw new BackendError('oa:error.conflict')
     if (fresh.revision !== this.current.revision && this.dirty) {
-      if (!this.pending || JSON.stringify(this.pending) !== fresh.layout) throw new BackendError('oa:error.conflict')
-      this.pending = undefined
+      const committed = this.attempt?.layout === fresh.layout && this.attempt.revision + 1 === fresh.revision
+      if (this.pending && JSON.stringify(this.pending) === fresh.layout) this.pending = undefined
+      else if (!committed) throw new BackendError('oa:error.conflict')
     }
+    if (this.writing && backend === this.backend && this.current.revision === fresh.revision) return
+    this.generation++
+    this.writing = false
+    this.attempt = undefined
     this.backend = backend
     this.current = fresh
     this.blocked = false
@@ -157,6 +170,7 @@ export class LayoutWriter {
     clearTimeout(this.timer)
     this.timer = undefined
     if (this.writing || this.blocked) return
+    const generation = this.generation
     this.writing = true
     try {
       while (this.pending && this.backend) {
@@ -164,18 +178,22 @@ export class LayoutWriter {
         const backend = this.backend
         const layout = JSON.stringify(doc)
         if (layout !== this.current.layout) {
+          this.attempt = { layout, revision: this.current.revision }
           const saved = await backend[methods.saveLayout]({ ...this.current, layout })
+          if (generation !== this.generation) return
           if (saved.instanceId !== this.current.instanceId || saved.workspaceId !== this.current.workspaceId ||
               saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
           this.current = saved
+          this.attempt = undefined
         }
         if (this.pending === doc) this.pending = undefined
       }
     } catch (error) {
+      if (generation !== this.generation) return
       this.blocked = true
       this.report(error)
     } finally {
-      this.writing = false
+      if (generation === this.generation) this.writing = false
     }
   }
 }

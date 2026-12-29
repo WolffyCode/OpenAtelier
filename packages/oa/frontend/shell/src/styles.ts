@@ -54,10 +54,14 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-panel {background:var(--oa-card-head-bg);border-radius:10px;box-shadow:var(--oa-shadow-float);width:392px;
   overflow:hidden;display:flex;flex-direction:column}
 .oa-panel > header {display:flex;align-items:center;gap:10px;height:38px;flex:none;padding:0 12px;border-bottom:1px solid var(--oa-border)}
-.oa-panel > header button:last-child {margin-left:auto;display:grid;place-items:center}
+.oa-panel > header button:last-child {display:grid;place-items:center}
 .oa-row {display:flex;align-items:center;gap:8px;padding:6px 10px;width:100%;text-align:left;border-radius:5px;min-height:28px}
 .oa-row:is(:hover,:focus-visible) {background:var(--oa-alias-menu-hover)}
 .oa-row small {margin-left:auto;color:#969aa4}
+.oa-notice-dndSwitch {display:flex;align-items:center;padding:2px;background:var(--oa-border-strong);border-radius:10px}
+.oa-notice-dndSwitch[aria-checked=true] {background:var(--oa-tone-primary)}
+.oa-notice-dndSwitch > span {background:white;border-radius:100%;display:block;transition:transform .12s}
+.oa-notice-center {min-height:min(280px,80vh)}
 .oa-muted {padding:16px;text-align:center;color:#969aa4}
 .oa-window .oa-settings-layer {max-width:100vw;max-height:100dvh}
 .oa-design-mode {display:flex;align-items:center;gap:12px;padding:14px;border-radius:10px;background:var(--oa-bg-group)}
