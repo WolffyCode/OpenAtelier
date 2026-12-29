@@ -197,3 +197,24 @@ it('every drag ends once, and neither a late drop nor a closed tab ends the drag
   closed()
   expect(events).toHaveLength(7)
 })
+
+it('a stale undo reopens the newer closed card instead of duplicating its tab in the original card', () => {
+  vi.useFakeTimers()
+  const { actions, stage, card, tab, unfinished } = fixture()
+  unfinished.mockReturnValue([])
+  const term = { ...tab, id: 'term' }
+  stage.commit({ ...stage.current(), cards: [{ ...card, tabs: [tab, term], selected: term.id }] })
+  actions.action(card.id, 'closeTab')
+  const newer = { ...term, state: { progress: 19 } }
+  const next = addCard(stage.current(), stage.geo(), newer)
+  stage.commit(next)
+  actions.action(next.focus!, 'closeCard')
+  expect(vi.mocked(toast).mock.calls).toHaveLength(2)
+  vi.mocked(toast).mock.calls[0]![1]!.run()
+  const restored = JSON.parse(JSON.stringify(stage.current()))
+  expect(isCanvas(restored)).toBe(true)
+  expect(restored.closed).toEqual([])
+  expect(restored.cards.map((item: typeof card) => item.tabs)).toEqual([[tab], [newer]])
+  expect(restored.focus).toBe(next.focus)
+  expect(stage.reveal).toHaveBeenCalledWith(next.focus, term.id)
+})

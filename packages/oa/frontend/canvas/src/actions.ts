@@ -25,15 +25,17 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
   function cardName(card: CardRecord) {
     return card.name || title(card.tabs[0]!) + (card.tabs.length > 1 ? ' 等 ' + card.tabs.length + ' 个' : '')
   }
-  function undo(id?: string) {
+  function undo(id?: string, tabId?: string) {
     const next = reopen(current(), id)
     if (next !== current()) {
       commit(next)
-      if (next.focus) reveal(next.focus)
+      if (next.focus) reveal(next.focus, tabId)
     }
   }
   function restoreTab(cardId: string, tab: TabRecord, index: number) {
     const canvas = current()
+    const archived = canvas.closed.find(item => item.tabs.some(entry => entry.id === tab.id))
+    if (archived) return undo(archived.id, tab.id)
     const existing = tabAt(canvas, tab.id)
     if (existing) return reveal(existing.card.id, tab.id)
     const card = cardAt(canvas, cardId)
