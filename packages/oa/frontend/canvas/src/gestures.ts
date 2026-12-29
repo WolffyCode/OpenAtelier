@@ -256,8 +256,10 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     if (!active || active.id !== event.pointerId) return
     const settling = settle(active,event)
     if (!active.finish) return
-    if (settling) settling.onfinish = active.finish
-    else active.finish()
+    if (settling) {
+      settling.onfinish = active.finish
+      settling.oncancel = active.finish
+    } else active.finish()
   }
 
   /** @returns The animation that still changes the dropped card's size. */
