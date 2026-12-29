@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import {
-  methods, type CapabilityTable, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
+  capabilities, methods, type CapabilityTable, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
 } from '@openatelier/contracts-backend'
 import { snapshot } from './snapshot.ts'
 export { snapshot } from './snapshot.ts'
@@ -60,7 +60,11 @@ export function fake() {
     requestId: 'history', entries: [{ agent: snapshot(a), project: null }],
     pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
   }
+  const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
   const backend: TestBackend = {
+    ...defaults,
     [methods.bootstrap]: async () => summary,
     [methods.loadLayout]: async () => ({ revision: 0, layout: null }),
     [methods.saveLayout]: async input => ({ ...input, revision: input.revision + 1 }),
