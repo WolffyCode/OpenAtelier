@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { GuardError } from './errors.ts'
 
 export const stopMs = 5000
-const checkExitMs = 25
+export const checkExitMs = 25
 
 export interface Identity {
   pid: number

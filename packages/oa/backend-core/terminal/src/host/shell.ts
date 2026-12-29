@@ -42,6 +42,7 @@ export function openShell(records: Records, options: ShellOptions) {
   const terminal = pty.spawn(shell, ['-il'], { cwd, cols, rows, env })
   let closing: Promise<void> | undefined
   let ended = false
+  let released = false
   let confirmed: SessionLeader | undefined
   const cleaned = Promise.withResolvers<void>()
   const exited = new Promise<Exit>((resolve) => {
@@ -53,26 +54,41 @@ export function openShell(records: Records, options: ShellOptions) {
       resolve({ code, reason })
     })
   })
-  const registered = register(records, id, terminal.pid)
+  // Releasing the slot is final even if registration or a previous close finishes later.
+  function release() {
+    if (released) return
+    released = true
+    records.remove(id)
+    cleaned.resolve()
+  }
+  async function register() {
+    const shell = (await sessionLeaders([terminal.pid])).get(terminal.pid)
+    if (!shell || released) return
+    records.add(id, shell)
+    return shell
+  }
+  const registered = register()
   async function shutdown() {
     if (!ended) terminal.resume()
     await registered
+    if (released) return
     const retry = confirmed !== undefined
     confirmed ??= await records.beginClose(id)
+    if (released) return
     if (confirmed && !await terminate(confirmed, retry)) records.log('终端会话强制结束后仍有程序在运行')
-    records.remove(id)
-    cleaned.resolve()
+    release()
   }
   const done = exited.then(async (result) => {
     if (confirmed) await cleaned.promise
     else {
       // A shell's own exit deliberately leaves disowned jobs alone.
       await registered
-      records.remove(id)
+      release()
     }
     return result
   })
   async function close() {
+    if (released) return
     if (ended && !confirmed) { await done; return }
     closing ??= shutdown().catch((error) => {
       closing = undefined
@@ -80,12 +96,5 @@ export function openShell(records: Records, options: ShellOptions) {
     })
     await closing
   }
-  return { terminal, registered, done, close }
-}
-
-async function register(records: Records, id: string, pid: number): Promise<SessionLeader | undefined> {
-  const shell = (await sessionLeaders([pid])).get(pid)
-  if (!shell) return
-  records.add(id, shell)
-  return shell
+  return { terminal, registered, done, close, release }
 }
