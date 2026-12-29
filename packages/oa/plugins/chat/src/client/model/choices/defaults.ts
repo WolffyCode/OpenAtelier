@@ -53,7 +53,7 @@ function initialThinking(models: Models, model: string, initial?: Partial<Fields
   return initial?.thinkingOptionId?.trim() ?? ''
 }
 
-/** Resolve opening defaults without overwriting edits made while discovery was pending. */
+/** Once waitingForModels is false, do not resolve again until the initial values change. */
 export function resolveAgentForm(input: {
   entries: readonly ProviderSnapshotEntry[]
   initialValues?: Partial<Fields>
@@ -70,7 +70,7 @@ export function resolveAgentForm(input: {
   if (!provider) {
     const model = userModified.model ? current?.model ?? '' : ''
     const modeId = userModified.modeId ? current?.modeId ?? '' : ''
-    return { provider, model, modeId, thinkingOptionId: '' }
+    return { provider, model, modeId, thinkingOptionId: '', waitingForModels: false }
   }
   const initial = initialValues?.provider && initialValues.provider !== provider ? undefined : initialValues
   const saved = preferences?.providerPreferences?.[provider]
@@ -83,7 +83,8 @@ export function resolveAgentForm(input: {
   const requested = userModified.thinkingOptionId ? current?.thinkingOptionId ?? ''
     : initialThinking(models, model, initial) || savedThinking(target, model, saved?.thinkingByModel)
   const thinkingOptionId = models ? resolveThinkingOptionId(target, requested) : requested
-  return { provider, model, modeId, thinkingOptionId }
+  const waitingForModels = entry !== undefined && entry.status !== 'ready'
+  return { provider, model, modeId, thinkingOptionId, waitingForModels }
 }
 
 function modelChange(models: Models, reference: string, previous: Fields | null, saved?: ThinkingByModel) {
@@ -98,11 +99,25 @@ export function selectProviderAndModel(current: Fields, entry: ProviderSnapshotE
   if (!canSelectProvider(entry)) return null
   const previous = current.provider === entry.provider ? current : null
   const modeId = previous?.modeId?.trim() || preferredMode(entry, saved?.mode)
-  const models = entry.models?.filter(canSelectModel) ?? null
+  const models = (entry.models ?? []).filter(canSelectModel)
   return { provider: entry.provider, modeId, ...modelChange(models, reference, previous, saved?.thinkingByModel) }
 }
 
 export function selectModel(current: Fields, models: Models, reference: string, saved?: ThinkingByModel) {
-  const listed = models?.filter(canSelectModel) ?? null
-  return { provider: current.provider, modeId: current.modeId, ...modelChange(listed, reference, current, saved) }
+  const listed = models?.filter(canSelectModel)
+  const change = modelChange(listed?.length ? listed : null, reference, current, saved)
+  return { provider: current.provider, modeId: current.modeId, ...change }
+}
+
+/** Display and submit the same choices without replacing the stored selection. */
+export function resolveEffectiveSelection(form: Fields, entry: ProviderSnapshotEntry | undefined) {
+  const models = (entry?.models ?? []).filter(canSelectModel)
+  const effectiveModelId = form.model?.trim() || resolveDefaultModel(models)?.id || ''
+  const modes = entry?.modes ?? []
+  const selectedMode = form.modeId?.trim() ?? ''
+  const keepMode = entry?.status === 'loading' || modes.some(mode => mode.id === selectedMode)
+  const effectiveModeId = keepMode ? selectedMode : modes[0]?.id ?? ''
+  const effectiveThinkingOptionId = form.thinkingOptionId?.trim()
+    || models.find(model => model.id === effectiveModelId)?.defaultThinkingOptionId || ''
+  return { effectiveModelId, effectiveModeId, effectiveThinkingOptionId }
 }

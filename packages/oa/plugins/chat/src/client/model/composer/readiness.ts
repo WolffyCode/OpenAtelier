@@ -6,8 +6,10 @@ type QueuedMessage = NonNullable<Extract<SessionOutboundMessage, {
 }>['payload']['item']>
 type AgentAttachment = NonNullable<QueuedMessage['attachments']>[number]
 
+export const FILE_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
+
 export function canAddAttachment(file: Pick<File, 'size'>): boolean {
-  return file.size <= 50 * 1024 * 1024
+  return file.size <= FILE_UPLOAD_MAX_BYTES
 }
 
 /** An existing conversation needs no directory or provider discovery to send. */
@@ -16,10 +18,10 @@ export function resolveSubmissionReadiness(draft: {
   attachments: readonly { attachment: AgentAttachment | null }[]
   isConnected: boolean
   sending: boolean
-}, first?: {
+}, opening?: {
   providerCount: number
   provider: ProviderSnapshotEntry['provider'] | null
-  model: AgentModelDefinition['id'] | null
+  effectiveModelId: AgentModelDefinition['id'] | null
   availableModels: readonly AgentModelDefinition[]
   isModelLoading: boolean
   hasDirectory: boolean
@@ -28,11 +30,11 @@ export function resolveSubmissionReadiness(draft: {
   if (!draft.isConnected) return { ok: false, reason: 'hostDisconnected' } as const
   if (draft.attachments.some(item => item.attachment === null)) return { ok: false, reason: 'attachments' } as const
   if (draft.sending) return { ok: false, reason: 'sending' } as const
-  if (!first) return { ok: true } as const
-  if (!first.providerCount) return { ok: false, reason: 'noProviders' } as const
-  if (!first.provider) return { ok: false, reason: 'selectModel' } as const
-  if (first.isModelLoading) return { ok: false, reason: 'modelDefaultsLoading' } as const
-  if (!first.model && first.availableModels.some(canSelectModel)) return { ok: false, reason: 'noModelAvailable' } as const
-  if (!first.hasDirectory) return { ok: false, reason: 'workspaceDirectoryNotFound' } as const
+  if (!opening) return { ok: true } as const
+  if (!opening.providerCount) return { ok: false, reason: 'noProviders' } as const
+  if (!opening.provider) return { ok: false, reason: 'selectModel' } as const
+  if (opening.isModelLoading) return { ok: false, reason: 'modelDefaultsLoading' } as const
+  if (!opening.effectiveModelId && opening.availableModels.some(canSelectModel)) return { ok: false, reason: 'noModelAvailable' } as const
+  if (!opening.hasDirectory) return { ok: false, reason: 'workspaceDirectoryNotFound' } as const
   return { ok: true } as const
 }

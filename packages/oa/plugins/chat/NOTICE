@@ -1,0 +1,23 @@
+Paseo (https://github.com/getpaseo/paseo), commit c0accf57
+Copyright (c) 2025-present Mohamed Boudra
+Licensed under the Apache License, Version 2.0 (Apache-2.0).
+See src/client/views/LICENSE-Apache-2.0.txt for the full license.
+
+The following OpenAtelier files adapt code from Paseo's packages/app/src/:
+
+src/client/model/choices/catalog.ts
+  provider-selection/model-catalog.ts
+  provider-selection/resolve-agent-form.ts
+
+src/client/model/choices/defaults.ts
+  provider-selection/resolve-agent-form.ts
+  provider-selection/agent-form-store.ts
+  provider-selection/provider-selection.ts
+  hooks/use-agent-form-state.ts
+
+src/client/model/composer/readiness.ts
+  provider-selection/provider-selection.ts
+  composer/submit.ts
+  composer/actions.ts
+  attachments/service.ts
+  attachments/upload-limit.ts
