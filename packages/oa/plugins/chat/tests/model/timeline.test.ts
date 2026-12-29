@@ -568,3 +568,36 @@ test('two hundred live fragments cannot bypass the retry delay after history fai
   await flush()
   assert.equal(reads, 3)
 })
+
+for (const [seen, resetEnd] of [[[4], 2], [[4, 5], 4], [[5, 4], 4], [[4], 4], [[4], 5]] as const) {
+  test(`a reset through ${resetEnd} observes the highest incoming position in ${seen.join(',')}`, async (t) => {
+    const held = Promise.withResolvers<Page>()
+    const reads: FetchOptions[] = []
+    const last = Math.max(...seen, resetEnd)
+    const reset = page([entry(1, answer('first'), resetEnd)], { epoch: 'two', direction: 'after', reset: true })
+    const more = page([entry(resetEnd + 1, answer('last'), last)], { epoch: 'two', direction: 'after' })
+    const { model, state, feed } = await opened({ [methods.fetch]: async (_, options) => {
+      reads.push(options!)
+      if (reads.length === 1) return page([entry(1, answer('old'), 2)])
+      if (reads.length === 2) return held.promise
+      assert.equal(reads.length, 3)
+      return more
+    } })
+    t.after(model.dispose)
+    feed.snapshot()
+    await flush()
+    for (const seq of seen) feed.live(seq, answer('push'), 'two')
+    await flush()
+    assert.deepEqual(reads, [tail, after(2)])
+    held.resolve(reset)
+    await flush()
+    const remaining = resetEnd < last
+    const expected = { ...after(resetEnd), cursor: { epoch: 'two', seq: resetEnd } }
+    assert.deepEqual(reads, remaining ? [tail, after(2), expected] : [tail, after(2)])
+    assert.deepEqual(state().timeline.pages, remaining ? [reset, more] : [reset])
+    assert.deepEqual(state().timeline.cursor, { epoch: 'two', seq: last })
+    assert.equal(state().timeline.syncing, false)
+    assert.equal(state().timeline.error, null)
+    assert.deepEqual(rows(state()).map(row => row.item), [answer(remaining ? 'firstlast' : 'first')])
+  })
+}

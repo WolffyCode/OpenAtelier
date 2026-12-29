@@ -18,7 +18,7 @@ export class Timeline {
   private ticket?: FetchOptions
   private buffer = new Map<number, LiveItem>()
   private epoch?: string
-  private pendingEpoch?: string
+  private pendingEpoch?: NonNullable<Window['cursor']>
   private position: Window['cursor']
   private pages: Window['pages']
   private live: Window['live']
@@ -48,7 +48,6 @@ export class Timeline {
   clear() {
     clearTimeout(this.retryTimer)
     this.ticket = undefined
-    this.pendingEpoch = undefined
     this.buffer.clear()
   }
 
@@ -91,9 +90,9 @@ export class Timeline {
     if (this.retired.has(epoch)) return
     if (this.epoch !== undefined && epoch !== this.epoch) {
       if (seq !== 1) {
-        // An in-flight read may have taken its snapshot before the generation changed.
-        if (this.ticket) this.pendingEpoch = epoch
-        else if (!this.error) this.resume()
+        // Even a reset may have been read before the latest push from that generation.
+        if (this.pendingEpoch?.epoch !== epoch || seq > this.pendingEpoch.seq) this.pendingEpoch = { epoch, seq }
+        if (!this.ticket && !this.error) this.resume()
         return
       }
       this.start(epoch)
@@ -105,7 +104,7 @@ export class Timeline {
     this.buffer.set(seq, message)
     if (!this.position) return
     this.drain()
-    if (this.buffer.size && !this.ticket && !this.error) this.read()
+    if ((this.buffer.size || this.pendingEpoch) && !this.ticket && !this.error) this.read()
     this.emit()
   }
 
@@ -125,6 +124,10 @@ export class Timeline {
     }
     if (added.length) this.live = [...this.live, ...added]
     this.position = { epoch: cursor.epoch, seq }
+    const goal = this.pendingEpoch
+    if (goal && (this.retired.has(goal.epoch) || (cursor.epoch === goal.epoch && seq >= goal.seq))) {
+      this.pendingEpoch = undefined
+    }
   }
 
   private emit(page?: Page) {
@@ -136,7 +139,6 @@ export class Timeline {
     const options: FetchOptions = this.position
       ? { ...pageOptions, direction: 'after', cursor: this.position }
       : { ...pageOptions, direction: 'tail' }
-    this.pendingEpoch = undefined
     this.ticket = options
     void this.fetch(options)
   }
