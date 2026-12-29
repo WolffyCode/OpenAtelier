@@ -243,7 +243,7 @@ test('only the window entered last stores the directory, beside the font size', 
   assert.deepEqual(page.patches, [{ state: { cwd: '/c', fontSize: 14 } }])
 })
 
-test('the font size of a tab is stored, told to its views and given up for the settings', async (t) => {
+test('the font size of a tab is stored, told to its views and given up for the default', async (t) => {
   const { page, pool, model } = open(t, [tab('one', { state: { cwd: '/a' } })])
   let changes = 0
   model.subscribe(() => { changes++ })

@@ -1,6 +1,6 @@
 import type { ComponentView } from '@openatelier/frontend-canvas'
 import type { UI } from '@openatelier/frontend-plugin-kernel'
-import type { TerminalCommands, TerminalSnapshot } from '../model/index.ts'
+import type { TerminalCommands } from '../model/index.ts'
 import { attachInput } from './input/index.ts'
 import type { TerminalScreen } from './screen/index.ts'
 import { TerminalViewport } from './screen/viewport.ts'
@@ -12,17 +12,15 @@ interface TerminalViewOptions {
   ui: Pick<UI, 'confirm' | 'toast'>
 }
 
-/** The screen reads these from the model. A value that did not change is not applied again: a font redraws everything. */
-function followAppearance(screen: TerminalScreen, model: TerminalCommands) {
-  let applied: TerminalSnapshot | undefined
+const font = 'Monaco'
+
+/** A size that did not change is not applied again: a font redraws everything. */
+function followFontSize(screen: TerminalScreen, model: TerminalCommands) {
+  let applied: number | undefined
   function apply() {
-    const next = model.getSnapshot()
-    const { settings, fontSize } = next
-    const isSameFont = applied?.settings.font === settings.font && applied.fontSize === fontSize
-    if (!isSameFont) screen.setFont(settings.font, fontSize)
-    if (applied?.settings.colors !== settings.colors) screen.setTheme(settings.colors)
-    screen.setBrightDimText(settings.brightenDimText)
-    applied = next
+    const { fontSize } = model.getSnapshot()
+    if (fontSize !== applied) screen.setFont(font, fontSize)
+    applied = fontSize
   }
   apply()
   return model.subscribe(apply)
@@ -55,11 +53,10 @@ export function mountTerminal({ root, model, ui }: TerminalViewOptions): Compone
       onBytes: commands.bytes, clear: commands.clear, setFontSize: commands.setFontSize,
       find: () => search.open(), notify,
       fontSize: () => model.getSnapshot().fontSize,
-      copyOnSelect: () => model.getSnapshot().settings.copyOnSelect,
       confirmPaste: () => ui.confirm({ title: '粘贴多行内容？', body: '每一行都会马上执行。', accept: '粘贴' }),
     })
     const cleanup = [
-      followAppearance(screen, model), followFocus(screen.element, commands), model.attach(screen),
+      followFontSize(screen, model), followFocus(screen.element, commands), model.attach(screen),
       () => search.dispose(), () => input.dispose(),
     ]
     return () => { for (const dispose of cleanup) dispose() }

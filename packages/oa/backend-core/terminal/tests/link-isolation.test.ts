@@ -6,8 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { alive, readProcesses, signal } from '@openatelier/backend-core-guard'
 import { readEndpoints } from '../src/host/records.ts'
 import type { TerminalLink } from '../src/link/index.ts'
-import { linkFixture, readColor, until } from './link-fixture.ts'
-import { palette } from './screen-helpers.ts'
+import { linkFixture, until } from './link-fixture.ts'
 
 async function holdHangup(app: Awaited<ReturnType<typeof linkFixture>>, link: TerminalLink, id: string) {
   const shell = await app.shell(id)
@@ -77,7 +76,7 @@ test('restoring the last ID during irreversible close starts one replacement on 
   }
 })
 
-test('after handshake a stalled old host does not block either broadcast to the current host', async (t) => {
+test('after handshake a stalled old host does not block the saved tabs of the current host', async (t) => {
   const app = await linkFixture(t)
   const prior = await app.open('a', ['old'])
   await prior.create(app.options('old'))
@@ -89,21 +88,16 @@ test('after handshake a stalled old host does not block either broadcast to the 
   assert.ok(worker && signal(worker, 'SIGSTOP'))
   try {
     const saved = app.save(['old']).then(() => 'saved')
-    const changed = link.setPalette({ ...palette, background: '#804030' }).then(() => 'palette')
-    const both = Promise.all([saved, changed])
-    assert.deepEqual(await Promise.race([both, delay(1500, null, { ref: false })]), ['saved', 'palette'])
+    assert.equal(await Promise.race([saved, delay(1500, null, { ref: false })]), 'saved')
     assert.ok(!link.getSnapshot().some(item => item.id === 'new'))
     assert.equal((await link.create(app.options('more'))).state, 'running')
     await app.save(['new', 'more'])
-    await link.setPalette({ ...palette, background: '#123456' })
     await app.save(['old', 'more'])
-    await readColor(link, app, 'more')
   } finally {
     assert.ok(signal(worker, 'SIGCONT'))
   }
   await until(() => link.getSnapshot().some(item => item.id === 'old'))
   assert.deepEqual(new Set(link.getSnapshot().map(item => item.id)), new Set(['old', 'more']))
-  await readColor(link, app, 'old')
 })
 
 test('the late hello roster is never published after the saved tabs changed', async (t) => {

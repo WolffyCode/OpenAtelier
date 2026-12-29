@@ -1,4 +1,5 @@
-import { terminalFontSize } from '@openatelier/contracts-backend'
+/** Pixels. A tab can be zoomed between the two ends. */
+export const fontSizes = { default: 12, min: 8, max: 32 }
 
 /**
  * What a terminal tab remembers in its canvas record. The tab id is the terminal id, and a name given by the user
@@ -7,16 +8,16 @@ import { terminalFontSize } from '@openatelier/contracts-backend'
 export interface TerminalTabState {
   /** Absolute directory of the last shell. Absent: the home directory. */
   cwd?: string
-  /** Absolute path of the shell to start. Absent: the one in the settings. */
+  /** Absolute path of the shell to start. Absent: the shell of the account. */
   shell?: string
-  /** Size set in this tab alone. Absent: the size in the settings. */
+  /** Size set in this tab alone. Absent: the default size. */
   fontSize?: number
 }
 
 const isAbsolutePath = (value: unknown): value is string => typeof value === 'string' && value.startsWith('/')
 
 function isFontSize(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= terminalFontSize.min && value <= terminalFontSize.max
+  return typeof value === 'number' && Number.isInteger(value) && value >= fontSizes.min && value <= fontSizes.max
 }
 
 /**

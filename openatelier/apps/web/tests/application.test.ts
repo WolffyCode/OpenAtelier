@@ -138,9 +138,6 @@ test('双击打开、再双击还是那一份，终端能用，坏输入只断�
   await plugins.invoke('oa:terminal.rename', { id: 'two', title: '' })
   await until(() => list.find('two')?.title === 'usr')
   await assert.rejects(plugins.invoke('oa:terminal.rename', { id: 'absent', title: '' }), { code: 'oa:error.not-found' })
-  const { shells } = await plugins.invoke('oa:terminal.shells', {}) as { shells: string[] }
-  assert.ok(shells.includes('/bin/zsh'))
-  assert.equal((await plugins.invoke('oa:terminal.fonts', {}) as string[])[0], 'Monaco')
 
   one.type('nohup sleep 100 & sleep 200')
   await until(() => list.find('one')?.program === 'nohup sleep 100 & sleep 200')

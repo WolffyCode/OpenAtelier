@@ -1,11 +1,11 @@
 import {
-  terminalApis, terminalDefaults, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalSettings, type TerminalUp,
+  terminalApis, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalUp,
 } from '@openatelier/contracts-backend'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import type { Business } from '@openatelier/frontend-plugin-kernel'
 import type { Roster } from './roster.ts'
 import { canRetry, retryMs } from './retry.ts'
-import { readTabState, type TerminalTabState } from './state.ts'
+import { fontSizes, readTabState, type TerminalTabState } from './state.ts'
 
 /** Another window that shows the terminal has this long to close the tab before this one does. */
 const ownerCloseMs = 1000
@@ -21,8 +21,7 @@ export interface TerminalViewer {
 export interface TerminalSnapshot {
   /** Null before the shell exists, and while the connection is down. */
   info: TerminalInfo | null
-  settings: TerminalSettings
-  /** The size of this tab, or else the one in the settings. */
+  /** The size of this tab, or else the default. */
   fontSize: number
 }
 
@@ -50,14 +49,13 @@ export class TerminalModel {
     enter: () => this.setFocused(true),
     leave: () => this.setFocused(false),
     clear: () => this.send({ type: 'clear' }),
-    /** Null follows the settings again. */
+    /** Null returns to the default. */
     setFontSize: (size: number | null) => this.setFontSize(size),
   }
 
   private readonly id: string
   private readonly host: TerminalHost
   private readonly listeners = new Set<() => void>()
-  private readonly settings = terminalDefaults
   private state: TerminalTabState
   private name: string
   /** The name the backend has. Undefined after a failed rename. */
@@ -152,8 +150,7 @@ export class TerminalModel {
   get needsAttention() { return this.host.roster.get(this.id)?.attention ?? false }
 
   private read(): TerminalSnapshot {
-    const { settings } = this
-    return { info: this.host.roster.get(this.id) ?? null, settings, fontSize: this.state.fontSize ?? settings.fontSize }
+    return { info: this.host.roster.get(this.id) ?? null, fontSize: this.state.fontSize ?? fontSizes.default }
   }
 
   private publish() {

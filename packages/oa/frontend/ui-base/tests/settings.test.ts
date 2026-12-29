@@ -33,12 +33,3 @@ test('nearest valid step is stable at decimal ties and non-aligned upper bounds'
   assert.equal(numberValue('6', 0, { min: 0, max: 7, step: 3 }, 1), 6)
   assert.equal(numberValue('0.3', 0, { min: 0, max: 0.3, step: 0.1 }), 0.3)
 })
-
-test('the buttons can move by more than the accuracy of a typed number', () => {
-  const lines = { min: 1000, max: 50_000, jump: 1000 }
-  assert.equal(numberValue('12345', 10_000, lines), 12345)
-  assert.equal(numberValue('12345', 10_000, lines, 1), 13345)
-  assert.equal(numberValue('1500', 10_000, lines, -1), 1000)
-  assert.equal(numberValue('49500', 10_000, lines, 1), 50_000)
-  assert.equal(numberValue('0.5', 0, { min: 0, max: 2, step: 0.1, jump: 0.5 }, 1), 1)
-})

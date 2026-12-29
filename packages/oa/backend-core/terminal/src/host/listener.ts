@@ -93,7 +93,6 @@ class Peer {
       case 'hello':
         this.registry.setPalette(command.palette)
         return this.registry.setTabs(command.tabs)
-      case 'palette': return this.registry.setPalette(command.palette)
       case 'tabs': return this.registry.setTabs(command.tabs)
       case 'create': return this.registry.create(command.options, command.full)
       case 'rename': return this.registry.get(command.id).rename(command.title)

@@ -1,6 +1,6 @@
-import { terminalFontSize } from '@openatelier/contracts-backend'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { Terminal } from '@xterm/xterm'
+import { fontSizes } from '../../model/state.ts'
 import type { TerminalScreen } from '../screen/index.ts'
 import { optionSequence } from './option.ts'
 import { observeImeCommits } from './ime.ts'
@@ -9,7 +9,6 @@ interface InputCommands {
   onBytes(bytes: string): void
   fontSize(): number
   setFontSize(size: number | null): void
-  copyOnSelect(): boolean
   clear(): void
   find(): void
   confirmPaste(): Promise<boolean>
@@ -27,7 +26,7 @@ function bindCommands(root: HTMLElement, commands: InputCommands, signal: AbortS
   ])
   function changeSize(delta: number) {
     const size = commands.fontSize() + delta
-    if (size >= terminalFontSize.min && size <= terminalFontSize.max) commands.setFontSize(size)
+    if (size >= fontSizes.min && size <= fontSizes.max) commands.setFontSize(size)
   }
   root.addEventListener('keydown', (event) => {
     if (!event.metaKey || event.altKey || event.shiftKey || event.ctrlKey || event.isComposing) return
@@ -120,7 +119,7 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
     const text = terminal.getSelection()
     if (text) void navigator.clipboard.writeText(text).catch(() => commands.notify('没有复制成功'))
   }
-  bindSelection(terminal, () => { if (commands.copyOnSelect()) copy() }, signal)
+  bindSelection(terminal, copy, signal)
   bindCommands(view.element, commands, signal)
   const handleKey = keyboard(terminal, copy)
   terminal.attachCustomKeyEventHandler(event => ime(event) && handleKey(event))
