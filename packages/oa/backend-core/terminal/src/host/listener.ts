@@ -67,12 +67,13 @@ class Peer {
 
   publish(roster: Roster) {
     if (!this.authenticated) return
+    // Whoever sees a stream end looks in the roster for the reason.
+    this.send(roster)
     for (const [stream, { session }] of this.streams) {
       const { id, state } = session.info
       if (state === 'running' && (roster.hidden.includes(id) || roster.items.some(item => item.id === id))) continue
       this.end(stream, session)
     }
-    this.send(roster)
   }
 
   private async request(request: TerminalRequest) {
