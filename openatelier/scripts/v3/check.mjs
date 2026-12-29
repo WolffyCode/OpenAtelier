@@ -247,7 +247,8 @@ const packages = {
     fileImports: {
       'src/start.ts': ['node:child_process', contract, './application.ts'],
       'src/application.ts': ['node:url', configuration + '/root', guard, './version.ts'],
-      'src/backend.ts': ['node:fs', 'node:path', 'node:util', guard, './server.ts'],
+      'src/reports.ts': ['node:fs', 'node:path', 'node:util'],
+      'src/backend.ts': [guard, './reports.ts', './server.ts'],
       'src/version.ts': ['node:fs'],
       'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, plugin, './official/backend.ts', './capabilities.ts', './static.ts'],
       'src/official/backend.ts': [chat + '/manifest'],

@@ -228,9 +228,11 @@ test('终端进程被强杀：先说不知道，再给空名册；重开时印�
   assert.doesNotMatch(output, /意外退出/)
 })
 
-test('登录配置写坏了：终端留着，画面里说明原因，后台日志记一行，不带配置里的内容', async (t) => {
+test('登录配置写坏了：终端留着，画面里说明原因，后台日志记一行，不带密钥、登录地址和配置里的内容', async (t) => {
   const app = await application(t, 'print -u2 SECRET-IN-STARTUP\nexit 3\n')
-  const page = await app.signIn((await app.open()).address)
+  process.env.EXAMPLE_API_KEY = 'SECRET-IN-ENVIRONMENT'
+  const { address } = await app.open()
+  const page = await app.signIn(address)
   const list = roster(page)
   await until(() => list.latest)
   await page.plugins.invoke('oa:terminal.create', terminal('one'))
@@ -240,7 +242,7 @@ test('登录配置写坏了：终端留着，画面里说明原因，后台日�
   assert.equal(await one.ended, 'oa:error.unavailable')
   const log = readFileSync(join(app.dataRoot, 'logs', 'backend.log'), 'utf8')
   assert.match(log, /^\d{4}-\S+Z OpenAtelier: 无法读取登录环境/m)
-  assert.ok(!log.includes('SECRET'))
+  assert.ok(!log.includes('SECRET') && !log.includes('synthetic-') && !log.includes(new URL(address).hash.split('=')[1]!))
 })
 
 test('起不来时说出原因，不留看守', async (t) => {
