@@ -53,7 +53,10 @@ after(async () => {
 export async function openPage() {
   const page = await browser.newPage({ viewport: { width: 871, height: 616 }, deviceScaleFactor: 2 })
   const response = await page.goto(address)
-  if (!response?.headers()['content-security-policy']?.includes("style-src 'self'")) throw new Error('Missing style policy')
+  const policy = response?.headers()['content-security-policy']?.split('; ')
+  for (const directive of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "img-src 'self'"]) {
+    if (!policy?.includes(directive)) throw new Error('Unexpected page policy: ' + policy)
+  }
   await page.evaluate(() => { document.body.style.height = '100vh' })
   const symbols = process.env.TERMINAL_SYMBOLS
   if (symbols) {

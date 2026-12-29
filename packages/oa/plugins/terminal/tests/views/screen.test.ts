@@ -2,18 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
 import { capture, openPage } from '../browser.ts'
-import { recordings } from '../recordings.ts'
-
-function count(image: PNG, color: string, x: number, y: number, width: number, height: number) {
-  const rgb = Number.parseInt(color, 16)
-  let total = 0
-  for (let row = y; row < y + height; row++) {
-    for (let col = x; col < x + width; col++) {
-      if (image.data.readUIntBE((row * image.width + col) * 4, 3) === rgb) total++
-    }
-  }
-  return total
-}
+import { count } from '../pixels.ts'
 
 // Red ranges from zero on the background to 131 on a fully covered foreground pixel.
 function ink(image: PNG, row: number, col: number, cells: number) {
@@ -73,17 +62,20 @@ for (const gpu of [true, false]) {
       const sample = 'Claude Code 终端测试'
       await view.output(queries.map(query => '\x1b' + query).join('') + strip + '\r\n\x1b[1m' + strip +
         '\r\n\x1b[0m████\r\nWORD    W\r\n' + sample + '\r\n\x1b[1m' + sample + '\x1b[0m\x1b[4;9H')
-      view.terminal.select(0, 3, 4)
+      view.terminal.select(0, 3, 6)
       await window.nextFrame()
       await window.nextFrame()
+      const style = getComputedStyle(view.element)
+      const padding = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft]
       const grid = document.querySelector('.xterm-screen')!.getBoundingClientRect()
-      return { replies, sizes, grid: [grid.x, grid.y, grid.width, grid.height],
+      return { replies, sizes, padding, grid: [grid.x, grid.y, grid.width, grid.height],
         gpu: !!document.querySelector('canvas'), blink: view.terminal.options.cursorBlink }
     }, gpu)
     assert.equal(details.gpu, gpu)
     assert.deepEqual(details.replies, [])
     assert.deepEqual(details.sizes, [[123, 36]])
     assert.deepEqual(details.grid, [5, 2, 861, 612])
+    assert.deepEqual(details.padding, ['2px', '5px', '2px', '5px'])
     assert.equal(details.blink, false)
     const image = PNG.sync.read(await capture(page, 'colors-' + renderer))
     const colors = '073642 dc322f 859900 b58900 268bd2 d33682 2aa198 eee8d5 335e69 cb4b16 586e75 657b83 839496 6c71c4 93a1a1 fdf6e3'.split(' ')
@@ -102,8 +94,10 @@ for (const gpu of [true, false]) {
     }
     assert.equal(count(image, '002b36', 0, 0, 1742, 4), 1742 * 4)
     assert.ok(pixels('839496', 0, 2, 4) > 0)
-    for (const color of ['073642', '93a1a1']) assert.ok(pixels(color, 0, 3, 4) > 0, 'selection ' + color)
-    for (const color of ['839496', '073642']) assert.ok(pixels(color, 8, 3, 1) > 0, 'cursor ' + color)
+    assert.equal(pixels('073642', 4, 3, 2), 2 * 14 * 34)
+    assert.ok(pixels('93a1a1', 0, 3, 4) > 0)
+    assert.ok(pixels('839496', 8, 3, 1) > 14 * 34 / 2)
+    assert.ok(pixels('073642', 8, 3, 1) > 0)
     await page.evaluate(async () => { window.screenView.terminal.blur(); await window.nextFrame(); await window.nextFrame() })
     const blurred = PNG.sync.read(await page.screenshot())
     assert.ok(count(blurred, '002b36', 122, 106, 14, 34) > 0)
@@ -111,141 +105,7 @@ for (const gpu of [true, false]) {
   })
 }
 
-test('WebGL unavailable: show the same text and colors without extra controls', async (t) => {
-  const page = await openPage()
-  t.after(() => page.close())
-  const warnings: string[] = []
-  page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()) })
-  const result = await page.evaluate(async () => {
-    const getContext = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = new Proxy(getContext, {
-      apply(target, receiver, args) { return args[0] === 'webgl2' ? null : Reflect.apply(target, receiver, args) },
-    })
-    const view = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize() {} })
-    await view.output('\x1b[31mFALLBACK\x1b[0m')
-    const text = document.querySelector('.xterm-rows span')!
-    return [text.textContent, getComputedStyle(text).color, document.querySelectorAll('button,canvas').length]
-  })
-  assert.deepEqual(result, ['FALLBACK', 'rgb(220, 50, 47)', 0])
-  assert.ok(warnings.some(message => message.includes('WebGL')))
-})
-
-for (const [name, recording] of Object.entries(recordings)) {
-  test(`real output: ${name}`, async (t) => {
-    const page = await openPage()
-    t.after(() => page.close())
-    const result = await page.evaluate(async ({ cols, rows, raw }) => {
-      const sent: string[] = []
-      const view = new window.TerminalScreen(document.body, { gpu: true, onText: text => sent.push(text), onSize() {} })
-      view.terminal.focus()
-      await view.output('obsolete content')
-      await view.screen(cols, rows, raw)
-      const buffer = view.terminal.buffer.active
-      const lines = Array.from({ length: rows }, (_, i) => buffer.getLine(buffer.viewportY + i)!.translateToString(true))
-      return { lines, sent, family: view.terminal.options.fontFamily, size: view.terminal.options.fontSize }
-    }, recording)
-    const image = PNG.sync.read(await capture(page, name))
-    const markers: Record<string, [number, string]> = { shell: [14, '刚登录的会话有效'], dev: [6, '127.0.0.1:8787'],
-      ask: [28, 'Do you want to proceed?'], work: [10, 'SESSION_TTL'], done: [5, 'SESSION_TTL'] }
-    const [row, marker] = markers[name]!
-    // DECSET 1004 requests a focus notification, not a device query.
-    assert.deepEqual(result.sent, ['ask', 'work', 'done'].includes(name) ? ['\x1b[I'] : [])
-    assert.ok(result.lines[row]?.includes(marker))
-    assert.ok(!result.lines.join('').includes('obsolete content'))
-    assert.ok(result.family?.startsWith('"Monaco"'))
-    assert.equal(result.size, 12)
-    assert.deepEqual([image.width, image.height], [1742, 1232])
-    assert.ok(count(image, '002b36', 0, 0, image.width, image.height) > image.width * image.height / 2)
-    assert.ok(count(image, '839496', 0, 0, image.width, image.height) > 0)
-  })
-}
-
-test('four terminals at 57% keep the terminal background on all edges', async (t) => {
-  const page = await openPage()
-  t.after(() => page.close())
-  await page.setViewportSize({ width: 1008, height: 720 })
-  const scenes = [recordings.done, recordings.ask, recordings.dev, recordings.shell]
-  await page.evaluate(async (scenes) => {
-    document.body.style.backgroundColor = '#21252b'
-    await Promise.all(scenes.map(async ({ cols, rows, raw }, i) => {
-      const host = document.createElement('div')
-      host.style.cssText = `position:absolute;left:${i % 2 * 504 + 4}px;top:${Math.floor(i / 2) * 360 + 4}px;width:871px;height:616px;transform:scale(.57);transform-origin:top left`
-      document.body.append(host)
-      const view = new window.TerminalScreen(host, { gpu: true, onText() {}, onSize() {} })
-      await view.screen(cols, rows, raw)
-    }))
-    await window.nextFrame()
-  }, scenes)
-  const image = PNG.sync.read(await capture(page, 'four-57'))
-  for (let i = 0; i < scenes.length; i++) {
-    const x = i % 2 * 1008 + 8
-    const y = Math.floor(i / 2) * 720 + 8
-    assert.ok(count(image, '839496', x, y, 992, 702) > 0)
-    for (const edge of [x + 1, x + 991]) assert.equal(count(image, '002b36', edge, y + 1, 1, 700), 700)
-    for (const edge of [y + 1, y + 700]) assert.equal(count(image, '002b36', x + 1, edge, 990, 1), 990)
-  }
-})
-
-test('50 MiB in one write, measured through the final rendered frame', async (t) => {
-  const page = await openPage()
-  t.after(() => page.close())
-  const result = await page.evaluate(async () => {
-    const view = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize() {} })
-    await view.screen(123, 36, '')
-    const size = 50 * 1024 * 1024
-    const row = '\x1b[32mserver\x1b[0m src/session.ts \x1b[1mfunction\x1b[0m handle(request) { return next(request) } // 中文注释\r\n'
-    const lineSize = new TextEncoder().encode(row).length
-    const end = '\r\nEND'
-    const data = row.repeat(Math.floor((size - end.length) / lineSize)) + '.'.repeat((size - end.length) % lineSize) + end
-    const bytes = new TextEncoder().encode(data).length
-    let frames = 0
-    let worst = 0
-    let paints = 0
-    view.terminal.onRender(() => { paints++ })
-    // End fixture allocation and initial layout before the first write.
-    await window.nextFrame()
-    const start = await window.nextFrame()
-    let previous = start
-    let finished = false
-    const write = view.output(data).then(() => { finished = true })
-    do {
-      const now = await window.nextFrame()
-      worst = Math.max(worst, now - previous)
-      previous = now
-      frames++
-    } while (!finished)
-    await write
-    const buffer = view.terminal.buffer.active
-    return { bytes, frames, paints, worst, ms: previous - start, history: buffer.baseY,
-      last: buffer.getLine(buffer.length - 1)!.translateToString(true) }
-  })
-  console.log('bulk', result)
-  assert.equal(result.bytes, 50 * 1024 * 1024)
-  assert.equal(result.last, 'END')
-  assert.equal(result.history, 10000)
-  assert.ok(result.paints > 1)
-  assert.ok(result.worst <= 50)
-})
-
-test('a lost GPU leaves the same screen and an active DOM renderer', async (t) => {
-  const page = await openPage()
-  t.after(() => page.close())
-  await page.evaluate(async () => {
-    const view = window.screenView = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize() {} })
-    await view.output('before ')
-    const canvas = document.querySelector<HTMLCanvasElement>('.xterm-screen > canvas:not([class])')!
-    canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext()
-  })
-  await page.locator('.xterm-rows').waitFor()
-  const row = await page.evaluate(async () => {
-    await window.screenView.output('\x1b[38;2;128;129;130mafter')
-    const line = document.querySelector('.xterm-rows > div')!
-    return [line.textContent?.trimEnd(), getComputedStyle(line.querySelector('span[style]')!).color]
-  })
-  assert.deepEqual(row, ['before after', 'rgb(128, 129, 130)'])
-})
-
-test('an 80 by 24 surface reports its initial size and batches ordered writes before acknowledging', async (t) => {
+test('an 80 by 24 surface reports its initial size and batches ordered writes in one processing queue', async (t) => {
   const page = await openPage()
   t.after(() => page.close())
   await page.setViewportSize({ width: 570, height: 412 })
@@ -253,18 +113,18 @@ test('an 80 by 24 surface reports its initial size and batches ordered writes be
     const sizes: number[][] = []
     const view = new window.TerminalScreen(document.body, { gpu: false, onText() {}, onSize: (cols, rows) => sizes.push([cols, rows]) })
     let paints = 0
-    const acknowledged: number[] = []
+    const processed: boolean[] = []
     view.terminal.onRender(() => paints++)
-    const writes = Array.from('hello world!', letter => view.output(letter).then(() => acknowledged.push(paints)))
+    const writes = Array.from('hello world!', letter => view.output(letter).then(ok => processed.push(ok)))
     await Promise.all(writes)
     const text = document.querySelector('.xterm-rows > div')!.textContent?.trimEnd()
     view.dispose()
-    return { sizes, paints, acknowledged, text, sheets: document.adoptedStyleSheets.length, children: document.body.childElementCount }
+    return { sizes, paints, processed, text, sheets: document.adoptedStyleSheets.length, children: document.body.childElementCount }
   })
   assert.deepEqual(result.sizes, [[80, 24]])
   assert.equal(result.text, 'hello world!')
-  assert.ok(result.acknowledged.every(n => n > 0))
-  assert.ok(result.paints < result.acknowledged.length)
+  assert.deepEqual(result.processed, Array.from('hello world!', () => true))
+  assert.ok(result.paints < result.processed.length)
   assert.equal(result.children, 0)
   assert.equal(result.sheets, 0)
 })
@@ -344,3 +204,62 @@ for (const gpu of [true, false]) {
     }
   })
 }
+
+for (const gpu of [true, false]) {
+  test(`${gpu ? 'webgl' : 'dom'}: mixed color requests keep settings, suppress replies and allow typing`, async (t) => {
+    const page = await openPage()
+    t.after(() => page.close())
+    await page.evaluate(async (gpu) => {
+      const sent: string[] = []
+      const view = new window.TerminalScreen(document.body, { gpu, onText: text => sent.push(text), onSize() {} })
+      Object.assign(window, { sent })
+      view.terminal.focus()
+      await view.output('\x1b]4;1;#01fe02;2;?;3;#1234ff\x07\x1b[31m████\x1b[33m████\x1b[0m')
+      await view.output('\x1b]10;#fe0102;?;#aabbcc\x07████')
+    }, gpu)
+    const image = PNG.sync.read(await page.screenshot())
+    for (const [i, color] of ['01fe02', '1234ff', 'fe0102'].entries()) {
+      assert.ok(count(image, color, 10 + i * 56, 4, 56, 34) > 500, color)
+    }
+    assert.ok(count(image, 'aabbcc', 178, 4, 14, 34) > 250)
+    await page.keyboard.press('x')
+    assert.deepEqual(await page.evaluate(() => Reflect.get(window, 'sent')), ['x'])
+  })
+
+  test(`${gpu ? 'webgl' : 'dom'}: flow control advances across synchronized output`, async (t) => {
+    const page = await openPage()
+    t.after(() => page.close())
+    const held = await page.evaluate(async (gpu) => {
+      const view = window.screenView = new window.TerminalScreen(document.body, { gpu, onSize() {}, onText() {} })
+      await view.output('S')
+      await window.nextFrame()
+      let paints = 0
+      view.terminal.onRender(() => paints++)
+      const processed = await view.output('\x1b[?2026hHELD')
+      return [processed, paints, view.terminal.buffer.active.getLine(0)?.translateToString(true)]
+    }, gpu)
+    assert.deepEqual(held, [true, 0, 'SHELD'])
+    const before = PNG.sync.read(await page.screenshot())
+    assert.equal(count(before, '002b36', 38, 4, 42, 34), 42 * 34)
+    assert.ok(await page.evaluate(() => window.screenView.output('\x1b[?2026l')))
+    const after = PNG.sync.read(await page.screenshot())
+    assert.ok(count(after, '839496', 38, 4, 42, 34) > 0)
+    assert.ok(await page.evaluate(() => window.screenView.output('\x1b[0m')))
+  })
+}
+
+test('non-integral surface preserves all four margins and remaining space', async (t) => {
+  const page = await openPage()
+  t.after(() => page.close())
+  await page.setViewportSize({ width: 877, height: 632 })
+  const info = await page.evaluate(async () => {
+    let measured: number[] = []
+    const view = new window.TerminalScreen(document.body, {
+      gpu: true, onSize: (cols, rows) => { measured = [cols, rows] }, onText() {},
+    })
+    await view.size(measured[0]!, measured[1]!)
+    const rect = view.element.querySelector('.xterm-screen')!.getBoundingClientRect()
+    return [...measured, rect.x, rect.y, innerWidth - rect.right, innerHeight - rect.bottom]
+  })
+  assert.deepEqual(info, [123, 36, 5, 2, 11, 18])
+})

@@ -82,7 +82,12 @@ export class TerminalScreen {
     this.options.onSize(cols, rows)
   }
 
-  /** @param cols - Host columns. @param rows - Host rows. @param text - Serialized history and screen. @returns Paint completion. */
+  /**
+   * @param cols - Host columns.
+   * @param rows - Host rows.
+   * @param text - Serialized history and screen.
+   * @returns Whether parsing and a frame opportunity completed before disposal.
+   */
   screen(cols: number, rows: number, text: string) {
     this.pending = this.pending.then(() => {
       if (this.disposed) return
@@ -100,14 +105,15 @@ export class TerminalScreen {
     return this.pending
   }
 
-  /** @param text - Ordered program output. @returns Paint completion. */
+  /** @param text - Ordered program output. @returns Whether parsing and a frame opportunity completed before disposal. */
   output(text: string) {
-    this.pending = this.pending.then(() => this.draw(text))
-    // Parsing the next block need not wait for the frame shared by both blocks.
-    return this.pending.then(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+    this.pending = this.pending.then(() => this.parseOutput(text))
+    // DECSET 2026 can hold painting until the next block. Flow control cannot wait for onRender.
+    const processed = this.pending.then(() => new Promise<boolean>(resolve => requestAnimationFrame(() => resolve(!this.disposed))))
+    return processed
   }
 
-  private async draw(text: string) {
+  private async parseOutput(text: string) {
     // xterm yields between writes, not inside a single write. Keep a large replay interruptible.
     const chunk = 64 * 1024
     for (let offset = 0; offset < text.length; offset += chunk) {

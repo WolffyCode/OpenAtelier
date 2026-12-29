@@ -8,5 +8,15 @@ export function silenceQueries(terminal: Terminal) {
     { intermediates: '$', final: 'p' }, { prefix: '?', intermediates: '$', final: 'p' },
   ]) parser.registerCsiHandler(id, () => true)
   parser.registerDcsHandler({ intermediates: '$', final: 'q' }, () => true)
-  for (const id of [4, 10, 11, 12]) parser.registerOscHandler(id, data => data.split(';').includes('?'))
+  // A single OSC may both set and query colors. xterm 6.0 ignores empty specs without shifting later slots.
+  const setters = { 4: 'setOrReportIndexedColor', 10: 'setOrReportFgColor', 11: 'setOrReportBgColor', 12: 'setOrReportCursorColor' } as const
+  type Setter = (typeof setters)[keyof typeof setters]
+  const input = (terminal as Terminal & { _core: { _inputHandler: Record<Setter, (data: string) => boolean> } })._core._inputHandler
+  for (const [id, setter] of Object.entries(setters)) {
+    parser.registerOscHandler(Number(id), (data) => {
+      const specs = data.split(';')
+      if (!specs.includes('?')) return false
+      return input[setter](specs.map(value => value === '?' ? '' : value).join(';'))
+    })
+  }
 }
