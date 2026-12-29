@@ -18,6 +18,8 @@ export type TerminalUp =
   | { type: 'bytes'; bytes: string }
   | { type: 'size'; cols: number; rows: number }
   | { type: 'enter' }
+  // End this viewer's attention without giving up its size ownership.
+  | { type: 'leave' }
   | { type: 'clear' }
   | { type: 'processed'; sequence: number }
 
