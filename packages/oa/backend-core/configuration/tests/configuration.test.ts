@@ -11,13 +11,14 @@ function fixture(t: TestContext) {
   const dataRoot = join(root, 'data')
   const workspacePath = join(root, 'workspace')
   for (const path of [dataRoot, workspacePath]) mkdirSync(path, { mode: 0o700 })
-  return { dataRoot, workspacePath, executablePath: '/usr/bin', providers: [{ id: 'claude', family: 'claude', model: null }] }
+  process.env.OA_DATA_ROOT = dataRoot
+  return { workspacePath, executablePath: '/usr/bin', providers: [{ id: 'claude', family: 'claude', model: null }] }
 }
 
 test('the public summary contains no launch environment or data directory', (t) => {
   const options = fixture(t)
   const { config } = readConfiguration(options)
-  assert.deepEqual(config.environment, { HOME: join(options.dataRoot, 'home'), PATH: realpathSync('/usr/bin') })
+  assert.deepEqual(config.environment, { HOME: join(process.env.OA_DATA_ROOT!, 'home'), PATH: realpathSync('/usr/bin') })
   assert.deepEqual(summarize(config, 'server', 'workspace', new Set()), {
     status: 'oa:ready', instanceId: 'server', workspace: { id: 'workspace', cwd: options.workspacePath },
     providers: [{ id: 'claude', family: 'claude', model: null, available: false }],
@@ -40,10 +41,10 @@ test('rejects options outside the local launch policy', (t) => {
 test('rejects shared data, overlapping directories and a linked provider home', (t) => {
   const options = fixture(t)
   const forbidden = { code: 'oa:error.forbidden' }
-  assert.throws(() => readConfiguration({ ...options, workspacePath: options.dataRoot }), forbidden)
-  chmodSync(options.dataRoot, 0o755)
+  assert.throws(() => readConfiguration({ ...options, workspacePath: process.env.OA_DATA_ROOT! }), forbidden)
+  chmodSync(process.env.OA_DATA_ROOT!, 0o755)
   assert.throws(() => readConfiguration(options), forbidden)
-  chmodSync(options.dataRoot, 0o700)
-  symlinkSync(options.workspacePath, join(options.dataRoot, 'home'))
+  chmodSync(process.env.OA_DATA_ROOT!, 0o700)
+  symlinkSync(options.workspacePath, join(process.env.OA_DATA_ROOT!, 'home'))
   assert.throws(() => readConfiguration(options), forbidden)
 })

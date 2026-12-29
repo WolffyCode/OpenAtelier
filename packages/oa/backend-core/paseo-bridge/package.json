@@ -12,11 +12,11 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
+  "devDependencies": { "@openatelier/backend-core-layout": "workspace:*" },
   "dependencies": {
     "@getpaseo/protocol": "0.22.4",
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/backend-core-configuration": "workspace:*",
-    "@openatelier/backend-core-layout": "workspace:*",
     "@openatelier/paseo-service-runtime": "workspace:*"
   }
 }

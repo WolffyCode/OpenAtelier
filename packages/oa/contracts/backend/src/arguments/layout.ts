@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../schema.ts'
 import { methods } from '../methods.ts'
 import { layoutWrite } from '../document.ts'
 

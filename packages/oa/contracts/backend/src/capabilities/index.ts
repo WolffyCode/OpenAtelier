@@ -1,6 +1,4 @@
-import { chat } from './chat.ts'
-import { layout } from './layout.ts'
-import type { Backend } from '../types.ts'
+export { capabilities } from '../methods.ts'
 
 export interface Source<Value> {
   getSnapshot(): Value
@@ -13,6 +11,5 @@ export type Open<Args, In, Out> = (args: Args, out: {
   readonly buffered: number
 }) => { receive(value: In): void; closed(): void }
 
-export type Capability = { kind: 'own' | 'watch' | 'feed' | 'duplex'; write?: true; target?: (value: never) => string }
+export type Capability = { id: string; kind: 'own' | 'watch' | 'feed' | 'duplex'; write?: true; target?: (value: never) => string }
 export type CapabilityTable = Readonly<Record<string, Capability>>
-export const capabilities = Object.freeze({ ...chat, ...layout } satisfies Record<keyof Backend, Capability>)

@@ -1,9 +1,6 @@
-import { z } from 'zod'
+import { z, id, agent } from '../schema.ts'
 import { methods } from '../methods.ts'
 import { providerId } from '../providers.ts'
-
-const id = z.string().min(1).max(256).regex(/^[^\s\p{Cc}]+$/u)
-const agent = z.uuid()
 
 const text = z.string().max(1_048_576).refine(value => value.trim().length > 0)
 const cursor = z.strictObject({ epoch: id, seq: z.int().nonnegative() })

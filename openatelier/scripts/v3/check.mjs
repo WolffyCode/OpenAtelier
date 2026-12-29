@@ -55,10 +55,12 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
+const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
   'contracts/backend': {
     name: contract,
+    exports: { ...entry, './arguments': { types: './lib/arguments/index.d.ts', default: './lib/arguments/index.js' } },
     dependencies: { zod: '4.6.7', [plugin]: 'workspace:*' },
     devDependencies: official,
     imports: ['zod',plugin],
@@ -83,8 +85,9 @@ const packages = {
     test: 'vitest run --maxWorkers=2',
   },
   'backend-core/configuration': {
-    fileImports: { 'src/codex.ts': ['node:child_process'] },
+    fileImports: { 'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'] },
     name: configuration,
+    exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
     imports: ['node:fs', 'node:path', contract, 'zod'],
     tests: [...nodeTests, 'node:fs', 'node:path'],
@@ -99,11 +102,12 @@ const packages = {
   },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*', [layout]: 'workspace:*',
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*',
       '@getpaseo/protocol': official['@getpaseo/protocol'] },
     fileImports: { 'src/history.ts': ['@getpaseo/protocol/agent-labels'] },
-    imports: [contract, runtime, configuration, layout],
-    tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
+    devDependencies: { [layout]: 'workspace:*' },
+    imports: [contract, runtime, configuration],
+    tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout],
     fixtures: ['tests/provider.mjs'],
     test,
   },
@@ -131,7 +135,7 @@ const packages = {
       [contract]: 'workspace:*', [plugin]: 'workspace:*', [manager]: 'workspace:*', [pluginRuntime]: 'workspace:*', ws: '8.23.2',
     },
     devDependencies: { [backendClient]: 'workspace:*', '@types/ws': '8.18.1' },
-    imports: [...files, 'node:http', 'node:net', 'node:os', 'ws', contract, plugin, manager, pluginRuntime],
+    imports: [...files, 'node:http', 'node:net', 'node:os', 'ws', contract, contract + '/arguments', plugin, manager, pluginRuntime],
     tests: [...pluginTests, 'node:http', 'ws', backendClient],
     test,
   },
@@ -171,9 +175,12 @@ const packages = {
       ...fonts.map(name => 'fonts/' + name),
     ].map(name => 'src/client/views/' + name),
   },
+  'backend-core/guard': { name: '@openatelier/backend-core-guard', empty: true },
+  'backend-core/terminal': { name: '@openatelier/backend-core-terminal', empty: true },
+  'plugins/terminal': { name: '@openatelier/plugin-terminal', empty: true },
   [webDir]: {
     name: '@openatelier/web',
-    dependencies: Object.fromEntries([bridge, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat].map(name => [name, 'workspace:*'])),
+    dependencies: Object.fromEntries([bridge, layout, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat].map(name => [name, 'workspace:*'])),
     devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
     build: 'tsc -p tsconfig.json && node lib/build.js',
     test,
@@ -182,22 +189,26 @@ const packages = {
     testTypes: [backendClient, bridge, kernel],
     fileImports: {
       'src/start.ts': ['node:child_process', 'node:readline', contract, './server.ts'],
-      'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, chat + '/manifest', './static.ts'],
+      'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, plugin, './official/backend.ts', './capabilities.ts', './static.ts'],
+      'src/official/backend.ts': [chat + '/manifest'],
+      'src/capabilities.ts': [contract, bridge, layout],
       'src/static.ts': ['node:fs', './assets.ts'],
       'src/assets.ts': [],
       'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
-      ...Object.fromEntries(browserEntries.map(name => [
+      'src/official/frontend.ts': [chat + '/plugin'],
+      ...Object.fromEntries(browserEntries.filter(name => name !== 'official/frontend').map(name => [
         'src/' + name + '.ts',
         [contract, backendClient, ...(name === 'connection' ? [kernel] : []), ...(name === 'navigation' ? [model] : []),
-          ...(name === 'page' ? [shell, canvas, ui, kernel, plugin, chat + '/plugin'] : []),
-          ...browserEntries.map(entry => './' + entry + '.ts')],
+          ...(name === 'page' ? [shell, canvas, ui, kernel, plugin, './official/frontend.ts'] : []),
+          ...browserEntries.filter(entry => entry !== 'official/frontend').map(entry => './' + entry + '.ts')],
       ])),
     },
   },
   [cliDir]: {
-    name: cli, dependencies: { [plugin]: 'workspace:*' },
+    name: cli, dependencies: { [plugin]: 'workspace:*', [configuration]: 'workspace:*' },
     devDependencies: { '@types/node': '24.13.3', typescript: '6.0.3' },
     imports: [plugin, 'node:fs', 'node:path', 'node:net', 'node:os'],
+    fileImports: { 'src/main.ts': [configuration + '/root'] },
     tests: [...nodeTests, plugin, 'node:fs', 'node:path', 'node:net', 'node:os', 'node:events'],
     test,
   },
@@ -310,6 +321,13 @@ function checkPackage(dir, policy) {
   if (dir === '.') return
   assert.deepEqual(pkg.bin, dir === cliDir ? { oa: './lib/main.js' } : undefined)
   assert.equal(pkg.license, 'MIT')
+  if (policy.empty) {
+    assert.deepEqual(pkg.exports, { '.': './src/index.ts' })
+    assert.equal(pkg.scripts, undefined)
+    assert.deepEqual(readdirSync(join(root, dir, 'src')), ['index.ts'])
+    assert.equal(read(join(dir, 'src/index.ts')), 'export {}\n')
+    return
+  }
   assert.equal(pkg.scripts.build, policy.build ?? 'tsc -p tsconfig.json')
   assert.equal(pkg.scripts.test, policy.test)
   assert.equal(pkg.scripts.typecheck, policy.name === runtime ? 'tsc -p tsconfig.tests.json --noEmit' : 'tsc -p tsconfig.test.json')

@@ -1,0 +1,55 @@
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { isAbsolute, join, resolve, sep } from 'node:path'
+import { BackendError } from '@openatelier/contracts-backend'
+
+const marker = { formatVersion: 2, channel: 'alpha', createdBy: 'OpenAtelier v3' }
+
+function location() {
+  const { OA_DATA_ROOT, NODE_TEST_CONTEXT, NODE_ENV, VITEST } = process.env
+  if (OA_DATA_ROOT === undefined) {
+    if (NODE_TEST_CONTEXT || NODE_ENV === 'test' || VITEST) {
+      throw new BackendError('oa:error.invalid', '测试必须设置独立的 OA_DATA_ROOT。')
+    }
+    return join(homedir(), '.oa', marker.channel)
+  }
+  if (!isAbsolute(OA_DATA_ROOT)) throw new BackendError('oa:error.invalid', 'OA_DATA_ROOT 必须是绝对路径：' + OA_DATA_ROOT)
+  return resolve(OA_DATA_ROOT)
+}
+
+function refuse(root: string, reason: string): never {
+  throw new BackendError('oa:error.forbidden', `${root}：${reason}。请用 OA_DATA_ROOT 指向空目录或本渠道的数据目录。`)
+}
+
+function verify(root: string) {
+  const path = join(root, 'oa-root.json')
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) {
+    if (readdirSync(root).length) refuse(root, '非空目录缺少 oa-root.json')
+    writeFileSync(path, JSON.stringify(marker) + '\n', { flag: 'wx', mode: 0o600 })
+    return
+  }
+  if (!stat.isFile()) refuse(root, 'oa-root.json 不是普通文件')
+  let stored
+  try { stored = JSON.parse(readFileSync(path, 'utf8')) } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    refuse(root, 'oa-root.json 已损坏')
+  }
+  if (stored?.formatVersion !== marker.formatVersion) refuse(root, '数据格式版本不匹配，需要版本 2')
+  if (stored.channel !== marker.channel) refuse(root, '渠道不匹配，需要 alpha')
+}
+
+/** Run deployment-specific isolation checks before claiming an empty directory. */
+export function openDataRoot(check?: (root: string) => void): string {
+  const path = location()
+  if (path === sep || path.split(sep).includes('.paseo')) refuse(path, '不是私有数据目录')
+  mkdirSync(path, { recursive: true, mode: 0o700 })
+  const stat = lstatSync(path)
+  const root = realpathSync(path)
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) || root.split(sep).includes('.paseo')) {
+    refuse(path, '数据目录须为本人独用，权限为 0700')
+  }
+  check?.(root)
+  verify(root)
+  return root
+}

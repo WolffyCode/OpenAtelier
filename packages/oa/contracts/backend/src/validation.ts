@@ -1,14 +1,11 @@
 /** JSON accepted from the browser and the public configuration summary. */
-import { z } from 'zod'
+import { z, id, agent } from './schema.ts'
 import { BackendError } from './errors.ts'
 import { providerId, providerSelection, consistentProviders } from './providers.ts'
 import { layout, layoutWrite } from './document.ts'
 import { capabilities } from './capabilities/index.ts'
 import { methods, protocol } from './methods.ts'
 import type { AgentHistory, Bootstrap, CallFrame, LayoutSnapshot, Method, OpenFrame } from './types.ts'
-
-const id = z.string().min(1).max(256).regex(/^[^\s\p{Cc}]+$/u)
-const agent = z.uuid()
 
 const bootstrap = z.strictObject({
   instanceId: id,

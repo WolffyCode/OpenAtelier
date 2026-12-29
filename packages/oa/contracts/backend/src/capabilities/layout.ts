@@ -1,6 +1,4 @@
-import { methods } from '../methods.ts'
-
 export const layout = {
-  [methods.loadLayout]: { kind: 'own' },
-  [methods.saveLayout]: { kind: 'own', write: true },
+  loadLayout: { id: 'oa:layout.load', kind: 'own' },
+  saveLayout: { id: 'oa:layout.save', kind: 'own', write: true },
 } as const

@@ -21,7 +21,8 @@ function fixture(t: TestContext, family?: 'claude' | 'codex') {
   const providerSource = root + '/providers.json'
   const selected = template.providers.filter(entry => !family || entry.family === family)
   assert.equal(selected.length, family ? 1 : 2)
-  const settings = { ...template, dataRoot, workspacePath, executablePath, providerSource, providers: selected }
+  process.env.OA_DATA_ROOT = dataRoot
+  const settings = { ...template, workspacePath, executablePath, providerSource, providers: selected }
   const providers = Object.fromEntries(template.providers.map(({ id, family, model }) => [id, {
     enabled: true, extends: family, label: 'private-' + id,
     models: [{ id: model, label: 'Test', isDefault: true }],
@@ -45,7 +46,7 @@ test('only a private regular file with valid backend settings can start the serv
     await assert.rejects(startWeb(path), { code: /^oa:error\.(invalid|forbidden)$/ })
   }
   for (const text of ['{', JSON.stringify({ ...settings, env: {} }),
-    JSON.stringify({ ...settings, workspacePath: settings.dataRoot }),
+    JSON.stringify({ ...settings, workspacePath: process.env.OA_DATA_ROOT! }),
     JSON.stringify({ ...settings, providerSource: undefined }),
     JSON.stringify({ ...settings, providerSource: 'relative.json' }),
     JSON.stringify({ ...settings, providers: [{ ...settings.providers[0], model: 'wrong' }] }),
@@ -53,7 +54,7 @@ test('only a private regular file with valid backend settings can start the serv
     writeFileSync(file, text)
     await assert.rejects(startWeb(file), { code: /^oa:error\.(invalid|forbidden)$/ })
   }
-  assert.ok(!existsSync(settings.dataRoot + '/paseo'))
+  assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo'))
 })
 
 test('an unsigned Codex command prevents both single-provider and mixed deployments from starting', async t => {
@@ -61,9 +62,9 @@ test('an unsigned Codex command prevents both single-provider and mixed deployme
     const { file, settings } = fixture(t, family)
     const code = process.platform === 'darwin' ? 'oa:error.invalid' : 'oa:error.unsupported'
     await assert.rejects(startWeb(file), { code })
-    assert.ok(!existsSync(settings.dataRoot + '/home/.codex'))
-    assert.ok(!existsSync(settings.dataRoot + '/paseo'))
-    assert.ok(!existsSync(settings.dataRoot + '/paseo.lock'))
+    assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/home/.codex'))
+    assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo'))
+    assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo.lock'))
   }
 })
 
@@ -83,7 +84,7 @@ test('loopback serves only the page, bundle, fonts and licenses and consumes eac
     assert.equal(html.headers.get('Cache-Control'), 'no-store')
     const document = await html.text()
     assert.ok(document.includes('src="/chat.js"'))
-    assert.ok(!document.includes('oa:access') && !document.includes(settings.dataRoot))
+    assert.ok(!document.includes('oa:access') && !document.includes(process.env.OA_DATA_ROOT!))
     const privateValues = [settings.providerSource, 'providerSource', 'synthetic-alpha', 'synthetic-beta',
       'https://alpha.invalid', 'https://beta.invalid']
     assert.ok(privateValues.every(value => !document.includes(value)))
@@ -115,7 +116,7 @@ test('loopback serves only the page, bundle, fonts and licenses and consumes eac
     await Promise.all([app.close(), app.close()])
   }
   assert.throws(() => app.issueLaunchUrl(), { code: 'oa:error.offline' })
-  assert.ok(!existsSync(settings.dataRoot + '/paseo.lock'))
-  assert.ok(!existsSync(settings.dataRoot + '/paseo/paseo.pid'))
+  assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo.lock'))
+  assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo/paseo.pid'))
   await assert.rejects(fetch(origin))
 })

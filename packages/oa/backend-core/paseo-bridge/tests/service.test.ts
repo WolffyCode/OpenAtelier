@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { BackendError, methods, type Backend, type CreateInput, type TimelineWatch } from '@openatelier/contracts-backend'
-import { readConfiguration, verifyCodex } from '@openatelier/backend-core-configuration'
+import { openLayout } from '@openatelier/backend-core-layout'
+import { openDataRoot, readConfiguration, verifyCodex } from '@openatelier/backend-core-configuration'
 import { createPaseoRuntime } from '@openatelier/paseo-service-runtime'
 import { bind } from '../src/bridge.ts'
 import { startPaseoBridge, type LocalConfiguration } from '../src/index.ts'
@@ -13,10 +14,12 @@ import { startPaseoBridge, type LocalConfiguration } from '../src/index.ts'
 function fixture(t: TestContext): LocalConfiguration {
   const root = realpathSync(mkdtempSync('/tmp/oa-bridge-'))
   const dataRoot = join(root, 'data')
+  process.env.OA_DATA_ROOT = dataRoot
+  openDataRoot()
   const home = join(dataRoot, 'home')
   const workspacePath = join(root, 'work')
   const bin = join(root, 'bin')
-  for (const dir of [dataRoot, home, workspacePath, bin]) mkdirSync(dir, { mode: 0o700 })
+  for (const dir of [home, workspacePath, bin]) mkdirSync(dir, { mode: 0o700 })
   writeFileSync(join(home, 'fixture'), 'test')
   const source = readFileSync(new URL('./provider.mjs', import.meta.url), 'utf8')
   writeFileSync(join(bin, 'codex'), '#!' + process.execPath + '\n' + source, { mode: 0o700 })
@@ -27,7 +30,7 @@ function fixture(t: TestContext): LocalConfiguration {
     rmSync(root, { recursive: true })
   })
   return {
-    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', family: 'codex', model: 'fixture' }],
+    workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', family: 'codex', model: 'fixture' }],
   }
 }
 
@@ -42,8 +45,8 @@ async function setup(t: TestContext, backend: Backend): Promise<CreateInput> {
   }
 }
 
-function received(config: LocalConfiguration) {
-  const contents = readFileSync(join(config.dataRoot, 'home', 'received'), 'utf8')
+function received() {
+  const contents = readFileSync(join(process.env.OA_DATA_ROOT!, 'home', 'received'), 'utf8')
   return contents.trim().split('\n').map(line => JSON.parse(line))
 }
 
@@ -65,7 +68,7 @@ test('the private service receives one first prompt across retries, reconnects a
   })
   const bridge = await bind(config, runtime, verifyCodex(config))
   try {
-    const backend = bridge.backend
+    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
     const input = await setup(t, backend)
     const { agentId } = input
     const state = await backend[methods.bootstrap]()
@@ -73,8 +76,8 @@ test('the private service receives one first prompt across retries, reconnects a
     assert.equal(await backend[methods.get]({ agentId }), null)
     const previous = await backend[methods.loadLayout]()
     assert.equal(previous.layout, null)
-    assert.equal(previous.instanceId, state.instanceId)
-    assert.equal(previous.workspaceId, state.workspace?.id)
+    assert.equal(previous.revision, 0)
+    assert.deepEqual(Object.keys(previous).sort(), ['layout', 'revision'])
     assert.deepEqual(await backend[methods.history](), { agents: [] })
     const inputLayout = { ...previous, layout: JSON.stringify({ active: 'first', agentId }) }
     const edits = await Promise.allSettled([backend[methods.saveLayout](inputLayout), backend[methods.saveLayout](inputLayout)])
@@ -113,9 +116,9 @@ test('the private service receives one first prompt across retries, reconnects a
     const disposable = backend[methods.watch]([agentId])
     await observe(disposable)
     await backend[methods.send](agentId, 'hold', { messageId: randomUUID() })
-    await t.waitFor(() => assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2))
+    await t.waitFor(() => assert.equal(received().filter(row => row.method === 'turn/start').length, 2))
     await Promise.all([disposable.release(), disposable.release()])
-    assert.equal(received(options).some(row => row.method === 'turn/interrupt'), false)
+    assert.equal(received().some(row => row.method === 'turn/interrupt'), false)
     await backend[methods.cancel](agentId)
     for (;;) {
       const update = await updates.next()
@@ -126,7 +129,7 @@ test('the private service receives one first prompt across retries, reconnects a
     }
     const newer = await backend[methods.fetch](agentId, { ...tail, direction: 'after', cursor })
     assert.equal(newer.entries.filter(entry => entry.item.type === 'user_message').length, 1)
-    const rows = received(options)
+    const rows = received()
     assert.deepEqual(rows.map(row => row.method), ['thread/start', 'turn/start', 'turn/start', 'turn/interrupt'])
     assert.deepEqual(rows.filter(row => row.input).map(row => row.input[0].text), [first.text, 'hold'])
     assert.ok(rows.every(row => row.isolated))
@@ -140,7 +143,7 @@ test('the private service receives one first prompt across retries, reconnects a
     await assert.rejects(backend[methods.bootstrap](), { code: 'oa:error.offline' })
     const restarted = await startPaseoBridge(options)
     try {
-      const restored = restarted.backend
+      const restored: Backend = { ...restarted.backend, ...openLayout(restarted.dataRoot).backend }
       const boot = await restored[methods.bootstrap]()
       assert.equal(boot.instanceId, state.instanceId)
       assert.deepEqual(boot.workspace, state.workspace)
@@ -154,16 +157,16 @@ test('the private service receives one first prompt across retries, reconnects a
       assert.equal(directory.agents[0]?.provider, input.provider)
       const history = await restored[methods.fetch](agentId, tail)
       assert.equal(history.entries.filter(entry => entry.item.type === 'user_message').length, 2)
-      assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2)
+      assert.equal(received().filter(row => row.method === 'turn/start').length, 2)
       await restored[methods.send](agentId, 'resume after restart', { messageId: randomUUID() })
       await t.waitFor(async () => assert.equal((await restored[methods.get]({ agentId }))?.agent.status, 'idle'))
       const transcript = await restored[methods.fetch](agentId, tail)
       assert.equal(transcript.entries.filter(entry => entry.item.type === 'user_message').length, 3)
-      const deliveries = received(options)
+      const deliveries = received()
       assert.equal(deliveries.filter(row => row.method === 'thread/start').length, 1)
       assert.deepEqual(deliveries.filter(row => row.method === 'turn/start').map(row => row.input[0].text),
         [first.text, 'hold', 'resume after restart'])
-      const resumed = readFileSync(join(options.dataRoot, 'home', 'resume'), 'utf8').trim().split('\n')
+      const resumed = readFileSync(join(process.env.OA_DATA_ROOT!, 'home', 'resume'), 'utf8').trim().split('\n')
       assert.equal(resumed.at(-1), stored.persistence.sessionId)
     } finally {
       await restarted.close()
@@ -177,7 +180,7 @@ test('the local command approval reaches only its pending provider request', { t
   const options = fixture(t)
   const bridge = await startPaseoBridge(options)
   try {
-    const backend = bridge.backend
+    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
     const input = await setup(t, backend)
     const { agentId } = input
     await backend[methods.create]({ ...input, initialPrompt: 'ask' })
@@ -194,7 +197,7 @@ test('the local command approval reaches only its pending provider request', { t
       await t.waitFor(async () => assert.equal((await get())?.status, 'idle'))
       await assert.rejects(backend[methods.respond](agentId, permission.id, { behavior }), { code: 'oa:error.not-found' })
     }
-    assert.deepEqual(received(options).filter(row => row.method === 'decision').map(row => row.decision),
+    assert.deepEqual(received().filter(row => row.method === 'decision').map(row => row.decision),
       ['accept', 'decline'])
   } finally {
     await bridge.close()
@@ -206,7 +209,7 @@ test('every operation checks the current connection, workspace and native object
   const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
   const bridge = await bind(config, runtime, verifyCodex(config))
   try {
-    const backend = bridge.backend
+    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
     assert.deepEqual(Object.keys(backend).sort(), Object.values(methods).sort())
     const input = await setup(t, backend)
     const { agentId } = input
@@ -265,7 +268,7 @@ test('every operation checks the current connection, workspace and native object
       connecting.mock.mockImplementation(async () => ({ ...connection, ...fields }))
       await assert.rejects(backend[methods.get]({ agentId }), forbidden)
       await assert.rejects(backend[methods.history](), forbidden)
-      await assert.rejects(backend[methods.loadLayout](), forbidden)
+      assert.deepEqual(await backend[methods.loadLayout](), { revision: 0, layout: null })
     }
     connecting.mock.restore()
     const lookup = t.mock.method(client, 'fetchAgent')
@@ -327,7 +330,7 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
   const probe = t.mock.fn(check)
   const bridge = await bind({ ...config, providers: [...providers] }, runtime, { check, probe })
   try {
-    const backend = bridge.backend
+    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
     const { client, workspaceId } = await runtime.connect()
     const entries = providers.map(({ id, model }) => ({
       provider: id, status: 'ready' as const, source: 'custom' as const, enabled: true,
@@ -433,7 +436,7 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
 
 test('a derived Codex selection without a verifiable binary fails before runtime startup', async (t) => {
   const options = fixture(t)
-  const providerSource = join(options.dataRoot, '..', 'source.json')
+  const providerSource = join(process.env.OA_DATA_ROOT!, '..', 'source.json')
   const selected = { id: 'example-right', family: 'codex', model: 'fixture-x' } as const
   writeFileSync(providerSource, JSON.stringify({ agents: { providers: {
     [selected.id]: {
@@ -444,6 +447,6 @@ test('a derived Codex selection without a verifiable binary fails before runtime
   } } }), { mode: 0o600 })
   const settings = { ...options, executablePath: options.workspacePath, providerSource, providers: [selected] }
   await assert.rejects(startPaseoBridge(settings), { code: 'oa:error.unsupported' })
-  assert.equal(existsSync(join(options.dataRoot, 'paseo')), false)
-  assert.equal(existsSync(join(options.dataRoot, 'home', '.codex')), false)
+  assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'paseo')), false)
+  assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'home', '.codex')), false)
 })

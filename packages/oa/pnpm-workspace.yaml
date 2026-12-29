@@ -15,6 +15,9 @@ packages:
   - frontend/plugin-kernel
   - frontend/shell
   - plugins/chat
+  - backend-core/guard
+  - backend-core/terminal
+  - plugins/terminal
   - ../../openatelier/apps/web
   - ../../openatelier/apps/cli
 

@@ -89,7 +89,7 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
     if (path[0] === 'help') { asking = true; path.shift() }
     if (!path.length && dash !== -1) throw syntax('请先指定命令')
     const snapshot = parseCatalog(await send({method:apiWire.list}))
-    const apis = snapshot.apis.filter(api => api.command && !api.stream && path.every((part,i) => api.command?.[i] === part))
+    const apis = snapshot.apis.filter(api => api.command && api.type === 'call' && path.every((part,i) => api.command?.[i] === part))
       .sort((left,right) => left.command!.join(' ').localeCompare(right.command!.join(' ')))
     const exact = apis.find(api => api.command!.length === path.length)
     if (!apis.length && path.length) throw notFound()
