@@ -89,7 +89,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     plugins.reconcile(tabs)
     chrome.draw()
     showZoom?.()
-    canvas?.sync(current)
+    canvas?.sync(board().canvas)
     options.navigate(focused())
   }
   function change(patch: Partial<ReturnType<typeof board>>) {

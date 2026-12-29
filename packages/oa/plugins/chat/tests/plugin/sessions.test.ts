@@ -243,3 +243,40 @@ test('a failed stop is shown locally and never persisted as a failed send', asyn
   assert.deepEqual(model.getSnapshot().composer.stopError, failure)
   assert.equal(model.getSnapshot().composer.error, null)
 })
+
+for (const before of [true, false]) {
+  for (const kept of [a, b]) {
+    test(`opening a second view keeps the shared draft across reload, typed first ${before}, keep ${kept.id}`, () => {
+      const first = { ...a, scroll: 201 }
+      const second = { ...b, scroll: 17 }
+      let records: import('@openatelier/frontend-canvas').TabRecord[] = [first]
+      function windowPool() {
+        const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+          patch(ids, patch) {
+            records = records.map(tab => ids.has(tab.id) ? { ...tab, ...patch } : tab)
+            pool.reconcile(records)
+          }, status() {},
+        })
+        pool.reconcile(records)
+        return pool
+      }
+      const pool = windowPool()
+      const original = pool.model(first)!
+      const text = '来自甲的草稿'
+      if (before) original.commands.composer.setText(text)
+      records = [second, ...records]
+      pool.reconcile(records)
+      assert.equal(pool.model(second), original)
+      if (!before) original.commands.composer.setText(text)
+      assert.equal(original.getSnapshot().composer.text, text)
+      assert.deepEqual(records.map(tab => [tab.id, tab.scroll, tab.state]), [['two', 17, { text }], ['one', 201, { text }]])
+      records = records.filter(tab => tab.id === kept.id)
+      pool.reconcile(records)
+      pool.dispose()
+      records = JSON.parse(JSON.stringify(records))
+      const restored = windowPool()
+      assert.equal(restored.model(kept)?.getSnapshot().composer.text, text)
+      restored.dispose()
+    })
+  }
+}

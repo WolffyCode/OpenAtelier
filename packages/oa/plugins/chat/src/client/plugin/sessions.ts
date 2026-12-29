@@ -113,6 +113,7 @@ export class Sessions {
   /** Retain one entry per open target even if its card is outside the visible viewport. */
   reconcile(records: TabRecord[]) {
     if (this.closed) return
+    const joining = new Map<Owned, TabRecord[]>()
     for (const entry of this.entries.values()) entry.tabs.clear()
     for (const tab of records) {
       if (tab.kind !== 'oa:chat') continue
@@ -123,13 +124,24 @@ export class Sessions {
         continue
       }
       existing.tabs.add(tab.id)
-      existing.update(tab)
+      if (!this.previous.has(tab.id)) {
+        const tabs = joining.get(existing) ?? []
+        tabs.push(tab)
+        joining.set(existing, tabs)
+      } else existing.update(tab)
     }
     this.previous = new Map(records.map(tab => [tab.id, tab]))
     for (const [key, entry] of this.entries) {
       if (entry.tabs.size) continue
       entry.release()
       this.entries.delete(key)
+    }
+    // Patching can synchronously reconcile again. Finish membership before publishing any draft.
+    for (const [entry, tabs] of joining) {
+      const state = savedDraft(entry.model.getSnapshot())
+      if (!state) continue
+      const added = tabs.filter(tab => JSON.stringify(tab.state) !== JSON.stringify(state))
+      if (added.length) this.host.patch(new Set(added.map(tab => tab.id)), { state })
     }
   }
 
