@@ -90,6 +90,7 @@ export interface PartHandle<Commands> {
   readonly commands: Commands
   receive?(item: TimelineItem): void
   snapshot?(agent: AgentSnapshotPayload): void
+  sent?(): void
   connected?(): void | Promise<void>
   restore?(draft: Draft): void
   refreshing?(): void

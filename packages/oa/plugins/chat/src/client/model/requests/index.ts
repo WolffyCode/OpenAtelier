@@ -7,10 +7,8 @@ function without<T>(record: Readonly<Record<string, T>>, key: string) {
   return rest
 }
 
-export function requests(settle: () => (apply: () => void) => void): ChatPart<'requests'> & { sent(): void } {
-  let clear: () => void
+export function requests(settle: () => (apply: () => void) => void): ChatPart<'requests'> {
   return {
-    sent() { clear() },
     initial: { pending: [], submitting: {}, failures: {}, result: null },
     start({ read, write, backend }) {
       const resolved = new Set<string>()
@@ -18,7 +16,7 @@ export function requests(settle: () => (apply: () => void) => void): ChatPart<'r
       let turnId: string | undefined
       let generation = 0
 
-      clear = () => {
+      function clear() {
         latest = undefined
         if (read().requests.result) write({ result: null })
       }
@@ -81,7 +79,7 @@ export function requests(settle: () => (apply: () => void) => void): ChatPart<'r
       }
 
       return {
-        commands: { respond }, snapshot,
+        commands: { respond }, snapshot, sent: clear,
         disconnected() {
           generation++
           const { failures, submitting } = read().requests

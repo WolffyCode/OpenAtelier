@@ -16,7 +16,7 @@ export function createChatModel(options: Draft & { target?: ChatTarget } = {}): 
   const connection = session(host('session'), parts, batch)
   const history = timeline(connection.snapshot)
   const approvals = requests(connection.settle)
-  const editor = composer(options, connection.created, connection.settle, approvals.sent)
+  const editor = composer(options, connection.created, connection.settle, connection.sent)
   const selection = choices(options.provider)
   let state: ChatState = { session: initial(options.target), timeline: history.initial, requests: approvals.initial,
     composer: editor.initial, choices: selection.initial }
