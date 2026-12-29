@@ -8,6 +8,7 @@ import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
 import { openDataRoot } from './root.ts'
 export { openDataRoot }
 export { verifyCodex } from './codex.ts'
+export { getLoginEnvironment } from './environment.ts'
 
 /** Trusted startup input. Only provider IDs and model names can be selected for publication. */
 export interface LocalConfiguration {

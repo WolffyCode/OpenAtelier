@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
 import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
+import type { ComponentView } from '@openatelier/frontend-canvas'
 import { createPluginHost, type Builtin } from '../src/index.ts'
 import { modelForView } from '../src/view.ts'
 
@@ -229,22 +230,17 @@ test('an action needs the destination kind’s new grant even when the tile is i
   }
 })
 
-test('a view replaced while its tab is dragged learns of the drag, and the drag ends once', async (t) => {
+/** Mount one official view whose plugin can be switched off and on again, which replaces the view. */
+async function replaceable(t: TestContext, create: (name: string) => ComponentView) {
   const document = { createElement: () => ({ dataset: {}, style: {}, append() {}, remove() {} }) }
   Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
-  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
   const manifest = { id: 'oa:sample', name: 'Sample', version: '1', permissions: [], apis: [], contributes: [
     { kind: 'tile' as const, id: 'oa:sample.tile', point: points.tiles },
     { kind: 'view' as const, id: 'oa:sample.view', point: 'oa:sample.view' },
   ] }
-  const events: string[] = []
   let mounted = 0
   const trial = harness([{ manifest, activate(context) {
-    context.view('oa:sample.view', () => {
-      const name = String(++mounted)
-      const record = (event: string) => () => { events.push(name + ' ' + event) }
-      return { onShow: record('show'), onDragStart: record('start'), onDragEnd: record('end'), dispose: record('dispose') }
-    })
+    context.view('oa:sample.view', () => create(String(++mounted)))
   } }])
   const send = (enabled: boolean) => trial.send([
     { manifest, kind: 'official', priority: 0, state: enabled ? 'active' : 'disabled', enabled },
@@ -253,16 +249,41 @@ test('a view replaced while its tab is dragged learns of the drag, and the drag 
   const view = trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
     status() {}, update() {}, open() {}, closeSelf() {},
   })
+  t.after(async () => {
+    view.dispose()
+    await trial.dispose()
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  return { view, async replace() { await send(false); await send(true) } }
+}
+
+test('a view replaced while its tab is dragged learns of the drag, and the drag ends once', async (t) => {
+  const events: string[] = []
+  const { view, replace } = await replaceable(t, (name) => {
+    const record = (event: string) => () => { events.push(name + ' ' + event) }
+    return { onShow: record('show'), onDragStart: record('start'), onDragEnd: record('end'), dispose: record('dispose') }
+  })
   view.onShow?.()
   view.onDragStart?.()
-  await send(false)
-  await send(true)
+  await replace()
   view.onDragEnd?.()
-  await send(false)
-  await send(true)
+  await replace()
   assert.deepEqual(events, ['1 show', '1 start', '1 dispose', '2 show', '2 start', '2 end', '2 dispose', '3 show'])
-  view.dispose()
-  await trial.dispose()
+})
+
+test('a view replaced while it shows learns the present zoom before it is shown, and one replaced while hidden waits', async (t) => {
+  const events: string[] = []
+  const { view, replace } = await replaceable(t, name => ({
+    onShow() { events.push(name + ' show') }, onZoom(zoom) { events.push(name + ' ' + zoom) }, dispose() {},
+  }))
+  view.onZoom?.(1)
+  view.onShow?.()
+  view.onZoom?.(0.5)
+  await replace()
+  assert.deepEqual(events.splice(0), ['1 1', '1 show', '1 0.5', '2 0.5', '2 show'])
+  view.onHide?.()
+  await replace()
+  assert.deepEqual(events, [])
 })
 
 test('the mounted view can only close its own tab and loses the callback on disposal', (t) => {
