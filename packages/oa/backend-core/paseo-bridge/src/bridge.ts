@@ -5,13 +5,13 @@ import {
 import type { verifyCodex, Configuration } from '@openatelier/backend-core-configuration'
 import type { PaseoRuntime, PaseoConnection } from '@openatelier/paseo-service-runtime'
 import { authorize, bootstrap, connectionError, invoke, mode } from './access.ts'
-import { openLayout } from '@openatelier/backend-core-layout'
 import { history } from './history.ts'
 import { watch } from './timeline.ts'
 
 /** The gateway receives only backend. The application retains the lifetime handle. */
 export interface PaseoBridge {
-  readonly backend: Backend
+  readonly dataRoot: string
+  readonly backend: Omit<Backend, typeof methods.loadLayout | typeof methods.saveLayout>
   /** @returns Confirmation that observations and the owned runtime have closed. */
   close(): Promise<void>
 }
@@ -47,9 +47,7 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
     return closing ??= shutdown()
   }
 
-  const { serverId, workspaceId, layout } = await connect().then(({ serverId, workspaceId }) => ({
-    serverId, workspaceId, layout: openLayout(config.dataRoot, serverId, workspaceId),
-  })).catch(async (error) => {
+  const { serverId, workspaceId } = await connect().catch(async (error) => {
     await close()
     throw error
   })
@@ -89,17 +87,9 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
     if (provider.family === 'codex') codex?.check()
   }
 
-  const backend: Backend = {
+  const backend: PaseoBridge['backend'] = {
     async [methods.bootstrap]() {
       return catalog(await current())
-    },
-    async [methods.loadLayout]() {
-      await current()
-      return layout.load()
-    },
-    async [methods.saveLayout](input) {
-      await current()
-      return layout.save(input)
     },
     async [methods.history]() {
       return history(config, await current())
@@ -164,5 +154,5 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
       return result
     },
   }
-  return { backend: Object.freeze(backend), close }
+  return { dataRoot: config.dataRoot, backend: Object.freeze(backend), close }
 }

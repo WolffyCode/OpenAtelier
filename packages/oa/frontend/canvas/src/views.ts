@@ -16,6 +16,7 @@ interface View {
   errorKey?: string
 }
 interface Events {
+  closeSelf(id: string): void
   action(id: string, name: CardAction, tab?: string): void
   change(id: string, patch: Partial<TabRecord>): void
   open(id: string, scene: string, initial: Partial<TabRecord>, background?: boolean): void
@@ -37,10 +38,30 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   let reading: string | undefined
   const pictures = new Map<string, HTMLCanvasElement>()
   let tier: ZoomTier = 'normal'
+  let dragged: { tab: string } | undefined
+  function hide(view: View) {
+    if (!view.shown) return
+    view.shown = false
+    view.instance?.onHide?.()
+  }
   function release(id: string, view: View) {
     views.delete(id)
+    hide(view)
     view.instance?.dispose()
     view.body.remove()
+  }
+  function endDrag(drag?: { tab: string }) {
+    if (!drag || drag !== dragged) return
+    dragged = undefined
+    views.get(drag.tab)?.instance?.onDragEnd?.()
+  }
+  /** @returns Ends this drag only. A drop still settling must not end the drag that follows it. */
+  function startDrag(tab: string) {
+    endDrag(dragged)
+    const drag = { tab }
+    dragged = drag
+    views.get(tab)?.instance?.onDragStart?.()
+    return () => endDrag(drag)
   }
   function status(ids: ReadonlySet<string>, title: string, state: string) {
     for (const id of ids) {
@@ -74,6 +95,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     body.append(host)
     const live = () => views.get(tab.id) === view
     const actions: ComponentEvents = {
+      closeSelf() { if (live()) events.closeSelf(tab.id) },
       status(title, value) {
         if (live()) status(new Set([tab.id]),title,value)
       },
@@ -88,8 +110,9 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     }
     try {
       view.instance = options.mount(host, tab, actions)
+      if (dragged?.tab === tab.id) view.instance.onDragStart?.()
     } catch {
-      actions.status(tab.name || '对话', '打不开')
+      actions.status(tab.name || options.tiles?.find(tile => tile.kind === tab.kind)?.label || '新页签', '打不开')
       view.problem = { reason:{ kind:'failed' }, recover:{ label:'重试',run:() => {
         if (!live()) return
         release(tab.id, view)
@@ -154,7 +177,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const shown = card.maximized || card.pinned ? 'normal' : tier
       frame.update({ card, focused: card.id === canvas.focus, labels, tier: shown, zoom, color: canvas.color })
       if (shown === 'summary' || shown === 'block') continue
-      visible.add(card.selected)
+      const inView = rectsOverlap(geo.box, rect)
+      if (inView) visible.add(card.selected)
       const view = attach(active)
       const label = labels.get(active.id)!
       const archived = label.status === '已归档'
@@ -176,16 +200,19 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       }
       const moved = view.body.parentNode !== frame.body
       if (moved) frame.body.replaceChildren(view.body)
-      if (moved || !view.shown) view.instance?.onShow?.()
-      view.shown = true
+      if (inView && (moved || !view.shown)) {
+        view.shown = true
+        view.instance?.onShow?.()
+      }
     }
     for (const [id,view] of views) {
       if (!retained.has(id)) release(id,view)
-      else if (!visible.has(id)) view.shown = false
+      else if (!visible.has(id)) hide(view)
     }
   }
 
   function dispose() {
+    dragged = undefined
     for (const [id,view] of views) release(id,view)
     for (const frame of frames.values()) frame.dispose()
     frames.clear()
@@ -197,7 +224,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   function clearGrids() {
     for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
   }
-  return { frames, views, labels, render, status, clearGrids, dispose }
+  return { frames, views, labels, render, startDrag, status, clearGrids, dispose }
 }
 
 export type Views = ReturnType<typeof createViews>

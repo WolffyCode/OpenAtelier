@@ -5,7 +5,10 @@ import { WebSocketServer } from 'ws'
 import { BackendError, type Backend } from '@openatelier/contracts-backend'
 import type { PluginManifest } from '@openatelier/contracts-plugin'
 import { managementAccess } from './management.ts'
+import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
 import { pluginService } from './plugins.ts'
+import type { Binding } from './streams.ts'
+export type { Binding } from './streams.ts'
 import { Access } from './access.ts'
 import { servePeer } from './peer.ts'
 
@@ -31,8 +34,9 @@ export async function startGateway(options: {
   port?: number
   dataRoot?: string
   official?: PluginManifest[]
+  capabilities?: Binding[]
 }): Promise<Gateway> {
-  const access = new Access(options.backend)
+  const access = new Access(options.backend, options.capabilities ?? [])
   const tickets = new Map<string, number>()
   const management = managementAccess()
   const sessions = new Map<string, number>()
@@ -54,7 +58,7 @@ export async function startGateway(options: {
   const origin = 'http://' + authority
   const path = '/oa:wire/' + address.port
   const plugins = options.dataRoot
-    ? await pluginService(options.dataRoot, options.official ?? [], options.backend).catch((error) => {
+    ? await pluginService(options.dataRoot, options.official ?? [], access, launchPlugin).catch((error) => {
       server.close()
       sockets.close()
       throw error

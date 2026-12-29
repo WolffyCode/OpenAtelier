@@ -12,7 +12,7 @@ export const chatPlugin: Builtin = {
     context.model(points.chatModel, (connection, events) => new Sessions(connection, events))
     context.tile(chatContributionIds.tile, chatTile)
     context.link(chatContributionIds.child, childLink)
-    context.action(points.newChat, ({ open }) => open(chatTile.kind))
+    context.action(points.newChat, ({ open }) => open({ kind: chatTile.kind }))
     context.view<ChatModel>(points.chatView, ({ root, model, reconnect, read, tab }) => {
       if (!model) throw new Error('Missing conversation model')
       return mountChatContent(root, model, { onReconnect: reconnect, onRead: read, scroll: tab?.scroll })

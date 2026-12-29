@@ -89,7 +89,7 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
     if (path[0] === 'help') { asking = true; path.shift() }
     if (!path.length && dash !== -1) throw syntax('请先指定命令')
     const snapshot = parseCatalog(await send({method:apiWire.list}))
-    const apis = snapshot.apis.filter(api => api.command && !api.stream && path.every((part,i) => api.command?.[i] === part))
+    const apis = snapshot.apis.filter(api => api.command && api.type === 'call' && path.every((part,i) => api.command?.[i] === part))
       .sort((left,right) => left.command!.join(' ').localeCompare(right.command!.join(' ')))
     const exact = apis.find(api => api.command!.length === path.length)
     if (!apis.length && path.length) throw notFound()
@@ -105,10 +105,14 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
   } catch (error) {
     const failure = error instanceof CommandError || error instanceof PluginContractError
       ? error : new CommandError('oa:error.internal','无法完成命令')
-    const message = safe(failure.message)
-    const output = json ? JSON.stringify({ok:false,error:{code:failure.code,message}}) : failure.code+'　'+message
-    return {code:exitCode(failure.code),stdout:'',stderr:output+'\n'}
+    return commandFailure(failure, json)
   }
+}
+
+export function commandFailure(failure: { code: string; message: string }, json: boolean): CommandResult {
+  const message = safe(failure.message).replace(/\n/gu, ' ')
+  const output = json ? JSON.stringify({ok:false,error:{code:failure.code,message}}) : failure.code+'　'+message
+  return {code:exitCode(failure.code),stdout:'',stderr:output+'\n'}
 }
 
 export function runCommand(root: string, args: string[]) {

@@ -1,12 +1,13 @@
 import { points } from '@openatelier/contracts-plugin'
 import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
-import type { LayoutSnapshot, PluginManagement } from '@openatelier/contracts-backend'
+import { BackendError, openTabs, type PluginManagement } from '@openatelier/contracts-backend'
 import {
   mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
-import { active, openTabs, patchTabs, updateBoard, type Layout } from './layout.ts'
+import { openTab } from './open.ts'
+import { active, layoutOverflow, patchTabs, updateBoard, type Layout } from './layout.ts'
 import { button, panels } from './panel.ts'
 import { boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
@@ -21,7 +22,7 @@ export { shellStyles } from './styles.ts'
 export { parseLayout, LayoutWriter, type Layout } from './layout.ts'
 
 type Options = {
-  scope: Pick<LayoutSnapshot, 'instanceId' | 'workspaceId'>
+  scope: Omit<NonNullable<TabRecord['target']>, 'agentId'>
   layout: Layout
   change(layout: Layout): void
   management: PluginManagement
@@ -57,7 +58,16 @@ export function mountShell(root: HTMLElement, options: Options) {
     const card = cards.find(item => item.id === focus)
     return card?.tabs.find(tab => tab.id === card.selected)
   }
-  function set(next: Layout, save = true) {
+  function set(next: Layout) {
+    if (doc === next) return
+    const error = layoutOverflow(next)
+    if (error) {
+      toast(error.message)
+      return
+    }
+    publish(next)
+  }
+  function publish(next: Layout, save = true) {
     if (doc === next) return
     const previousFocus = focused()
     const before = board().canvas
@@ -81,6 +91,18 @@ export function mountShell(root: HTMLElement, options: Options) {
   function change(patch: Partial<ReturnType<typeof board>>) {
     set(updateBoard(doc, doc.selected, item => ({ ...item, ...patch })))
   }
+  function open(request: Parameters<typeof openTab>[1], destination?: string) {
+    let opened
+    try {
+      opened = openTab(doc, request, canvas.area(), destination)
+    } catch (error) {
+      if (error instanceof BackendError && error.code === 'oa:error.overflow') toast(error.message)
+      throw error
+    }
+    publish(opened.layout)
+    reveal(opened.id)
+    return opened.id
+  }
   function reveal(tabId: string) {
     for (const item of doc.boards) {
       const card = item.canvas.cards.find(c => c.tabs.some(tab => tab.id === tabId))
@@ -96,7 +118,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     get, panels: layers, mute: () => set({ ...doc, muted: !doc.muted }),
     update: () => chrome.draw(), reveal,
   })
-  const picker = boardPicker({ get, set, tone, selector, panels: layers, mark: center.mark })
+  const picker = boardPicker({ get, set, tone, selector, panels: layers, mark: center.mark, unfinished: plugins.unfinished })
   function select() {
     if (layers.name === 'oa:canvas.list') layers.close()
     else picker.list()
@@ -151,17 +173,17 @@ export function mountShell(root: HTMLElement, options: Options) {
       actions: [...keys.actions.filter(action => available(action.id)), ...extensions.current()],
       history: available(ids.sessions) ? plugins.history : undefined,
       extensions: groups(plugins, focused(), layers.close),
-      title: t => t.name || titles.get(t.id) || (t.kind === 'oa:chat' ? '新对话' : '新增页签'),
+      title: t => t.name || titles.get(t.id) || plugins.tiles().find(tile => tile.kind === t.kind)?.label || '新增页签',
       reveal: (card, id) => canvas.reveal(card, id),
       open: (agent, target, separate) => {
         const tab = focused()
         if (!separate && !target && tab && plugins.openChild(tab, agent)) return
-        canvas.open({ id: target?.id, kind: 'oa:chat', target: { ...options.scope, agentId: agent.id } })
+        open({ kind: 'oa:chat', target: { ...options.scope, agentId: agent.id } }, target?.id)
       },
     }, tab || anchor ? 0 : memory.group, tab, anchor)
   }
   const chrome = bars(frame, {
-    board, change, selector, get, set, panels: layers, available, glyph: plugins.glyph,
+    board, change, selector, get, set, panels: layers, available, tileGlyph: () => plugins.tiles()[0]?.glyph ?? 'general/layout',
     management: {
       model, retry: plugins.retry, failed: plugins.failed,
       count(id) {
@@ -213,7 +235,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       else if (!status && prior === '执行中') center.push(id, title, '已完成')
     },
     current: focused,
-    open: tab => canvas.open(tab),
+    open,
     notify: message => toast(message),
     publish(id, title, message) { center.push(id, title, message) },
     dialog(title, mount) {
@@ -238,6 +260,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     canvas: board().canvas,
     change: value => change({ canvas: value }),
     mount: plugins.mount,
+    unfinished: plugins.unfinished,
     get tiles() { return plugins.tiles() },
     links: plugins.links,
     history: tab => find(tab),
@@ -247,7 +270,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],
   })
   return {
-    restore(next: Layout) { set(next, false) },
+    restore(next: Layout) { publish(next, false) },
     navigate(tab: Partial<TabRecord>) {
       if (tab.target) {
         const target = tab.target
@@ -259,7 +282,7 @@ export function mountShell(root: HTMLElement, options: Options) {
         const existing = openTabs(doc).find(t => t.target?.agentId === target.agentId)
         if (existing) return reveal(existing.id)
       }
-      if (tab.target) canvas.open({ ...tab, kind: 'oa:chat' })
+      if (tab.target) open({ ...tab, kind: 'oa:chat' })
       else newChat()
     },
     dispose() {

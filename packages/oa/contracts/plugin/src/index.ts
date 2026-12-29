@@ -1,5 +1,5 @@
 export type * from './types.ts'
 export * from './points.ts'
-export * from './builtins.ts'
+export * from './builtins/index.ts'
 export * from './validate.ts'
 export * from './appearance.ts'

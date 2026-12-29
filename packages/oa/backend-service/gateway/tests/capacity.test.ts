@@ -18,7 +18,7 @@ async function open(backend: Backend) {
   return watch
 }
 
-test('31 and 32 observations allow calls, a 33rd is rejected until release completes', async (t) => {
+test('100 observations allow calls and a pending release never blocks new observations', async (t) => {
   const { fixture, backend, ended } = await ready(t)
   const drain = Promise.withResolvers<void>()
   const initial = await open(backend)
@@ -29,9 +29,9 @@ test('31 and 32 observations allow calls, a 33rd is rejected until release compl
     const messageId = 'at-' + n
     assert.deepEqual(await backend[methods.send](a, text, { messageId }), { messageId, deliveryStatus: 'queued' })
   }
-  const overflow = { code: 'oa:error.overflow', message: 'Concurrent observation limit reached' }
-  await assert.rejects(open(backend), overflow)
-  assert.equal(fixture.watches.length, 32)
+  for (let n = 33; n <= 100; n++) await open(backend)
+  assert.equal(fixture.watches.length, 100)
+  assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
   assert.ok(fixture.watches.every(watch => watch.count() === 0))
   const source = fixture.watches[0]!
   const release = source.watch.release
@@ -42,7 +42,7 @@ test('31 and 32 observations allow calls, a 33rd is rejected until release compl
   try {
     await initial.release()
     await fixture.watches[0]!.released
-    await assert.rejects(open(backend), overflow)
+    await open(backend)
     assert.equal((await backend[methods.fetch](a, page)).agentId, a)
   } finally {
     drain.resolve()
@@ -57,7 +57,7 @@ test('31 and 32 observations allow calls, a 33rd is rejected until release compl
   assert.equal(ended.aborted, false)
   assert.equal(fixture.sockets.length, 1)
   await fixture.gateway.close()
-  assert.equal(fixture.watches.length, 33)
+  assert.equal(fixture.watches.length, 102)
   assert.ok(fixture.watches.every(watch => watch.count() === 1))
 })
 

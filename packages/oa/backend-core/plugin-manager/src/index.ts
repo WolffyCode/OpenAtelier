@@ -1,6 +1,6 @@
 /** The trusted composition root chooses built-ins. A package cannot grant itself a role or permission. */
 import {
-  acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, publicManifest, validateValue, type Json,
+  acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, publicManifest, validateValue, type Json, type ApiDeclaration,
   type PluginCatalog, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
 import { BackendError, PluginFeed, type ManagementCatalog, type PluginProcess } from '@openatelier/contracts-backend'
@@ -47,7 +47,7 @@ function checkDependencies(manifest: PluginManifest, others: PluginManifest[]) {
     if (item.api) {
       const api = declarations.find(entry => entry.id === item.api)
       requireAccess(api && manifest.permissions.includes(api.permission))
-      if (!!api.stream !== (item.kind === 'notification')) {
+      if (api.type !== (item.kind === 'notification' ? 'subscribe' : 'call')) {
         throw new BackendError('oa:error.invalid', '声明的接口与调用方式不匹配')
       }
       if (item.payload !== undefined) validateValue(api.input, item.payload)
@@ -64,10 +64,25 @@ function builtin(manifest: PluginManifest, kind: PluginRecord['kind']): PluginRe
  * @param launch Service-owned process launcher with a caller-bound gateway.
  * @returns A catalog and serialized lifecycle controls that never expose the registry files.
  */
-export function createPluginManager(root: string, official: PluginManifest[], launch: Launch) {
+export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, extra: ApiDeclaration[] = []) {
+  const declarations = new Map<string, ApiDeclaration>()
+  for (const api of [...publicManifest.apis, ...extra]) {
+    const declared = declarations.get(api.id)
+    if (declared && declared !== api) throw new BackendError('oa:error.conflict', `能力声明冲突：${api.id}`)
+    declarations.set(api.id, api)
+  }
+  const core = { ...publicManifest, apis: [...declarations.values()] }
   const store = openRegistry(root)
-  const fixed = [builtin(publicManifest, 'public'), ...official.map(manifest => builtin(manifest, 'official'))]
+  const fixed = [builtin(core, 'public'), ...official.map(manifest => builtin(manifest, 'official'))]
   const peers = new Set<PluginFeed<PluginCatalog>>()
+  const releases = new Map<PluginRecord, Set<() => Promise<void>>>()
+
+  function releaseOwned(record: PluginRecord) {
+    const owned = releases.get(record)
+    releases.delete(record)
+    return Array.from(owned ?? [], release => release())
+  }
+
   const users = new Map<string, User>()
   let preferences: Record<string,string> = {}
   let revision = 0
@@ -159,6 +174,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     for (const [current, receipt] of next) {
       const id = current.record.manifest.id
       users.set(id, user(receipt))
+      stops.push(...releaseOwned(current.record))
       if (current.process) stops.push(current.process.close())
     }
     publish()
@@ -303,6 +319,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
           write(entries(), preferences, disabled)
           builtin.enabled = enabled
           builtin.state = enabled ? 'active' : 'disabled'
+          if (!enabled) await Promise.all(releaseOwned(builtin))
           publish()
         }
         return { revision }
@@ -352,19 +369,31 @@ export function createPluginManager(root: string, official: PluginManifest[], la
       const current = [...users.values()].find(item => item.record.digest === digest && item.record.enabled)
       return current?.receipt.files.frontend ?? undefined
     },
+    webPlugin(id: string) {
+      const record = active().find(item => item.kind !== 'public' && item.manifest.id === id)
+      requireAccess(record)
+      return record
+    },
     lookup(id: string) {
       const provider = active().find(p => p.manifest.apis.some(item => item.id === id))
       const api = provider?.manifest.apis.find(item => item.id === id)
       if (!provider || !api) throw new BackendError('oa:error.not-found')
       return { provider, api, process: users.get(provider.manifest.id)?.process }
     },
+    track(caller: PluginRecord, release: () => Promise<void>) {
+      let owned = releases.get(caller)
+      if (!owned) releases.set(caller, owned = new Set())
+      owned.add(release)
+      return () => owned.delete(release)
+    },
     allowed(caller: PluginRecord) {
-      return !closed && users.get(caller.manifest.id)?.record === caller && caller.enabled
+      return !closed && caller.enabled && (caller.kind === 'official' ? fixed.includes(caller) : users.get(caller.manifest.id)?.record === caller)
     },
     async close() {
       closed = true
       await chain
       for (const peer of peers) peer.end()
+      await Promise.allSettled([...releases.keys()].flatMap(releaseOwned))
       await Promise.allSettled(Array.from(users.values(), current => current.process?.close()))
       users.clear()
     },

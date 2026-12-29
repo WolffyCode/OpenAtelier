@@ -19,7 +19,7 @@ export type ApiDeclaration = {
   input: Schema
   output: Schema
   command?: string[]
-  stream?: boolean
+  type: 'call' | 'subscribe' | 'duplex'
 }
 export type Contribution = {
   kind: 'action' | 'model' | 'view' | 'menu' | 'button' | 'shortcut' | 'tab' | 'panel' | 'tile' | 'slot'

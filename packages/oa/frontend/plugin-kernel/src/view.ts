@@ -2,42 +2,49 @@ import { BackendError } from '@openatelier/contracts-backend'
 import type { ComponentEvents, ComponentView, TabRecord } from '@openatelier/frontend-canvas'
 import { element } from '@openatelier/frontend-ui-base'
 import { ensure, type Entry } from './registration.ts'
-import type { Context, Dispose, Mount, ViewContext } from './types.ts'
+import type { Context, Dispose, Models, Mount, ViewContext } from './types.ts'
 
 /** A view's model commands and callbacks expire when the view is removed, even if another view owns the same model. */
-export function modelForView(model: object, signal: AbortSignal, failure: () => void, trustedBuiltin: boolean) {
-  const allowed = ['getSnapshot', 'subscribe', 'setProvider', 'setDraft', 'send', 'stop', 'respond', 'refresh']
-  const methods: Record<string, (...args: unknown[]) => unknown> = {}
-  for (const name of allowed) {
-    const method: unknown = Reflect.get(model, name)
-    if (typeof method !== 'function') continue
-    methods[name] = (...args: unknown[]) => {
-      ensure(signal)
-      if (name === 'subscribe') {
-        const fn = args[0]
-        if (typeof fn !== 'function') throw new BackendError('oa:error.invalid')
-        const unsubscribe: Dispose = method.call(model, () => {
-          if (signal.aborted) return
-          try {
-            const result = fn()
-            if (result instanceof Promise) void result.catch(failure)
-          } catch { failure() }
-        })
-        let active = true
-        const off = () => {
-          if (!active) return
-          active = false
-          signal.removeEventListener('abort', off)
-          unsubscribe()
-        }
-        signal.addEventListener('abort', off, { once: true })
-        return off
-      }
-      const value = method.apply(model, args)
-      return name === 'getSnapshot' && !trustedBuiltin ? structuredClone(value) : value
+export function modelForView<T extends object>(model: T, exposed: readonly string[], signal: AbortSignal,
+  failure: () => void, trustedBuiltin: boolean): Partial<T> {
+  function subscribe(method: (fn: () => void) => Dispose, listener: unknown) {
+    if (typeof listener !== 'function') throw new BackendError('oa:error.invalid')
+    const unsubscribe = method(() => {
+      if (signal.aborted) return
+      try {
+        const result = listener()
+        if (result instanceof Promise) void result.catch(failure)
+      } catch { failure() }
+    })
+    let active = true
+    const off = () => {
+      if (!active) return
+      active = false
+      signal.removeEventListener('abort', off)
+      unsubscribe()
     }
+    signal.addEventListener('abort', off, { once: true })
+    return off
   }
-  return Object.freeze(methods)
+  function commands(owner: object, names: readonly string[]) {
+    const methods: Record<string, unknown> = Object.create(null)
+    for (const name of names) {
+      const member: unknown = Reflect.get(owner, name)
+      if (member && typeof member === 'object') {
+        methods[name] = commands(member, Object.keys(member))
+        continue
+      }
+      if (typeof member !== 'function') continue
+      methods[name] = (...args: unknown[]) => {
+        ensure(signal)
+        if (owner === model && name === 'subscribe') return subscribe(member.bind(owner), args[0])
+        const result = member.apply(owner, args)
+        return owner === model && name === 'getSnapshot' && !trustedBuiltin ? structuredClone(result) : result
+      }
+    }
+    return Object.freeze(methods)
+  }
+  return commands(model, exposed) as Partial<T>
 }
 
 /** Pure manifest views can present a statement or an explicitly requested business result. */
@@ -73,7 +80,7 @@ export type ViewServices = {
 }
 
 /** Move rendering only. Disposing this handle doesn't cancel a command or release the owning model. */
-export function view(root: HTMLElement, item: Entry, services: ViewServices, model?: object, events?: ComponentEvents) {
+export function view(root: HTMLElement, item: Entry, services: ViewServices, models?: Models, events?: ComponentEvents) {
   const life = new AbortController()
   const { signal } = life
   const revoke = () => life.abort()
@@ -83,9 +90,12 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
   host.dataset.oaView = item.contribution.id
   host.style.display = 'contents'
   const fail = () => { if (!signal.aborted) services.failure(item) }
+  const base = services.context(item, signal)
+  const model = base.tab && models?.model(base.tab)
   const context: ViewContext = {
-    ...services.context(item, signal), root: host,
-    model: model && modelForView(model, signal, fail, item.plugin.record.kind === 'official'),
+    ...base, root: host,
+    model: model && models && modelForView(model, models.exposed, signal, fail, item.plugin.record.kind === 'official'),
+    closeSelf() { ensure(signal); events?.closeSelf() },
     reconnect() { ensure(signal); services.reconnect() },
     read(scroll) {
       ensure(signal)
@@ -129,6 +139,9 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
     dispose: revoke,
     focus: () => delegate(() => clean?.focus?.()),
     onShow: () => delegate(() => clean?.onShow?.()),
+    onHide: () => delegate(() => clean?.onHide?.()),
+    onDragStart: () => delegate(() => clean?.onDragStart?.()),
+    onDragEnd: () => delegate(() => clean?.onDragEnd?.()),
     drop: (files: File[]) => delegate(() => clean?.drop?.(files)),
   }
 }

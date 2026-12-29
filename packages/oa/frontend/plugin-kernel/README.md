@@ -8,9 +8,84 @@
 
 `context.action(id, handler, available?)` 实现动作。可用性函数是同步且无副作用的谓词。发起方通过贡献项的 `action` 指定需要的能力。多个实现按用户明确指定的可用项、已安装插件优先级与贡献优先级之和、插件标识与贡献标识的顺序选择，官方实现默认兜底。同一个动作按声明方的 `mode` 选择首个、并行收集或顺序调用。执行失败时不会自动换另一个实现重复操作。
 
-`context.view(id, mount, available?)` 提供内容。挂载函数接收 `root`、`signal`、`ui`、`api`、`open`、`notify` 与可用的 `model`，返回清理函数或带有 `dispose` 的对象。只在传入的根节点内绘制。以 `oa:chat.view` 为扩展点的界面使用原对话的 `getSnapshot()`、`subscribe(fn)`、`setProvider(id)`、`setDraft(text)`、`send()`、`stop()`、`respond(id, decision)` 和 `refresh()`。调用前读取当前快照的 `canSend` 和 `canStop`。传输连接和基础模型始终由所有者管理。
+## 在空页签中打开示例
 
-`context.model(id, factory)` 注册自己的模型池。为自定义页签使用该页签标识加 `.model` 声明模型扩展点。模型池实现 `reconcile(tabs)`、`model(tab)` 和 `dispose()`，以 `getSnapshot` 和 `subscribe` 提供只读状态。通过 `context.api.invoke(id,input)` 和 `context.api.subscribe(id,input)` 调已授权的业务能力。订阅是异步迭代器，并提供 `release()`。停止监听时主动释放。
+在应用使用的数据目录下建 `plugins/notes/`，放入下面两个普通文件。目录和文件都应归当前用户所有，不允许其他用户写入。示例只需要前端执行权限和空页签入口，不提供后台接口。
+
+### manifest.json
+
+```json
+{
+  "id": "oa:user.notes",
+  "name": "便签示例",
+  "version": "1.0.0",
+  "permissions": ["oa:frontend.run", "oa:canvas.tiles"],
+  "frontend": "frontend.mjs",
+  "apis": [],
+  "contributes": [
+    { "kind": "tab", "id": "oa:user.notes.page", "point": "oa:canvas.tiles", "label": "便签示例" }
+  ]
+}
+```
+
+### frontend.mjs
+
+```js
+export function activate(context) {
+  const kind = 'oa:user.notes.page'
+  context.view(kind, ({ root, ui, tab, open, closeSelf }) => {
+    const beside = ui.element('button', 'oa-retry', '打开参考页')
+    beside.onclick = () => open({ kind, beside: tab.id, id: 'oa:user.notes.reference' })
+    const close = ui.element('button', 'oa-retry', '关闭本页')
+    close.onclick = closeSelf
+    const panel = ui.element('div', 'oa-plugin-body', ui.element('p', '', tab.id), beside, close)
+    root.append(panel)
+    return () => panel.remove()
+  })
+}
+```
+
+按[插件作者指南](../../contracts/plugin/README.md)启动应用并使用同一数据目录。运行 `oa plugins list --json`，确认 `oa:user.notes` 的来源、内容和权限，把它的 `digest` 填入下方命令：
+
+```sh
+oa plugins install --id oa:user.notes --digest '填写核对过的摘要' --grants '["oa:frontend.run","oa:canvas.tiles"]'
+oa plugins enable --id oa:user.notes
+```
+
+在空页签中点「便签示例」，再点「打开参考页」。右边会出现编号为 `oa:user.notes.reference` 的页签。再点一次不会增加页签。点「关闭本页」只关闭当前页签。试完可以运行 `oa plugins uninstall --id oa:user.notes` 卸载。
+
+## 页签和界面
+
+`context.view(id, mount, available?)` 注册界面。挂载函数接收 `root`、`signal`、`ui`、`api`、`tab`、`open`、`closeSelf`、`notify` 和可用的 `model`。只在 `root` 内绘制，返回清理函数或带 `dispose()` 的对象。
+
+动作和界面都能调用 `open({ kind, state?, beside?, id? })`，返回页签编号：
+
+- `kind` 是用户插件的页签贡献标识，或官方插件编号。打开其他官方插件的页签须声明并获授 `<kind>.new`。
+- `state` 是随页签保存的 JSON 数据，不要放入凭据或函数。`beside` 是相邻页签的编号，指定后放到它右侧。
+- 不填 `id` 时由宿主分配。相同编号已经打开时只切过去；在关闭记录或已删除画布中时只取回该页签，保留原来的 `state`。不能使用画布或卡片的编号。
+- 页签界面的 `closeSelf()` 不询问、不弹撤销提示，最后一个页签关闭时整张卡片关闭。
+
+返回的对象还可以实现 `onShow()` 和 `onHide()`。换到别的页签、卡片移出视野或缩成色块时，显示中的界面会收到一次 `onHide()`。隐藏不是卸载；清理工作放在 `dispose()` 中。
+
+## 模型和命令
+
+`context.model(id, factory)` 注册模型池。自定义页签用页签标识加 `.model` 声明模型扩展点。模型池实现 `reconcile(tabs)`、`model(tab)` 和 `dispose()`，用 `exposed` 列出界面能调用的方法或命令组，例如 `['getSnapshot', 'subscribe', 'commands']`。界面卸载后，保留下来的方法和嵌套命令都不能再用。替换界面不替换模型。
+
+可选的 `unfinished(tab)` 返回尚未完成的事项，每项一句话，没有则返回空数组。用户关闭页签、卡片或删除画布时，宿主向模型池收集这些事项，只确认一次。卡片在视野外也会询问。
+
+官方插件的界面扩展点是 `<kind>.view`。例如替换 `oa:chat.view` 的界面可以使用原对话的 `getSnapshot()`、`subscribe(fn)`、`setProvider(id)`、`setDraft(text)`、`send()`、`stop()`、`respond(id, decision)` 和 `refresh()`。发送或停止前读取当前快照的 `canSend` 和 `canStop`。
+
+## 调用已授权的接口
+
+清单中每个 API 都要声明 `type`。调用时使用对应的方法：
+
+| `type` | 调用 | 返回值 |
+|---|---|---|
+| `call` | `api.invoke(id, input)` | 一次调用的结果，使用 `await` 等待 |
+| `subscribe` | `api.subscribe(id, input)` | 订阅流，用 `for await` 读取 |
+| `duplex` | `api.connect(id, input)` | 双向流，先 `await port.opened`，再 `port.send(value)`，用 `for await` 接收 |
+
+参数放在一个对象中。订阅或双向连接没有参数时可省略 `input`。停止使用时调用 `await port.release()`。界面卸载时，通过该界面的 `api` 打开的流立即释放；插件停用时，它的流全部释放。关闭后不能再写入。接口声明和授权方式见[插件作者指南](../../contracts/plugin/README.md)。
 
 ## 贡献
 

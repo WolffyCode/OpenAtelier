@@ -1,23 +1,5 @@
-/** A tab is a view of a target. Its identity survives a change of card or position. */
-export interface TabRecord {
-  id: string
-  kind: 'oa:grid' | 'oa:chat' | `oa:user.${string}`
-  name?: string
-  target?: { instanceId: string; workspaceId: string; agentId: string } | undefined
-  draft?: string | undefined
-  provider?: string | undefined
-  pendingMessageId?: string | undefined
-  scroll?: number | undefined
-  links?: Record<string, LinkRule>
-  hostId?: string
-  projectDir?: string
-}
-
-/** Links belong to a source tab and are indexed by its declared opening action. */
-export type LinkRule =
-  | { choice: 'new' }
-  | { choice: 'pin'; group: string }
-  | { choice: 'existing'; cardId: string }
+import type { TabRecord } from '@openatelier/contracts-backend'
+export type { TabRecord, LinkRule } from '@openatelier/contracts-backend'
 
 /** World position at normal zoom, plus an optional fixed screen position. */
 export interface CardRecord {

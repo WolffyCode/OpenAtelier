@@ -67,7 +67,7 @@ export function fake() {
   const watches: ReturnType<typeof observation>[] = []
   const backend: Backend = {
     [methods.bootstrap]: async () => summary,
-    [methods.loadLayout]: async () => ({ instanceId: 'one', workspaceId: 'work', revision: 0, layout: null }),
+    [methods.loadLayout]: async () => ({ revision: 0, layout: null }),
     [methods.saveLayout]: async input => ({ ...input, revision: input.revision + 1 }),
     [methods.history]: async () => ({ agents: [{ id: a, title: null, provider: 'codex' }] }),
     [methods.create]: async (input) => {
@@ -108,9 +108,9 @@ export function endpoint(gateway: Gateway) {
 const http = globalThis.fetch
 
 /** Let the actual client use loopback HTTP and ws with browser-managed headers in Node. */
-export async function setup(t: TestContext, dataRoot?: string) {
+export async function setup(t: TestContext, dataRoot?: string, capabilities?: Parameters<typeof startGateway>[0]['capabilities']) {
   const fixture = fake()
-  const gateway = await startGateway({ backend: fixture.backend, dataRoot })
+  const gateway = await startGateway({ backend: fixture.backend, dataRoot, capabilities })
   t.after(() => gateway.close())
   let cookie = ''
   const sockets: WebSocket[] = []

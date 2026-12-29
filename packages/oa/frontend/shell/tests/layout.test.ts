@@ -2,13 +2,13 @@ import { retained } from '../src/notices.ts'
 import { appearance, arrange } from '../src/design.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
-import { active, freshBoard, openTabs, LayoutWriter, parseLayout, patchTabs, removeBoard, restoreBoard } from '../src/layout.ts'
+import { BackendError, methods, openTabs, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
+import { active, freshBoard, LayoutWriter, parseLayout, patchTabs, removeBoard, restoreBoard } from '../src/layout.ts'
 import { matchItems } from '../src/matching.ts'
 import { BAR_BUTTON_IDS, DEFAULT_BAR_LAYOUT, layoutOf, spotOf, withButtonAt } from '../src/bar-layout.ts'
 import { folded } from '../src/bars.ts'
 
-const empty = { workspaceId: 'work', instanceId: 'instance', revision: 0, layout: null }
+const empty = { revision: 0, layout: null }
 function fixture() {
   const doc = parseLayout(empty)
   const second = freshBoard(doc.boards)
@@ -44,13 +44,16 @@ test('one shared update preserves independent reading positions, closed tabs do 
   assert.equal(patchTabs(next, new Set(['first']), { draft: 'type once' }), next)
 })
 
-test('reject an inconsistent board, another workspace and malformed or duplicate bar controls', () => {
+test('preserve targets from other workspaces but reject inconsistent boards and malformed or duplicate bar controls', () => {
   const { doc, second } = fixture()
   const read = () => parseLayout({ ...empty, revision: 1, layout: JSON.stringify(doc) })
   assert.deepEqual(read(), doc)
   second.canvas.cards[0]!.tabs[0]!.target!.instanceId = 'other'
-  assert.throws(read, new BackendError('oa:error.forbidden'))
+  assert.deepEqual(read(), doc)
+  second.canvas.cards[0]!.tabs[0]!.target!.workspaceId = 'elsewhere'
+  assert.deepEqual(read(), doc)
   second.canvas.cards[0]!.tabs[0]!.target!.instanceId = 'instance'
+  assert.deepEqual(read(), doc)
   second.canvas.id = doc.primary
   assert.throws(read, new BackendError('oa:error.invalid'))
   assert.equal(layoutOf({ ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.settings], end: [] } }), undefined)
@@ -98,7 +101,7 @@ test('serialize writes and coalesce intervening edits without moving the revisio
   assert.equal(writer.dirty, false)
 })
 
-test('a conflicting writer preserves local edits, stops automatic replay and refuses another workspace', async () => {
+test('a conflicting writer preserves local edits, stops automatic replay and checks the saved revision', async () => {
   const { doc } = fixture()
   const errors: unknown[] = []
   const conflict = new BackendError('oa:error.conflict')
@@ -111,7 +114,7 @@ test('a conflicting writer preserves local edits, stops automatic replay and ref
   assert.deepEqual(errors, [conflict])
   assert.equal(writer.dirty, true)
   assert.throws(() => writer.resume(backend, { ...empty, revision: 2 }), conflict)
-  assert.throws(() => writer.resume(backend, { ...empty, workspaceId: 'elsewhere' }), new BackendError('oa:error.forbidden'))
+  assert.throws(() => writer.resume(backend, { ...empty, layout: JSON.stringify(doc) }), new BackendError('oa:error.conflict'))
 })
 
 test('design followers receive new default bars and independent boards keep custom placements', () => {
@@ -168,3 +171,37 @@ test('notice retention never persists actionable requests or evicts an unread it
   assert.equal(result.some(n => n.attention), false)
   assert.deepEqual(retained([{ ...base, time: 0 }], now), [])
 })
+
+async function rejectEdit(change: (doc: ReturnType<typeof parseLayout>) => void) {
+  const { doc } = fixture()
+  const saved = { revision: 1, layout: JSON.stringify(doc) }
+  const pending = parseLayout(saved)
+  change(pending)
+  assert.throws(() => parseLayout({ ...saved, layout: JSON.stringify(pending) }), { code: 'oa:error.invalid' })
+  const errors: unknown[] = []
+  const calls: LayoutWrite[] = []
+  const writer = new LayoutWriter(saved, {
+    async [methods.saveLayout](input) {
+      calls.push(input)
+      return { ...input, revision: input.revision + 1 }
+    },
+  }, error => errors.push(error))
+  writer.enqueue(pending)
+  await writer.flush()
+  assert.deepEqual(calls, [])
+  assert.deepEqual(errors, [new BackendError('oa:error.invalid')])
+  assert.equal(writer.dirty, true)
+  assert.deepEqual(parseLayout(saved), doc)
+}
+
+test('an unreadable edit stays dirty and never replaces the last saved layout', () => rejectEdit((pending) => {
+  const card = pending.boards[1]!.canvas.cards[0]!
+  card.tabs[0]!.id = pending.primary
+  card.selected = pending.primary
+}))
+
+test('visual corruption in a deleted board blocks saving even when every tab is valid', () => rejectEdit((pending) => {
+  const board = pending.boards.pop()!
+  board.canvas.camera.zoom = 0
+  pending.deleted.push({ board, index: 1, time: 0 })
+}))

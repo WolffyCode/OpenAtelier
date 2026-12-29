@@ -1,7 +1,7 @@
 import type { CardRecord, TabRecord, Unavailable } from '@openatelier/frontend-card'
 import type { MenuItem } from '@openatelier/frontend-ui-base'
 import type { CanvasBounds, CanvasMode } from './extent.ts'
-import type { WorldRect } from './layout/world.ts'
+import type { AreaSize, WorldRect } from './layout/world.ts'
 
 export type ScreenRect = WorldRect
 export type StoredExtent = { mode: Exclude<CanvasMode, 'free'>; base: CanvasBounds }
@@ -24,6 +24,7 @@ export type CanvasCommand = 'newCard' | 'newTab' | 'closeCard' | 'closeTab' | 'r
   | 'panUp' | 'panRight' | 'panLeft' | 'panDown' | 'minimap' | 'arrange' | 'escape'
 
 export interface ComponentEvents {
+  closeSelf(): void
   status(title: string, status: string): void
   unavailable?(reason?: Unavailable, recover?: { label: string; run(): void }): void
   update(patch: Partial<TabRecord>): void
@@ -34,6 +35,11 @@ export interface ComponentView {
   dispose(): void
   focus?(): void
   onShow?(): void
+  onHide?(): void
+  /** The tab, or the card showing it, is being moved. Its element may change parents before onDragEnd. */
+  onDragStart?(): void
+  /** Follows every onDragStart once, after the card has its final size. A cancelled move ends the same way. */
+  onDragEnd?(): void
   drop?(files: File[]): void
 }
 
@@ -60,6 +66,7 @@ export interface CanvasOptions {
   tiles?: Tile[]
   change(next: CanvasRecord): void
   mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents): ComponentView
+  unfinished(tab: TabRecord): readonly string[]
   history(tab?: TabRecord): void
   menu?(card: CardRecord, tab?: TabRecord): MenuItem[]
   extraMenu?(): (MenuItem | null)[]
@@ -71,7 +78,7 @@ export interface CanvasController {
   sync(next: CanvasRecord): void
   dispose(): void
   refreshExtensions(): void
-  open(tab: Partial<TabRecord>): void
+  area(): AreaSize
   command(name: CanvasCommand): void
   reveal(cardId: string, tabId?: string): void
   zoomTo(zoom: number): void
