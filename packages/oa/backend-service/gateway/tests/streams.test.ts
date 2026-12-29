@@ -16,13 +16,13 @@ async function fixture(t: TestContext) {
   t.after(() => rmSync(root, { force: true, recursive: true }))
   const error = new BackendError('oa:error.rejected', 'source failed')
   const state = {
-    version: 0, closed: 0, cancelled: 0, failOnOpen: false, fail: () => {}, changed: () => {},
+    reads: 0, version: 0, closed: 0, cancelled: 0, failOnOpen: false, fail: () => {}, changed: () => {},
     received: [] as Json[], output: undefined as Parameters<Open<Json, Json, Json>>[1] | undefined,
   }
   const bindings: Binding[] = [
     { api: { ...schema, id: call, type: 'call' }, kind: 'own', call: () => state.version },
     { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', source: () => ({
-      getSnapshot: () => state.version,
+      getSnapshot() { state.reads++; return state.version },
       subscribe(changed, failed) {
         state.fail = () => failed(error)
         state.changed = () => { state.version++; changed() }
@@ -49,9 +49,11 @@ test('feed coalesces complete snapshots, ends on error and releases exactly once
   const source = plugins.subscribe(feed)
   const reader = source[Symbol.asyncIterator]()
   assert.deepEqual(await reader.next(), { value: 1, done: false })
+  const before = state.reads
   for (let n = 0; n < 1000; n++) state.changed()
   assert.equal(await plugins.invoke(call, {}), 1001)
   assert.deepEqual(await reader.next(), { value: 1001, done: false })
+  assert.equal(state.reads - before, 1)
   state.fail()
   await assert.rejects(reader.next(), error)
   await source.release()

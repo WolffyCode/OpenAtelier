@@ -1,12 +1,11 @@
 /** One routing decision for the browser, the authenticated CLI and each managed backend. */
 import {
-  BackendError, type Open, type PluginEndpoint, type PluginStream,
+  BackendError, type Open, type PluginEndpoint, type PluginLauncher, type PluginStream,
 } from '@openatelier/contracts-backend'
 import {
   apiIds, PluginContractError, validateValue, type ApiDeclaration, type Json, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
 import { createPluginManager } from '@openatelier/backend-core-plugin-manager'
-import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
 import type { Access } from './access.ts'
 import { listen } from './streams.ts'
 import { commandSocket } from './cli.ts'
@@ -18,9 +17,9 @@ function boundary(error: unknown) {
 }
 
 /** Begin with trusted public capabilities and an explicit list of official providers. */
-export async function pluginService(root: string, official: PluginManifest[], access: Access) {
+export async function pluginService(root: string, official: PluginManifest[], access: Access, launch: PluginLauncher) {
   let closing = false
-  const manager = createPluginManager(root, official, ({ record, source, failed }) => launchPlugin({
+  const manager = createPluginManager(root, official, ({ record, source, failed }) => launch({
     manifest: record.manifest, source, failed, service: endpoint(record),
   }), [...access.table.values()].flatMap(row => 'api' in row ? [row.api] : []))
 
