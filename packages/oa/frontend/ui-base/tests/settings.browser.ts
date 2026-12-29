@@ -59,6 +59,10 @@ export function verify() {
     expect(focused(), 'Monaco')
     expect(getComputedStyle(menu().querySelector('button:disabled')!).color, 'rgb(18, 52, 86)')
     document.body.style.removeProperty(variable)
+    // Keys that pick a word in an input method are not the menu's.
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true, bubbles: true }))
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true }))
+    expect(focused(), 'Monaco')
     key('ArrowDown')
     key('ArrowDown')
     expect(focused(), 'Courier New')

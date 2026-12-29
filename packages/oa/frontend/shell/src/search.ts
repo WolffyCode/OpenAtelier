@@ -166,7 +166,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
           const rect = node.getBoundingClientRect()
           menu({ x: rect.right, y: rect.top, items: [
             ...places.map(({ card, tab }, i) => ({
-              label: (card.name || host.title(tab)) + ' · 第 ' + (i + 1) + ' 处',
+              label: (card.name || host.title(tab)) + ' · 第 ' + (i + 1) + ' 处', icon: 'general/locate',
               run() { panels.close(); host.reveal(card.id, tab.id) },
             })),
             null, { label: '在新卡片中打开', icon: 'general/add', run: () => open(true) },

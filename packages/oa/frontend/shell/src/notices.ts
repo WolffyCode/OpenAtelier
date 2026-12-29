@@ -114,7 +114,7 @@ export function notices(host: {
     const dnd = el('span', 'oa-notice-dnd', '勿扰', mute)
     const detail = el('div', 'oa-notice-dndBar', icon('general/hide'), el('span', 'oa-notice-dndText',
       el('b', '', '勿扰开着'), el('span', '', '只有要你处理的会滚出来，别的只记数')),
-    button('关掉', toggle, undefined, 'oa-notice-link'))
+    button('关闭', toggle, undefined, 'oa-notice-link'))
     const read = () => {
       for (const item of queue) item.read = true
       publish()

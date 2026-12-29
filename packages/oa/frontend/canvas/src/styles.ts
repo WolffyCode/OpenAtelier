@@ -53,15 +53,11 @@ export const stageStyle = `
   clip-path: none;
 }
 
-.stage[data-chord-held],
-.stage[data-chord-held] * {
-  cursor: grab;
-}
-
-.stage[data-panning],
-.stage[data-panning] * {
+.panShield {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
   cursor: grabbing;
-  user-select: none;
 }
 
 .transient {
