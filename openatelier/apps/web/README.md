@@ -9,12 +9,13 @@ pnpm -C packages/oa build
 
 ## 首次配置
 
+应用和 `oa` 默认使用 `~/.oa/alpha/`。要换目录，给两者设置相同的绝对路径 `OA_DATA_ROOT`。首次启动可用不存在或空的私有目录，应用会创建 `oa-root.json`。已有文件却没有标记，或标记的版本、渠道不匹配时，请选择其他空目录，不要覆盖原文件。
+
 将启动配置放在仓库、工作区和数据目录之外。首次使用时在终端执行以下命令。已有配置请直接编辑，避免覆盖。
 
 ```sh
 private="$HOME/openatelier-private"
 mkdir -m 700 "$private" &&
-  mkdir -m 700 "$private/data" &&
   install -m 600 openatelier/apps/web/local.example.json "$private/local.json"
 ```
 
@@ -22,8 +23,7 @@ mkdir -m 700 "$private" &&
 
 | 字段 | 设置 |
 | --- | --- |
-| `dataRoot` | 上面创建的私有 `data` 目录。应用在其下使用独立的 `home` 和 `paseo`。 |
-| `workspacePath` | 允许对话操作的现有项目目录。与数据目录互不包含。 |
+| `workspacePath` | 允许对话操作的现有项目目录。不能是数据目录本身，也不能在数据目录里面。 |
 | `executablePath` | 用冒号分隔受信任的现有目录，包含所选系列的原生 `claude`、`codex` 命令和所需解释器。核对搜索顺序，避免包装器、工作区和他人可写目录。 |
 | `providerSource` | 受信的本机 Paseo 配置 JSON 路径，由后端核心层读取。文件必须在工作区和数据目录之外，由当前用户拥有，组和其他用户不可写，单链接普通文件，非符号链接，最大 4 MiB。 |
 | `providers` | 从来源的 `agents.providers` 选择一到两项。每项的 `id` 精确匹配来源键，`family` 等于其 `extends`，仅限 `claude` 和 `codex`，每个系列最多一项。`model` 填该项唯一标记为默认的模型 ID，保留方括号等后缀。 |

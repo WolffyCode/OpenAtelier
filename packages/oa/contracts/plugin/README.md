@@ -4,7 +4,7 @@
 
 ## 先跑一个本地示例
 
-先启动支持插件的 OpenAtelier。试用版里可以在启动器所在目录运行 `./oa`。以下示例假定当前目录有这个入口，数据目录是同级的 `data`。源码开发时，从仓库根运行 `OA_DATA_ROOT="/填写实际数据目录" node openatelier/apps/cli/lib/main.js --help`，数据目录必须与已启动的 Web 应用配置一致。CLI 不会替你启动应用。
+先启动支持插件的 OpenAtelier。以下命令使用启动器目录中的 `./oa`；从源码运行时，在仓库根目录把 `./oa` 换成 `node openatelier/apps/cli/lib/main.js`。应用和命令默认共用 `~/.oa/alpha/`。如果启动应用时指定了 `OA_DATA_ROOT`，运行命令时也要使用同一绝对路径。CLI 不会替你启动应用。
 
 在私有数据目录中新建 `plugins/demo/`，放入下面两个 UTF-8 文件。目录名、插件标识尾段和首个命令词均为 `demo`。目录需归当前用户所有，其他用户不能写。文件使用普通文件，不能用链接。
 
@@ -20,6 +20,7 @@
   "apis": [
     {
       "id": "oa:user.demo.echo",
+      "type": "call",
       "summary": "返回整数",
       "permission": "oa:user.demo.read",
       "input": {
@@ -73,7 +74,8 @@ digest='填写刚核对的摘要'
 - 每个用户插件拥有 `oa:user.<slug>.` 前缀。插件声明格式见 `src/types.ts`，可开放位置见 `src/points.ts`。优先级是 -10000 到 10000 的整数。选择同一位置的实现时，优先用户指定的可用项，再按候选项优先级和稳定次序选择，默认官方实现兜底。
 - 新动作由需求方在 `points` 中声明。例如 `{"id":"oa:user.demo.review","kind":"action","mode":"sequence","replaceable":true}`。提供方在 `requires` 中列出 `oa:user.demo`，在权限中列出这个点，再用自己命名空间的贡献标识注册。调用策略由声明方决定。`first` 选一个可用实现，`all` 收集并行结果，`sequence` 按次序等待结果。其他插件不能把封闭位置改为开放。
 - 用户 API 的 `permission` 要归属自己的命名空间并在 `permissions` 中列出。调用其他用户插件还要声明依赖和目标权限。公开的应用状态需要 `oa:app.read`，当前工作区的对话目录需要 `oa:agents.read`。管理操作由本机经过认证的命令入口执行。
-- 参数根为对象，声明 `properties` 和 `required`。支持字符串、布尔、整数、有限数字、对象、数组、空值、枚举和可空字段。参数及结果都会校验，未声明字段拒绝通过。命令路径写成词数组，首词用自己的 slug，不能与已有命令重名或互为前缀。订阅用 `stream: true`，返回异步迭代器，`output` 校验每一项，订阅不生成 CLI 命令。
+- 参数根为对象，声明 `properties` 和 `required`。支持字符串、布尔、整数、有限数字、对象、数组、空值、枚举和可空字段。参数及结果都会校验，未声明字段拒绝通过。命令路径写成词数组，首词用自己的 slug，不能与已有命令重名或互为前缀。
+- 每个接口必须声明 `type`。一次调用用 `"call"`，只有这种接口能注册 CLI 命令。订阅用 `"subscribe"`，返回异步迭代器，`output` 校验每一项。网页插件还可以用 `context.api.connect(id, input)` 打开获授权的 `"duplex"` 公共能力，等 `opened` 完成后再 `send`。用户插件的后台进程只支持调用和订阅。
 
 ## 前端和后台的生命周期
 
