@@ -19,7 +19,7 @@ const status = object({
 const history = object({ agents:array(object({ id:text,title:nullable,provider:text,parentAgentId:text },['id','title','provider'])) })
 
 function command(id:string, summary:string, path:string[], input:Schema, output:Schema, permission = manage): ApiDeclaration {
-  return { id, summary, command:path, input, output, permission }
+  return { id, type: 'call', summary, command:path, input, output, permission }
 }
 
 /** Management uses the same registry as installed capabilities. The host supplies authentication and origin. */

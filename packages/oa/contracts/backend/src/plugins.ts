@@ -8,12 +8,18 @@ export interface PluginStream<T> extends AsyncIterable<T> {
   release(): Promise<void>
 }
 
+export interface PluginDuplex<In, Out> extends PluginStream<Out> {
+  readonly opened: Promise<void>
+  send(value: In): void
+}
+
 export interface PluginClient {
   catalog(): Promise<PluginCatalog>
   /** Each subscription starts with a complete snapshot and follows changes in revision order. */
   changes(): PluginStream<PluginCatalog>
   invoke(id: string, input: unknown): Promise<Json>
-  subscribe(id: string, input: unknown): PluginStream<Json>
+  subscribe(id: string, input?: unknown): PluginStream<Json>
+  connect(id: string, input?: unknown): PluginDuplex<Json, Json>
 }
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,96}$/)
