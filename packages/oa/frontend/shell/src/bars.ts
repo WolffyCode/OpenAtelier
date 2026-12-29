@@ -39,7 +39,7 @@ type BarHost = SettingsHost & {
   invoke(id: string, anchor: HTMLElement): void
   selector: HTMLElement
   mark(): 'action' | 'info' | undefined
-  unread(): { count: number; attention: boolean }
+  shortcut(id: `oa:${string}`): string | undefined
 }
 
 export function bars(root: HTMLElement, host: BarHost) {
@@ -75,7 +75,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     }))
   }
   function extra() {
-    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', shortcut: '⇧⌘\\', run: toggle },
+    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', shortcut: host.shortcut('oa:bars.toggle'), run: toggle },
       { label: '画布设计…', run: edit }] as const
   }
   function context(event: MouseEvent, id?: string) {
@@ -267,12 +267,6 @@ export function bars(root: HTMLElement, host: BarHost) {
       if (mode !== 'free') node.prepend(icon('zoom-locked', 12))
     } else {
       node.dataset.oaBarIconButton = ''
-      const unread = host.unread()
-      if (id === ids.notifications && unread.count) {
-        const badge = el('span', 'oa-bell-badge', unread.count > 99 ? '99+' : String(unread.count))
-        badge.dataset.level = unread.attention ? 'action' : 'info'
-        node.append(badge)
-      }
     }
     node.oncontextmenu = e => context(e, id)
     node.onpointerdown = e => move(e, node, id)
@@ -288,7 +282,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
     const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode, canvas.camera.zoom,
-      hidden, bars, max, [...labels.keys()], host.unread(), host.mark(), innerWidth, innerHeight])
+      hidden, bars, max, [...labels.keys()], host.mark(), innerWidth, innerHeight])
     if (!force && next === stamp) return
     stamp = next
     area.replaceChildren()

@@ -9,7 +9,7 @@ import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
 import { openTab } from './open.ts'
 import { active, layoutOverflow, patchTabs, updateBoard, type Layout } from './layout.ts'
 import { button, panels } from './panel.ts'
-import { boardPicker } from './boards.ts'
+import { boardMark, boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
 import { changeMode } from './design.ts'
 import { search } from './search.ts'
@@ -22,7 +22,6 @@ export { shellStyles } from './styles.ts'
 export { parseLayout, LayoutWriter, type Layout } from './layout.ts'
 
 type Options = {
-  scope: Omit<NonNullable<TabRecord['target']>, 'agentId'>
   layout: Layout
   change(layout: Layout): void
   management: PluginManagement
@@ -82,7 +81,12 @@ export function mountShell(root: HTMLElement, options: Options) {
       }
     }
     if (focused()?.id !== previousFocus?.id || focused()?.target !== previousFocus?.target) extensions.sync()
-    plugins.reconcile(openTabs(doc))
+    const tabs = openTabs(doc)
+    const activeIds = new Set(tabs.map(tab => tab.id))
+    for (const id of states.keys()) {
+      if (!activeIds.has(id)) { states.delete(id); titles.delete(id) }
+    }
+    plugins.reconcile(tabs)
     chrome.draw()
     if (zoomValue) zoomValue.textContent = Math.round(current.camera.zoom * 100) + '%'
     canvas?.sync(current)
@@ -113,12 +117,9 @@ export function mountShell(root: HTMLElement, options: Options) {
     }
     toast('卡片已关闭')
   }
-  const center = notices({
-    key: 'oa:app.notices/' + JSON.stringify([options.scope.instanceId, options.scope.workspaceId]),
-    get, panels: layers, mute: () => set({ ...doc, muted: !doc.muted }),
-    update: () => chrome.draw(), reveal,
-  })
-  const picker = boardPicker({ get, set, tone, selector, panels: layers, mark: center.mark, unfinished: plugins.unfinished })
+  const shortcut = (id: `oa:${string}`): string | undefined => keys.shortcut(id)
+  const picker = boardPicker({ get, set, tone, selector, panels: layers, shortcut, unfinished: plugins.unfinished,
+    mark: id => boardMark(doc.boards.filter(item => item.canvas.id === id), states) })
   function select() {
     if (layers.name === 'oa:canvas.list') layers.close()
     else picker.list()
@@ -147,10 +148,10 @@ export function mountShell(root: HTMLElement, options: Options) {
       anchor.setAttribute('aria-expanded', 'false')
       zoomValue = undefined
     }, items: [
-      { label: '看全部', shortcut: '⇧⌘1', disabled: locked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
-      { label: '对准焦点卡', shortcut: '⇧⌘2', icon: 'general/locate', disabled: !!(outside ?? noFocus),
+      { label: '看全部', shortcut: shortcut('oa:canvas.fit'), disabled: locked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
+      { label: '对准焦点卡', shortcut: shortcut('oa:canvas.focus'), icon: 'general/locate', disabled: !!(outside ?? noFocus),
         note: outside ?? noFocus, run: () => canvas.command('revealFocused') },
-      { label: '回到 100%', shortcut: '⇧⌘0', icon: 'general/refresh', disabled: locked, note: reason,
+      { label: '回到 100%', shortcut: shortcut('oa:canvas.actual'), icon: 'general/refresh', disabled: locked, note: reason,
         run: () => canvas.command('actualSize') },
       null, { label: '画布模式', heading: true }, ...modes.map(item => ({
         label: item.label, icon: item.glyph, checked: current.mode === item.mode, run: () => mode(item.mode),
@@ -175,10 +176,15 @@ export function mountShell(root: HTMLElement, options: Options) {
       extensions: groups(plugins, focused(), layers.close),
       title: t => t.name || titles.get(t.id) || plugins.tiles().find(tile => tile.kind === t.kind)?.label || '新增页签',
       reveal: (card, id) => canvas.reveal(card, id),
-      open: (agent, target, separate) => {
+      async open(agent, target, separate) {
         const tab = focused()
         if (!separate && !target && tab && plugins.openChild(tab, agent)) return
-        open({ kind: 'oa:chat', target: { ...options.scope, agentId: agent.id } }, target?.id)
+        try {
+          const instanceId = await plugins.instanceId()
+          open({ kind: 'oa:chat', target: { instanceId, workspaceId: agent.workspaceId, agentId: agent.id } }, target?.id)
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error))
+        }
       },
     }, tab || anchor ? 0 : memory.group, tab, anchor)
   }
@@ -195,14 +201,13 @@ export function mountShell(root: HTMLElement, options: Options) {
     pages: () => plugins.at(points.settings, focused()).map(item => ({
       ...face(item), signal: item.signal, mount: root => plugins.renderExtension(root, item),
     })),
-    mark: () => doc.boards.filter(b => b.canvas.id !== doc.selected).map(b => center.mark(b.canvas.id)).find(Boolean),
-    unread: center.unread,
+    shortcut, mark: () => boardMark(doc.boards.filter(b => b.canvas.id !== doc.selected), states),
     invoke(id, anchor) {
       if (anchor.getAttribute('aria-expanded') === 'true') { layers.close(); return }
       switch (id) {
         case ids.zoom: zoom(anchor); break
         case ids.minimap: canvas.command('minimap'); break
-        case ids.notifications: center.show(anchor); break
+        case ids.notifications: notices(layers, anchor); break
         case ids.settings: chrome.edit(); break
         case ids.sessions: find(undefined, anchor); break
         case ids.search: find(); break
@@ -224,20 +229,14 @@ export function mountShell(root: HTMLElement, options: Options) {
   const host: PluginWindow = {
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },
     status(ids: ReadonlySet<string>, title: string, status: string) {
-      const id = ids.values().next().value
-      if (!id) return
       canvas?.status(ids, title, status)
-      const prior = states.get(id)
       for (const tab of ids) { titles.set(tab, title); states.set(tab, status) }
-      if (prior === '等你批准' && prior !== status) center.settle(ids)
-      if (status === prior || (document.hasFocus() && ids.has(focused()?.id ?? ''))) return
-      if (status === '等你批准' || status === '出错') center.push(id, title, status)
-      else if (!status && prior === '执行中') center.push(id, title, '已完成')
+      chrome.draw()
+      picker.refreshMarks()
     },
     current: focused,
     open,
     notify: message => toast(message),
-    publish(id, title, message) { center.push(id, title, message) },
     dialog(title, mount) {
       const root = el('div', 'oa-plugin-body')
       const close = button('关闭', layers.close, 'general/close')
@@ -275,10 +274,6 @@ export function mountShell(root: HTMLElement, options: Options) {
     navigate(tab: Partial<TabRecord>) {
       if (tab.target) {
         const target = tab.target
-        if (target.instanceId !== options.scope.instanceId || target.workspaceId !== options.scope.workspaceId) {
-          toast('对话不属于当前工作区')
-          return
-        }
         if (focused()?.target?.agentId === target.agentId) return
         const existing = openTabs(doc).find(t => t.target?.agentId === target.agentId)
         if (existing) return reveal(existing.id)
@@ -292,7 +287,6 @@ export function mountShell(root: HTMLElement, options: Options) {
       layers.close()
       document.dispatchEvent(new Event('oa:menu.dismiss'))
       document.dispatchEvent(new Event('oa:dialog.dismiss'))
-      center.dispose()
       extensions.clear()
       keys.dispose()
       chrome.dispose()
