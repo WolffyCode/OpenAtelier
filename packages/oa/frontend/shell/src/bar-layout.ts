@@ -3,9 +3,11 @@
  * Each canvas keeps its own layout (bar-arrangement.ts); a bar is drawn only when a registered button is placed on it.
  * @module
  */
+import { points } from '@openatelier/contracts-plugin'
+
 export const BAR_BUTTON_IDS = {
   settings: 'oa:app.settings', notifications: 'oa:app.notifications', zoom: 'oa:canvas.zoom',
-  sessions: 'oa:chat.history', search: 'oa:app.search', newSession: 'oa:chat.new', minimap: 'oa:canvas.minimap',
+  sessions: points.history, search: 'oa:app.search', newSession: points.newChat, minimap: 'oa:canvas.minimap',
 } as const
 export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
 export type BarSegment = 'start' | 'end'

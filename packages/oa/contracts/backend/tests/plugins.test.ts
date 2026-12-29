@@ -22,3 +22,11 @@ test('subscriptions release once, including on excess backlog and early exit', a
   await assert.rejects(stalled.next(), { code: 'oa:error.overflow' })
   assert.equal(calls, 2)
 })
+
+test('web calls and subscriptions can identify their plugin without supplying permissions', () => {
+  for (const type of ['oa:api.invoke', 'oa:api.subscribe']) {
+    const frame = { type, key: 'p1', id: 'oa:sample.read', pluginId: 'oa:user.demo', input: {} }
+    assert.deepEqual(pluginRequest(frame), frame)
+    assert.throws(() => pluginRequest({ ...frame, grants: ['oa:app.read'] }), { code: 'oa:error.invalid' })
+  }
+})

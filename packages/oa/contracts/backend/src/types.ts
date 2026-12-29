@@ -60,9 +60,9 @@ export interface TimelineWatch extends AsyncIterable<TimelineItem> {
 type Send = Input<'sendAgentMessage'>
 type SendOptions = Required<Pick<NonNullable<Send[2]>, 'messageId'>>
 type FetchResult = ReturnType<DaemonClient['fetchAgentTimeline']>
-/** One saved document per private instance and workspace. Revision zero means no document yet. */
-export type LayoutSnapshot = { instanceId: string; workspaceId: string; revision: number; layout: string | null }
-/** A write must match the revision and scope read by this client. */
+/** One saved document per data root. Revision zero means no document yet. */
+export type LayoutSnapshot = { revision: number; layout: string | null }
+/** A write must match the revision read by this client. */
 export type LayoutWrite = LayoutSnapshot & { layout: string }
 /** Selecting a history entry still requires a separate authorization of the current agent. */
 export type AgentHistory = { agents: { id: string; title: string | null; provider: Provider; parentAgentId?: string }[] }
@@ -94,23 +94,32 @@ export type Result<M extends CallMethod> = Awaited<ReturnType<Backend[M]>>
 /** Both peers send this frame before accepting traffic. */
 export type HelloFrame = { type: 'oa:hello'; protocol: typeof protocol }
 /** Discriminating by method narrows the tuple at the dispatch site. */
-export type CallFrame = {
-  [M in CallMethod]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
-}[CallMethod]
+export type CallFrame<Name extends CallMethod = CallMethod> = {
+  [M in Name]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
+}[Name]
 /** A subscription ID belongs only to the connection that opened it. */
-export type OpenFrame = { type: 'oa:stream.open'; subscriptionId: string; method: typeof methods.watch; args: Args<typeof methods.watch> }
+export type OpenFrame<Name extends string = typeof methods.watch, Arguments = Args<typeof methods.watch>> = {
+  type: 'oa:stream.open'
+  subscriptionId: string
+  method: Name
+  args: Arguments
+  pluginId?: string
+}
 /** Releases one subscription without cancelling the agent. */
 export type CloseFrame = { type: 'oa:stream.close'; subscriptionId: string }
+export type AckFrame = { type: 'oa:stream.ack'; subscriptionId: string }
+export type SendFrame = { type: 'oa:stream.send'; subscriptionId: string; value: unknown }
+export type OpenedFrame = { type: 'oa:stream.opened'; subscriptionId: string }
 /** Accepted browser traffic. */
-export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame
+export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame | SendFrame | AckFrame
 /** A successful void return uses JSON null. */
 export type ResultFrame = { type: 'oa:result'; requestId: string } & (
   | { ok: true; value: Exclude<Result<CallMethod>, void> | null }
   | { ok: false; error: PublicError }
 )
 /** The transport ID is independent of the native subscription ID inside the item. */
-export type ItemFrame = { type: 'oa:stream.item'; subscriptionId: string; item: TimelineItem }
+export type ItemFrame<Value = TimelineItem> = { type: 'oa:stream.item'; subscriptionId: string; item: Value }
 /** Final frame for either release or failure. */
 export type EndFrame = { type: 'oa:stream.end'; subscriptionId: string; error?: PublicError }
 /** Server traffic on the authenticated connection. */
-export type ServerFrame = HelloFrame | ResultFrame | ItemFrame | EndFrame
+export type ServerFrame = HelloFrame | ResultFrame | OpenedFrame | ItemFrame<unknown> | EndFrame

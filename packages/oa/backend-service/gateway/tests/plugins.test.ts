@@ -4,7 +4,9 @@ import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { apiIds, apiWire, parseCatalog, type PluginManifest } from '@openatelier/contracts-plugin'
-import { setup } from './fixture.ts'
+import { fake, setup } from './fixture.ts'
+import { Access } from '../src/access.ts'
+import { pluginService } from '../src/plugins.ts'
 
 function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-gateway-'))
@@ -40,7 +42,7 @@ function fixture(t: TestContext) {
 }
 
 const action = (id: string, stream = false) => ({
-  id, permission: id, summary: 'test', input: { type: 'object' }, output: { type: 'integer' }, stream,
+  id, permission: id, summary: 'test', input: { type: 'object' }, output: { type: 'integer' }, type: stream ? 'subscribe' : 'call',
 } as const)
 
 test('the CLI and page use one instance, lifecycle stream and validated handlers', async (t) => {
@@ -115,3 +117,99 @@ test('a crashing backend loses registrations immediately and survives restart on
   await assert.rejects(invoke(crash, {}), { code: 'oa:error.not-found' })
   assert.equal((await plugins.catalog()).plugins[0]?.state, 'active')
 })
+
+test('disabling a caller releases its idle public feed without waiting for another event', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const watch = 'oa:user.listener.watch'
+  const changes = 'oa:sample.changes'
+  const listener = stage('listener', {
+    permissions: ['oa:backend.run', watch, 'oa:agents.read'], apis: [action(watch, true)],
+  }, `export default { '${watch}': async function* (_,ctx) { yield* ctx.subscribe('${changes}',{}) } }`)
+  let releases = 0
+  const f = await setup(t, root, [{
+    kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
+    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { releases++ } }),
+  }])
+  await install(listener)
+  const { plugins } = await f.connect()
+  const stream = plugins.subscribe(watch)
+  const reader = stream[Symbol.asyncIterator]()
+  assert.deepEqual(await reader.next(), { value: 42, done: false })
+  assert.equal(releases, 0)
+  await invoke(apiIds.disable, { id: listener })
+  assert.equal(releases, 1)
+  await stream.release()
+  assert.equal(releases, 1)
+})
+
+test('revocation releases the caller subscription before its plugin process starts stopping', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const watch = 'oa:user.passive.watch'
+  const listener = stage('passive', {
+    permissions: ['oa:backend.run', watch, 'oa:agents.read'], apis: [action(watch, true)],
+  }, 'export default {}')
+  const events: string[] = []
+  const changes = 'oa:sample.changes'
+  const access = new Access(fake().backend, [{
+    kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
+    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { events.push('released') } }),
+  }])
+  const service = await pluginService(root, [], access, async ({ service }) => ({
+    invoke: async () => assert.fail('unexpected invocation'),
+    subscribe: () => service.subscribe(changes, {}),
+    async close() { events.push('stopped') },
+  }))
+  t.after(() => service.close())
+  await install(listener)
+  const stream = service.subscribe(watch, {})
+  assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: 42, done: false })
+  assert.deepEqual(events, [])
+  await invoke(apiIds.disable, { id: listener })
+  assert.deepEqual(events, ['released', 'stopped'])
+  await stream.release()
+  assert.deepEqual(events, ['released', 'stopped'])
+})
+
+for (const mode of ['disable', 'uninstall', 'dependency']) {
+  test(`web ${mode} revokes both idle streams before management replies without a browser release`, async (t) => {
+    const { root, stage, install, invoke } = fixture(t)
+    const base = stage('base', { backend: undefined }, '')
+    const permission = 'oa:agents.read'
+    const pluginId = stage('listener', { backend: undefined, requires: [base], permissions: [permission] }, '')
+    const feed = 'oa:sample.feed'
+    const duplex = 'oa:sample.duplex'
+    let closed = 0
+    let cancelled = 0
+    const received: unknown[] = []
+    const f = await setup(t, root, [{
+      api: { ...action(feed), type: 'subscribe', permission }, kind: 'feed',
+      source: () => ({ getSnapshot: () => 7, subscribe: () => () => { cancelled++ } }),
+    }, {
+      api: { ...action(duplex), type: 'duplex', permission }, kind: 'duplex',
+      open: () => ({ receive(value) { received.push(value) }, closed() { closed++ } }),
+    }])
+    await install(base)
+    await install(pluginId)
+    const { plugins } = await f.connect()
+    const stream = plugins.subscribe(feed, undefined, pluginId)
+    const port = plugins.connect(duplex, undefined, pluginId)
+    await port.opened
+    port.send(10)
+    await t.waitFor(() => assert.deepEqual(received, [10]))
+    const socket = f.sockets[0]!
+    socket.pause()
+    try {
+      await invoke(mode === 'uninstall' ? apiIds.uninstall : apiIds.disable, { id: mode === 'dependency' ? base : pluginId })
+      assert.equal(cancelled, 1)
+      assert.equal(closed, 1)
+      port.send(11)
+    } finally { socket.resume() }
+    await plugins.catalog()
+    assert.deepEqual(received, [10])
+    await assert.rejects(plugins.invoke(apiIds.history, {}, pluginId), { code: 'oa:error.forbidden' })
+    await stream.release()
+    await port.release()
+    assert.equal(cancelled, 1)
+    assert.equal(closed, 1)
+  })
+}

@@ -23,6 +23,9 @@ importers:
 
   ../../openatelier/apps/cli:
     dependencies:
+      '@openatelier/backend-core-configuration':
+        specifier: workspace:*
+        version: link:../../../packages/oa/backend-core/configuration
       '@openatelier/contracts-plugin':
         specifier: workspace:*
         version: link:../../../packages/oa/contracts/plugin
@@ -36,6 +39,9 @@ importers:
 
   ../../openatelier/apps/web:
     dependencies:
+      '@openatelier/backend-core-layout':
+        specifier: workspace:*
+        version: link:../../../packages/oa/backend-core/layout
       '@openatelier/backend-core-paseo-bridge':
         specifier: workspace:*
         version: link:../../../packages/oa/backend-core/paseo-bridge
@@ -86,6 +92,8 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  backend-core/guard: {}
+
   backend-core/layout:
     dependencies:
       '@openatelier/contracts-backend':
@@ -100,15 +108,16 @@ importers:
       '@openatelier/backend-core-configuration':
         specifier: workspace:*
         version: link:../configuration
-      '@openatelier/backend-core-layout':
-        specifier: workspace:*
-        version: link:../layout
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
       '@openatelier/paseo-service-runtime':
         specifier: workspace:*
         version: link:../../paseo-service/runtime
+    devDependencies:
+      '@openatelier/backend-core-layout':
+        specifier: workspace:*
+        version: link:../layout
 
   backend-core/plugin-manager:
     dependencies:
@@ -118,6 +127,8 @@ importers:
       '@openatelier/contracts-plugin':
         specifier: workspace:*
         version: link:../../contracts/plugin
+
+  backend-core/terminal: {}
 
   backend-service/gateway:
     dependencies:
@@ -272,6 +283,8 @@ importers:
       '@openatelier/frontend-plugin-kernel':
         specifier: workspace:*
         version: link:../../frontend/plugin-kernel
+
+  plugins/terminal: {}
 
 packages:
 

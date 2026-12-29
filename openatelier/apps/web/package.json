@@ -11,6 +11,7 @@
     "start": "node lib/start.js"
   },
   "dependencies": {
+    "@openatelier/backend-core-layout": "workspace:*",
     "@openatelier/backend-core-paseo-bridge": "workspace:*",
     "@openatelier/backend-service-gateway": "workspace:*",
     "@openatelier/contracts-backend": "workspace:*",

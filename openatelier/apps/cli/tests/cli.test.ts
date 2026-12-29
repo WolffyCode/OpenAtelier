@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { execute, runCommand } from '../src/index.ts'
 import { CommandError, type Request } from '../src/transport.ts'
 
 const echo: ApiDeclaration = {
-  id:'oa:user.demo.echo',input:{type:'object',properties:{
+  id:'oa:user.demo.echo',type:'call',input:{type:'object',properties:{
     x:{type:'integer',description:'整数'},label:{type:'string'},active:{type:'boolean'},
   },required:['x']},output:{type:'integer'},permission:'oa:user.demo.read',summary:'返回整数',command:['demo','echo'],
 }
@@ -136,4 +137,20 @@ test('local discovery checks ownership and framing; an unacknowledged invoke is 
   symlinkSync(socket,info)
   assert.equal((await runCommand(root,args)).code,3)
   assert.equal(writes,1)
+})
+
+test('oa reports a bad root without a stack trace and keeps CLI exit codes', t => {
+  const root = realpathSync(mkdtempSync('/tmp/oa-cli-test-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  writeFileSync(join(root, 'other'), 'unmarked')
+  for (const [path, code, reason] of [[root, 3, 'oa-root.json'], ['relative-data', 2, '绝对路径']] as const) {
+    const result = spawnSync(process.execPath, [new URL('../lib/main.js', import.meta.url).pathname, 'status'], {
+      encoding: 'utf8', env: { HOME: root, OA_DATA_ROOT: path },
+    })
+    assert.equal(result.status, code)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /^[^\r\n]+\n$/u)
+    assert.doesNotMatch(result.stderr, /    at /u)
+    assert.ok(result.stderr.includes(path) && result.stderr.includes(reason) && result.stderr.includes('OA_DATA_ROOT'))
+  }
 })

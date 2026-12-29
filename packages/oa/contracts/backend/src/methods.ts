@@ -1,19 +1,15 @@
-import { apiIds } from '@openatelier/contracts-plugin'
+import type { CapabilityTable } from './capabilities/index.ts'
+import { chat } from './capabilities/chat.ts'
+import { layout } from './capabilities/layout.ts'
 
-/** Version exchanged in the first WebSocket message. */
 export const protocol = 'oa:1'
 
-/** The single source of method identifiers for callers, validators and implementations. */
-export const methods = Object.freeze({
-  bootstrap: apiIds.bootstrap,
-  loadLayout: 'oa:layout.load',
-  saveLayout: 'oa:layout.save',
-  history: apiIds.history,
-  create: 'oa:chat.create',
-  get: 'oa:agents.get',
-  send: 'oa:chat.send',
-  cancel: 'oa:chat.cancel',
-  fetch: 'oa:timeline.fetch',
-  watch: 'oa:timeline.watch',
-  respond: 'oa:permission.respond',
-} as const)
+const rows = { ...chat, ...layout } satisfies CapabilityTable
+type Rows = typeof rows
+export const methods = Object.freeze(Object.fromEntries(
+  Object.entries(rows).map(([name, row]) => [name, row.id]),
+) as { [K in keyof Rows]: Rows[K]['id'] })
+
+export const capabilities = Object.freeze(Object.fromEntries(
+  Object.values(rows).map(row => [row.id, row]),
+) as { [R in Rows[keyof Rows] as R['id']]: R })

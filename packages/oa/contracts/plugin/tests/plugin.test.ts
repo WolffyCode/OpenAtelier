@@ -6,7 +6,7 @@ import {
 } from '../src/index.ts'
 
 const action: ApiDeclaration = {
-  id:'oa:user.note.echo',summary:'回显内容',command:['note','echo'],permission:'oa:user.note.read',
+  id:'oa:user.note.echo',type:'call',summary:'回显内容',command:['note','echo'],permission:'oa:user.note.read',
   input:{ type:'object',properties:{ text:{ type:'string' },count:{ type:'integer' } },required:['text'] },
   output:{ type:'object',properties:{ received:{ type:'string' } },required:['received'] },
 }
@@ -40,7 +40,7 @@ test('plugin-defined action point belongs to its declaring dependency', () => {
 
 test('schemas reject invalid fields, ambiguous commands, duplicates and malformed subscriptions', () => {
   for (const change of [
-    { id:apiIds.history }, { stream:true }, { command:['plugins','install'] }, { command:['note','--help'] },
+    { id:apiIds.history }, { type:'subscribe' }, { command:['plugins','install'] }, { command:['note','--help'] },
     { permission:'oa:plugins.manage' }, { input:{ type:'object',required:['unknown'] } }, { output:{ type:'array' } },
     { input:{ type:'object',properties:{ constructor:{ type:'integer' } } } },
   ]) assert.throws(() => parseUserManifest({ ...plugin,apis:[{ ...action,...change }] }))

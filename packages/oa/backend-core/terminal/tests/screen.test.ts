@@ -106,6 +106,10 @@ test('整屏等待回音，冻结五秒后只补一张最新整屏，历史与�
   assert.equal(actual.length, 10_024)
   assert.equal(actual.length, expected.length)
   for (let i = 0; i < actual.length; i++) {
+    const number = 19_978 + i
+    const source = number === 30_001 ? 'COMPLETE' : `${number} ${'x'.repeat(84)}`
+    assert.equal(expected.getLine(i)!.translateToString(true), source, `影子屏第 ${number} 行`)
+    assert.equal(actual.getLine(i)!.translateToString(true), source, `恢复端第 ${number} 行`)
     assert.equal(actual.getLine(i)!.translateToString(), expected.getLine(i)!.translateToString())
   }
   assert.equal(actual.getLine(actual.length - 1)!.translateToString(true), 'COMPLETE')

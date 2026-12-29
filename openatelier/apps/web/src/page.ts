@@ -5,8 +5,8 @@ import { LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import { PageConnection } from './connection.ts'
 import { address, restore } from './navigation.ts'
-import { chatPlugin } from '@openatelier/plugin-chat/plugin'
-import { createPluginHost } from '@openatelier/frontend-plugin-kernel'
+import { official } from './official/frontend.ts'
+import { createPluginHost, type Builtin } from '@openatelier/frontend-plugin-kernel'
 
 function explanation(code: PublicError['code']) {
   switch (code) {
@@ -21,7 +21,7 @@ function explanation(code: PublicError['code']) {
 }
 
 /** Mount the authenticated workspace and its only transport. A restored location is never a send command. */
-export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: PluginManagement) {
+export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: PluginManagement, additional: Builtin[] = []) {
   const release = installStyle(shellStyles)
   const connection = new PageConnection()
   let writer: LayoutWriter | undefined
@@ -37,7 +37,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   const banner = el('div', 'oa-loading', dots, message, retry)
   banner.setAttribute('role', 'status')
   root.append(banner)
-  const plugins = createPluginHost(connection, [chatPlugin])
+  const plugins = createPluginHost(connection, [...official, ...additional])
 
   function failed(error: unknown) {
     if (closed) return
@@ -58,9 +58,8 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
     const record = restore(location.search, history.state)
     if (record) shell?.navigate(record)
   }
-  function mount(client: BackendConnection, snapshot: LayoutSnapshot) {
+  function mount(client: BackendConnection, snapshot: LayoutSnapshot, scope: { instanceId: string; workspaceId: string }) {
     const doc = parseLayout(snapshot)
-    const { instanceId, workspaceId } = snapshot
     if (writer && shell) {
       const dirty = writer.dirty
       writer.resume(client.backend, snapshot)
@@ -68,7 +67,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
     } else {
       writer = new LayoutWriter(snapshot, client.backend, failed)
       shell = mountShell(root, {
-        layout: doc, scope: { instanceId, workspaceId },
+        layout: doc, scope,
         change: next => writer?.enqueue(next), navigate,
         plugins, management,
       })
@@ -96,11 +95,11 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
         client.plugins.catalog().catch(() => { throw new BackendError('oa:error.unavailable') }),
       ])
       if (ticket !== generation) return
-      if (snapshot.instanceId !== bootstrap.instanceId || snapshot.workspaceId !== bootstrap.workspace?.id) {
+      if (!bootstrap.workspace) {
         throw new BackendError('oa:error.forbidden')
       }
       plugins.prepare(catalog)
-      mount(client, snapshot)
+      mount(client, snapshot, { instanceId: bootstrap.instanceId, workspaceId: bootstrap.workspace.id })
     })()
   }
   function beforeUnload(event: BeforeUnloadEvent) {
