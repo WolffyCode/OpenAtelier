@@ -41,7 +41,7 @@ function checkBundle(root, app) {
   for (const manifest of manifests) assert(inputs.has(manifest), 'Missing plugin manifest: ' + manifest)
   for (const file of local) assert(inputs.has(join(app, file)), 'Missing browser entry: ' + file)
   for (const dir of modules) assert(inputs.has(join(root, dir, 'index.js')), 'Missing public entry: ' + dir)
-  for (const file of ['styles.js', 'surfaces.js']) {
+  for (const file of ['styles.js', 'composer/styles.js', 'pickers/styles.js', 'requests/styles.js', 'thread/styles.js']) {
     assert(inputs.has(join(root, 'plugins/chat/lib/client/views', file)), 'Missing chat styles: ' + file)
   }
   const output = 'lib/public/chat.js'

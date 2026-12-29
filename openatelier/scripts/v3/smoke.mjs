@@ -105,12 +105,13 @@ console.log('Checked built OpenAtelier gateway and browser client')
 const chat = await loadPackage('plugins/chat', '@openatelier/plugin-chat/model', { modules: [contract] })
 const model = chat.createChatModel()
 try {
-  assert.equal(model.getSnapshot().target, null)
-  assert.equal(model.getSnapshot().canSend, false)
-  model.setDraft('  fixture  ')
-  model.reportConnectionFailure({ code: 'oa:error.unauthorized', message: 'Authentication required' })
-  assert.equal(model.getSnapshot().error?.code, 'oa:error.unauthorized')
-  assert.equal(model.getSnapshot().draft, '  fixture  ')
+  assert.equal(model.getSnapshot().session.target, null)
+  assert.equal(chat.canSend(model.getSnapshot()), false)
+  model.commands.composer.setText('  fixture  ')
+  const failure = { name: 'Error', code: 'oa:error.unauthorized', message: 'Authentication required' }
+  model.reportConnectionFailure(failure)
+  assert.deepEqual(model.getSnapshot().session.error, failure)
+  assert.equal(model.getSnapshot().composer.text, '  fixture  ')
 } finally {
   await model.dispose()
 }
