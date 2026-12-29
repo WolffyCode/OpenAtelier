@@ -1,3 +1,4 @@
+import './settings.ts'
 import './input.ts'
 import { Terminal } from '@xterm/xterm'
 import { TerminalViewport } from '../src/client/views/screen/viewport.ts'
