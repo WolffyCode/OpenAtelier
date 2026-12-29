@@ -45,7 +45,13 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   const plugins = createPluginHost(connection, [...official, ...additional])
   const api = pageApi(() => activeApi)
   const exit = quitting({
-    save: async () => { await writer?.flush() },
+    async save() {
+      try { await writer?.save() } catch (error) {
+        // Quitting only says that it failed. The banner says why, as for an automatic save.
+        failed(error)
+        throw error
+      }
+    },
     request: () => api.invoke(lifecycleApis.quit.id, {}),
     leave() {
       dismantle()

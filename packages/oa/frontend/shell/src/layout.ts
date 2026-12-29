@@ -105,7 +105,7 @@ export class LayoutWriter {
   private backend?: LayoutSink
   private attempt?: { layout: string; revision: number }
   private generation = 0
-  private writing = false
+  private writing?: Promise<void>
   private blocked = false
   private report: (error: unknown) => void
   private timer?: ReturnType<typeof setTimeout>
@@ -116,7 +116,7 @@ export class LayoutWriter {
     this.report = report
   }
 
-  get dirty() { return !!this.pending || this.writing }
+  get dirty() { return !!this.pending || !!this.writing }
 
   enqueue(doc: Layout) {
     this.pending = doc
@@ -125,7 +125,7 @@ export class LayoutWriter {
 
   suspend() {
     this.generation++
-    this.writing = false
+    this.writing = undefined
     this.backend = undefined
     clearTimeout(this.timer)
     this.timer = undefined
@@ -141,7 +141,7 @@ export class LayoutWriter {
     }
     if (this.writing && backend === this.backend && this.current.revision === fresh.revision) return
     this.generation++
-    this.writing = false
+    this.writing = undefined
     this.attempt = undefined
     this.backend = backend
     this.current = fresh
@@ -149,12 +149,30 @@ export class LayoutWriter {
     void this.flush()
   }
 
+  /** Automatic saves report a failure once and wait for a reconnect or an explicit retry. */
   async flush() {
     clearTimeout(this.timer)
     this.timer = undefined
-    if (this.writing || this.blocked) return
+    if (this.writing || this.blocked || !this.backend) return
+    try { await this.save() } catch (error) { this.report(error) }
+  }
+
+  /** For quitting, which must wait for outstanding writes and learn whether they failed. */
+  save(): Promise<void> {
+    if (this.writing) return this.writing
+    clearTimeout(this.timer)
+    this.timer = undefined
+    if (!this.pending) return Promise.resolve()
+    if (!this.backend) return Promise.reject(new BackendError('oa:error.offline'))
+    this.blocked = false
     const generation = this.generation
-    this.writing = true
+    this.writing = this.write(generation).finally(() => {
+      if (generation === this.generation) this.writing = undefined
+    })
+    return this.writing
+  }
+
+  private async write(generation: number) {
     try {
       while (this.pending && this.backend) {
         const doc = this.pending
@@ -176,9 +194,7 @@ export class LayoutWriter {
     } catch (error) {
       if (generation !== this.generation) return
       this.blocked = true
-      this.report(error)
-    } finally {
-      if (generation === this.generation) this.writing = false
+      throw error
     }
   }
 }
