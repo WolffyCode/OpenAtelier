@@ -157,7 +157,6 @@ export class Sessions {
     for (const [id, patch] of restored) this.host.patch(new Set([id]), patch)
     for (const [entry, tabs] of joining) {
       const state = savedDraft(entry.model.getSnapshot())
-      if (!state) continue
       const added = tabs.filter(tab => JSON.stringify(tab.state) !== JSON.stringify(state))
       if (added.length) this.host.patch(new Set(added.map(tab => tab.id)), { state })
     }

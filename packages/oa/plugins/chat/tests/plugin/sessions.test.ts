@@ -410,3 +410,46 @@ for (const winner of [0, 1]) {
     assert.equal(attempts.length, 2)
   })
 }
+
+test('undoing a second view after sending clears its stale draft even when only that view is reloaded', async (t) => {
+  const { fixture, target } = await import('../model/fixtures.ts')
+  const first = { ...a, target, scroll: 20 }
+  const second = { ...b, target, scroll: 71 }
+  let records: import('@openatelier/frontend-canvas').TabRecord[] = [first, second]
+  function open() {
+    const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+      patch(ids, patch) {
+        records = records.map(tab => ids.has(tab.id) ? { ...tab, ...patch } : tab)
+        pool.reconcile(records)
+      }, status() {},
+    })
+    t.after(() => pool.dispose())
+    pool.reconcile(records)
+    return pool
+  }
+  const f = fixture()
+  const pool = open()
+  const model = pool.model(first)!
+  await model.connect(f.backend)
+  model.commands.composer.setText('只发送一次')
+  const closed = records.pop()!
+  assert.deepEqual(closed.state, { text: '只发送一次' })
+  pool.reconcile(records)
+  await model.commands.composer.send()
+  assert.equal(f.sends.length, 1)
+  assert.equal(f.sends[0]?.[1], '只发送一次')
+  records.push(closed)
+  pool.reconcile(records)
+  assert.equal(pool.model(second), model)
+  assert.equal(records[1]?.state, undefined)
+  assert.equal(records[1]?.scroll, 71)
+  records.shift()
+  pool.reconcile(records)
+  pool.dispose()
+  records = JSON.parse(JSON.stringify(records))
+  const restored = open().model(second)!
+  await restored.connect(f.backend)
+  assert.equal(restored.getSnapshot().composer.text, '')
+  await restored.commands.composer.send()
+  assert.equal(f.sends.length, 1)
+})
