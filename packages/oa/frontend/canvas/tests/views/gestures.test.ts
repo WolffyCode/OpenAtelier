@@ -108,28 +108,38 @@ test('Escape puts a dragged tab back with everything in it', async (t) => {
   assert.deepEqual(await read(canvas, 'a1'), filled)
 })
 
-test('Escape does not load an embedded page of the tab again', async (t) => {
+test('the copy that flies home on Escape loads nothing again', async (t) => {
   const canvas = await open(t)
-  const address = 'https://embedded.test/'
-  let loads = 0
-  await canvas.page.route(address, (route) => {
-    loads++
+  const loads: string[] = []
+  await canvas.page.route('https://embedded.test/*', (route) => {
+    loads.push(new URL(route.request().url()).pathname)
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
   })
-  await canvas.page.evaluate(async (address) => {
-    const embedded = document.createElement('iframe')
-    embedded.src = address
-    const loaded = new Promise((resolve) => { embedded.onload = resolve })
-    document.querySelector('[data-sample="a1"]')!.append(embedded)
-    await loaded
-  }, address)
+  await canvas.page.evaluate(async () => {
+    const box = document.querySelector('[data-sample="a1"]')!
+    // The answers are no sound, video or object. Only the requests count, and each element ends with one event.
+    await Promise.all(['iframe', 'embed', 'object', 'audio', 'video'].map((name) => {
+      const loading = document.createElement(name)
+      const ended = new Promise((resolve) => { for (const event of ['load', 'error']) loading.addEventListener(event, resolve) })
+      loading.setAttribute(name === 'object' ? 'data' : 'src', 'https://embedded.test/' + name)
+      loading.setAttribute('autoplay', '')
+      box.append(loading)
+      return ended
+    }))
+  })
+  const before = loads.splice(0)
+  assert.deepEqual([...new Set(before)].sort(), ['/audio', '/embed', '/iframe', '/object', '/video'])
   const from = await canvas.tabAt('a1')
   await canvas.drag(from, shift(from, 60, 200))
   await canvas.page.keyboard.press('Escape')
   await canvas.page.mouse.up()
+  const copies = '.oa-surface > .card'
+  assert.equal(await canvas.count(copies), 1)
+  assert.equal(await canvas.count(`${copies} :is(iframe, embed, object, audio, video)`), 0)
   // The copy flies for 220 milliseconds.
   await canvas.page.waitForTimeout(400)
-  assert.equal(loads, 1)
+  // Chromium itself reloads an embed or object that moves to another card.
+  assert.deepEqual(loads.filter(path => path !== '/embed' && path !== '/object'), [])
 })
 
 test('closing a tab while it is dragged closes that tab only, and saves nothing of the drag', async (t) => {
