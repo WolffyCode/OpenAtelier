@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  apiIds, checkApiNames, isOpenPoint, parseCatalog, parseManifest, parseUserManifest, points,
+  acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, parseManifest, parseUserManifest, points,
   publicManifest, validateValue, type ApiDeclaration, type PluginManifest,
 } from '../src/index.ts'
 
@@ -31,7 +31,7 @@ test('plugin-defined action point belongs to its declaring dependency', () => {
   assert.ok(isOpenPoint('oa:user.note.add',[owner]))
   assert.equal(isOpenPoint('oa:user.note.add'),false)
   const other = { id:'oa:user.tool',name:'工具',version:'1.0.0',apis:[],permissions:['oa:user.note.add'],
-    contributes:[{ id:'oa:user.tool.extra',kind:'action',point:'oa:user.note.add' }] }
+    contributes:[{ id:'oa:user.tool.extra',kind:'action',point:'oa:user.note.add',text:'fixture' }] }
   assert.throws(() => parseUserManifest(other))
   assert.deepEqual(parseUserManifest({ ...other,requires:[plugin.id] }).requires,[plugin.id])
   assert.throws(() => parseUserManifest({ ...plugin,points:[{ ...owner.points![0],id:points.newChat }] }))
@@ -69,4 +69,37 @@ test('management outputs and active catalogs have a single schema, origin and re
   assert.throws(() => parseCatalog({ ...value,plugins:[{ ...value.plugins[0],kind:'official' }] }))
   assert.equal(parseManifest(publicManifest),publicManifest)
   checkApiNames([...publicManifest.apis,...plugin.apis])
+})
+
+test('the host and catalog agree on extension type, dispatch and action references', () => {
+  const base = { id:'oa:user.sample',name:'Sample',version:'1',apis:[],permissions:[points.newChat,points.chatView,points.tiles] }
+  const first = { id:'oa:user.sample.demo',kind:'action',point:points.newChat,text:'ok' }
+  assert.equal(acceptsPoint(points.newChat,'menu'),false)
+  assert.equal(acceptsPoint(points.newChat,'action'),true)
+  assert.equal(acceptsPoint(points.chatModel,'model'),false)
+  assert.equal(acceptsPoint(points.chatView,'action'),false)
+  assert.equal(acceptsPoint(points.chatView,'view'),true)
+  for (const change of [
+    { kind:'menu' }, { kind:'panel' }, { kind:'view' }, { kind:'model' }, { mode:'all' }, { when:'hidden' },
+    { action:points.chatView }, { action:points.newChat }, { action:first.id }, { action:'oa:user.sample.unknown' },
+    { point:'oa:user.sample.undeclared' }, { point:points.chatView },
+  ]) assert.throws(() => parseUserManifest({ ...base,contributes:[{ ...first,...change }] }))
+  const tab = { id:'oa:user.sample.tab',kind:'tab',point:points.tiles,label:'Tab' }
+  assert.doesNotThrow(() => parseUserManifest({ ...base,contributes:[tab,{ ...first,action:tab.id }] }))
+  const declaration = { id:'oa:user.sample.point',kind:'view',mode:'first',replaceable:true }
+  const owner = parseUserManifest({ ...base,points:[declaration],contributes:[] })
+  assert.equal(acceptsPoint(declaration.id,'view'),false)
+  assert.equal(acceptsPoint(declaration.id,'action',[owner]),false)
+  assert.equal(acceptsPoint(declaration.id,'view',[owner]),true)
+  assert.throws(() => parseUserManifest({ ...base,points:[{ ...declaration,mode:'sequence' }],contributes:[] }))
+  assert.throws(() => parseUserManifest({ ...base,points:[declaration],contributes:[{ ...first,action:declaration.id }] }))
+})
+
+test('only granted, correctly shaped calls may be bound to declared contributions', () => {
+  const entry = plugin.contributes[0]!
+  for (const change of [
+    { api:apiIds.history }, { api:'oa:user.note.missing' }, { payload:{ count:0 } },
+    { payload:{ text:123 } }, { api:apiIds.install }, { action:points.newChat },
+  ]) assert.throws(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,...change }] }))
+  assert.doesNotThrow(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,payload:{ text:'yes' } }] }))
 })

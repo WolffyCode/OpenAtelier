@@ -1,5 +1,6 @@
+import { publicManifest } from './builtins.ts'
 import type { ApiDeclaration, Json, PluginCatalog, PluginManifest, Schema } from './types.ts'
-import { apiIds, isOpenPoint } from './points.ts'
+import { acceptsPoint, apiIds, isOpenPoint } from './points.ts'
 
 /** Errors identify the broken declaration rule, never the submitted value. */
 export class PluginContractError extends Error {
@@ -183,6 +184,7 @@ export function parseManifest(value: unknown): PluginManifest {
       check(identifier(point.id) && point.id.startsWith(value.id+'.') && typeof point.replaceable === 'boolean')
       check(text(point.mode) && ['first','all','sequence'].includes(point.mode))
       check(text(point.kind) && ['action','view','model','slot'].includes(point.kind))
+      check(point.kind === 'action' || point.mode === 'first','只有动作可声明多实现策略')
       return point.id
     })
     check(unique(declared),'扩展点标识重复')
@@ -209,11 +211,33 @@ export function parseUserManifest(value: unknown): PluginManifest {
   }
   for (const item of plugin.contributes) {
     check(own(item.id),'贡献标识不属于本插件')
-    for (const point of [item.point,item.action]) {
-      if (!point || own(point)) continue
-      check((isOpenPoint(point) || depends(point)) && granted(point),'扩展点尚未开放或没有声明权限')
+    if (own(item.point)) {
+      check(plugin.points?.some(p => p.id === item.point && p.kind === item.kind),'自有扩展点未声明或类型不一致')
+    } else {
+      check(granted(item.point) && (depends(item.point) || acceptsPoint(item.point,item.kind)), '扩展点不接受该类型或未获授权')
     }
-    if (item.api) check(own(item.api) || depends(item.api) || item.api === apiIds.history || item.api === apiIds.bootstrap,'接口不可引用')
+    if (item.action) {
+      const target = item.action
+      check(target !== item.id && target !== item.point,'动作不可指向其自身')
+      if (own(target)) {
+        const point = plugin.points?.find(p => p.id === target)
+        const entry = plugin.contributes.find(c => c.id === target)
+        check(point?.kind === 'action' || (!point && entry && ['action','panel','slot','tab'].includes(entry.kind)),
+          '动作目标不存在或类型不匹配')
+      } else {
+        check(granted(target) && (depends(target) || acceptsPoint(target,'action')), '该位置不是可调用的动作')
+      }
+    }
+    if (item.kind === 'action' || item.kind === 'view') {
+      check(plugin.frontend || item.text || item.action || item.api,'动作或视图缺少实现')
+    }
+    if (item.kind === 'model') check(plugin.frontend,'模型必须提供前端实现')
+    if (item.api) {
+      check(!item.action,'贡献不能同时指定动作和接口')
+      const definition = [...plugin.apis,...publicManifest.apis].find(api => api.id === item.api)
+      check(depends(item.api) || (definition && granted(definition.permission)),'接口不存在或无权引用')
+      if (definition && item.payload !== undefined) validateValue(definition.input,item.payload)
+    }
   }
   return plugin
 }
