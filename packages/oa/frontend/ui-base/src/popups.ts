@@ -125,6 +125,7 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement;
       submenus.push(branch)
     }
     box.onkeydown = (event) => {
+      if (event.isComposing || event.keyCode === 229) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const row = rows.findIndex(button => button === document.activeElement)
       switch (event.key) {
@@ -153,7 +154,13 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement;
   document.addEventListener('oa:menu.dismiss', close, { signal })
   document.addEventListener('pointerdown', (event) => {
     const inside = button ? [...stack, button] : stack
-    if (!inside.some(node => event.composedPath().includes(node))) close()
+    const path = event.composedPath()
+    if (inside.some(node => path.includes(node))) return
+    const takesFocus = path.some(node => node instanceof HTMLElement &&
+      (node.tabIndex >= 0 || node.isContentEditable || node instanceof HTMLLabelElement))
+    // The browser moves the focus after this handler. On an empty spot it would leave the button for the page.
+    if (isChoice && !takesFocus) event.preventDefault()
+    close()
   }, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   window.addEventListener('blur', close, { signal })
