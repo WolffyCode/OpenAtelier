@@ -116,13 +116,13 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     changes: manager.changes,
     invoke: (id: string, input: unknown) => invoke('web', id, input),
     subscribe: endpoint('web').subscribe,
-    connect(id: string, input: unknown, out: Parameters<Open<Json, Json, Json>>[1]) {
+    connect(id: string, input: unknown, signal: AbortSignal, out: Parameters<Open<Json, Json, Json>>[1]) {
       try {
         const { api, args } = resolve('web', id, input, 'duplex')
         const row = access.table.get(id)
         if (row?.kind !== 'duplex') throw new BackendError('oa:error.unsupported')
         return row.open(args, {
-          send(value) { out.send(validateValue(api.output, value)) },
+          send(value) { if (!signal.aborted) out.send(validateValue(api.output, value)) },
           end: out.end,
           get buffered() { return out.buffered },
         })

@@ -4,7 +4,8 @@ import { test, type TestContext } from 'node:test'
 import { BackendError, methods, type Open } from '@openatelier/contracts-backend'
 import type { Json } from '@openatelier/contracts-plugin'
 import type { Binding } from '../src/index.ts'
-import { setup } from './fixture.ts'
+import { WebSocket } from 'ws'
+import { a, setup } from './fixture.ts'
 
 const schema = { permission: 'oa:agents.read', summary: 'test', input: { type: 'object' }, output: { type: 'integer' } } as const
 const feed = 'oa:sample.feed'
@@ -85,6 +86,7 @@ test('duplex is ordered and writable only between opened and end, each side can 
   assert.deepEqual(state.received, values)
   state.output!.end()
   state.output!.send(-1)
+  state.output!.send('discarded')
   assert.equal((await reader.next()).done, true)
   assert.throws(() => port.send(1), { code: 'oa:error.conflict' })
   await port.release()
@@ -114,4 +116,32 @@ test('only declared capabilities are callable by a plugin and invalid input does
   await assert.rejects(backend[methods.send]('invalid', ' ', { messageId: '' }), { code: 'oa:error.invalid' })
   assert.deepEqual(await backend[methods.bootstrap](), summary)
   assert.equal(sockets.length, 1)
+})
+
+test('only watch uses the 4 MiB limit, the 64 MiB connection limit includes the next frame', async (t) => {
+  const { client, sockets, state } = await fixture(t)
+  const { backend, plugins } = client
+  await backend[methods.bootstrap]()
+  await backend[methods.get]({ agentId: a })
+  let buffered = 33 * 1024 * 1024
+  t.mock.getter(WebSocket.prototype, 'bufferedAmount', function (this: WebSocket) {
+    return sockets.includes(this) ? 0 : buffered
+  })
+  const watch = backend[methods.watch]([a])
+  await assert.rejects(watch[Symbol.asyncIterator]().next(), { code: 'oa:error.overflow' })
+  const source = plugins.subscribe(feed)
+  assert.equal((await source[Symbol.asyncIterator]().next()).value, 1)
+  const port = plugins.connect(duplex)
+  await port.opened
+  const reader = port[Symbol.asyncIterator]()
+  assert.equal(state.output!.buffered, buffered)
+  port.send(7)
+  assert.deepEqual(await reader.next(), { value: 7, done: false })
+  assert.equal(client.ended.aborted, false)
+  buffered = 64 * 1024 * 1024 - 1
+  port.send(8)
+  await assert.rejects(reader.next(), { code: 'oa:error.offline' })
+  assert.equal(client.ended.aborted, true)
+  assert.equal(state.closed, 1)
+  assert.equal(state.cancelled, 1)
 })
