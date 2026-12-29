@@ -4,7 +4,7 @@ import serialize from '@xterm/addon-serialize'
 import type { IPty } from 'node-pty'
 import type { Palette, TerminalDown, TerminalUp } from '../protocol.ts'
 import { Colors } from './colors.ts'
-import { Modes } from './modes.ts'
+import { modeSuffix } from './modes.ts'
 import { EscapeBoundary } from './escape.ts'
 import { Watcher, windowBytes, type Size } from './watcher.ts'
 
@@ -20,7 +20,6 @@ export interface Attachment {
 export class Shadow {
   readonly emulator: headless.Terminal
   private readonly boundary = new EscapeBoundary()
-  private readonly modes: Modes
   private readonly pty: IPty
   private readonly colors: Colors
   private readonly serializer = new serialize.SerializeAddon()
@@ -43,7 +42,6 @@ export class Shadow {
       allowProposedApi: true, cols: terminal.cols, rows: terminal.rows, scrollback: history,
     })
     this.emulator.loadAddon(this.serializer)
-    this.modes = new Modes(this.emulator)
     this.emulator.onData(text => terminal.write(text))
     this.colors = new Colors(this.emulator, palette, text => terminal.write(text))
     if (notice) this.append(notice + '\r\n')
@@ -113,7 +111,7 @@ export class Shadow {
   private snapshot(watcher: Watcher) {
     watcher.screen(() => {
       // Flatten the serializer's rope: retaining its per-cell fragments costs much more than the frame.
-      this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize() + this.modes.suffix()).toString()
+      this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize() + modeSuffix(this.emulator)).toString()
       return { type: 'screen', ...this.size, sequence: this.sequence, text: this.serialized }
     }, watcher === this.owner)
   }

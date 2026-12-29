@@ -1,55 +1,31 @@
 import type { Terminal } from '@xterm/headless'
 
-/** DEC state not included by SerializeAddon. Observe complete commands, leaving execution to xterm. */
-export class Modes {
-  private hidden = false
-  private shape = 0
-  private mouse = 0
-  private margins: [number, number] | undefined
-  private readonly terminal: Terminal
-
-  constructor(terminal: Terminal) {
-    this.terminal = terminal
-    const parser = terminal.parser
-    for (const final of ['h', 'l']) {
-      parser.registerCsiHandler({ prefix: '?', final }, (params) => {
-        for (const code of params) {
-          if (code === 25) this.hidden = final === 'l'
-          if (code === 1005 || code === 1006 || code === 1015 || code === 1016) this.mouse = final === 'h' ? code : 0
-        }
-        return false
-      })
-    }
-    parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, ([style]) => {
-      if (typeof style === 'number' && style <= 6) this.shape = style
-      return false
-    })
-    parser.registerCsiHandler({ final: 'r' }, ([start, end]) => {
-      const top = Number(start) || 1
-      const bottom = Math.min(Number(end) || terminal.rows, terminal.rows)
-      if (top < bottom) this.margins = [top, bottom]
-      return false
-    })
-    terminal.onResize(() => { this.margins = undefined })
-    parser.registerEscHandler({ final: 'c' }, () => {
-      this.hidden = false
-      this.shape = this.mouse = 0
-      this.margins = undefined
-      return false
-    })
+// SerializeAddon omits these values. Read the active buffer, including resets and alternate-screen switches.
+interface HeadlessCore {
+  coreService: {
+    isCursorHidden: boolean
+    decPrivateModes: { cursorStyle?: 'block' | 'underline' | 'bar'; cursorBlink?: boolean }
   }
+  coreMouseService: { activeEncoding: 'DEFAULT' | 'SGR' | 'SGR_PIXELS' }
+  buffer: { scrollTop: number; scrollBottom: number }
+}
 
-  suffix() {
-    let text = this.hidden ? '\x1b[?25l' : '\x1b[?25h'
-    if (this.shape) text += `\x1b[${this.shape} q`
-    if (this.mouse) text += `\x1b[?${this.mouse}h`
-    if (this.margins) {
-      const [top, bottom] = this.margins
-      const { cursorX, cursorY } = this.terminal.buffer.active
-      const row = cursorY + 1 - (this.terminal.modes.originMode ? top - 1 : 0)
-      // DECSTBM homes the cursor, so restore its position after the margins.
-      text += `\x1b[${top};${bottom}r\x1b[${row};${cursorX + 1}H`
-    }
-    return text
+const styles = { block: 2, underline: 4, bar: 6 }
+
+export function modeSuffix(terminal: Terminal) {
+  const { coreService, coreMouseService, buffer }: HeadlessCore = Reflect.get(terminal, '_core')
+  let text = coreService.isCursorHidden ? '\x1b[?25l' : '\x1b[?25h'
+  const { cursorStyle, cursorBlink } = coreService.decPrivateModes
+  if (cursorStyle) text += `\x1b[${styles[cursorStyle] - Number(!!cursorBlink)} q`
+  if (coreMouseService.activeEncoding === 'SGR') text += '\x1b[?1006h'
+  if (coreMouseService.activeEncoding === 'SGR_PIXELS') text += '\x1b[?1016h'
+  const margins = buffer.scrollTop !== 0 || buffer.scrollBottom !== terminal.rows - 1
+  if (margins) text += `\x1b[${buffer.scrollTop + 1};${buffer.scrollBottom + 1}r`
+  // Both DECSTBM and enabling origin mode home the cursor.
+  if (margins || terminal.modes.originMode) {
+    const { cursorX, cursorY } = terminal.buffer.active
+    const top = terminal.modes.originMode ? buffer.scrollTop : 0
+    text += `\x1b[${cursorY + 1 - top};${cursorX + 1}H`
   }
+  return text
 }
