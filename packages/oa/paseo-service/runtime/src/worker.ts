@@ -6,7 +6,9 @@ import {
   createPaseoDaemon, createRootLogger, resolveConfigFromPersisted,
   type DaemonInstance, type PaseoDaemon, type PaseoDaemonConfig, type PersistedConfig,
 } from '@getpaseo/server'
-import { boundListeners, claimFile, releaseLease, verifyFile, verifyLease, verifyListeners, type Lease } from './lease.ts'
+import {
+  boundListeners, claimFile, publishLease, releaseLease, verifyFile, verifyLease, verifyListeners, workerLockFd, type Lease,
+} from './lease.ts'
 
 interface Startup {
   lease: Lease
@@ -20,7 +22,7 @@ async function stopDaemon(daemon: PaseoDaemon, lease: Lease) {
     verifyListeners(lease, false)
   } catch {
     // Node and Paseo unlink by pathname during stop. On lost ownership close the sessions directly
-    // and leave the listeners to process exit. The lock must remain because shutdown is unconfirmed.
+    // and leave the listeners to process exit. The replacement must survive an unconfirmed shutdown.
     process.exitCode = 2
     const manager = daemon.agentManager
     manager.prepareForShutdown()
@@ -40,6 +42,7 @@ async function run({ type, persisted, settings, lease }: Startup) {
       join(realpathSync(lease.stage.directory), 'entry') !== import.meta.dirname ||
       persisted.daemon.listen !== join(lease.stage.directory, 'daemon.sock')) process.exit(1)
   verifyLease(lease)
+  publishLease(workerLockFd, lease)
   const pidFile = join(home, 'paseo.pid')
   const instance: DaemonInstance = {
     pid: process.pid, uid, hostname: hostname(), startedAt: new Date().toISOString(), listen: null,
@@ -81,6 +84,7 @@ async function run({ type, persisted, settings, lease }: Startup) {
       return
     }
     lease.listeners = boundListeners(lease)
+    publishLease(workerLockFd, lease)
     const ready = JSON.stringify({ ...instance, listen: target.path, serverId: daemon.getServerId(), ownerEndpoint })
     const temporary = join(home, 'oa-ready-' + process.pid)
     verifyFile(pidFile, record)
@@ -94,8 +98,7 @@ async function run({ type, persisted, settings, lease }: Startup) {
     } finally {
       verifyFile(pidFile, record)
       unlinkSync(pidFile)
-      // A live parent releases the lease after observing exit. A lost parent cannot do that work.
-      if (!process.connected && process.exitCode !== 2) releaseLease(lease)
+      if (process.exitCode !== 2) releaseLease(lease)
     }
   }
 }

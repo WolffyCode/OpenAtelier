@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { lockBackend } from '../src/index.ts'
@@ -33,7 +33,11 @@ test('a lock path cannot redirect owner diagnostics to another file', (t) => {
   t.onTestFinished(() => rmSync(root, { recursive: true }))
   const other = join(root, 'unrelated')
   writeFileSync(other, 'unrelated', { mode: 0o600 })
-  symlinkSync(other, join(root, 'backend.lock'))
-  expect(() => lockBackend(root)).toThrow()
-  expect(readFileSync(other, 'utf8')).toBe('unrelated')
+  for (const link of [symlinkSync, linkSync]) {
+    const path = join(root, 'backend.lock')
+    link(other, path)
+    expect(() => lockBackend(root)).toThrow()
+    expect(readFileSync(other, 'utf8')).toBe('unrelated')
+    rmSync(path)
+  }
 })

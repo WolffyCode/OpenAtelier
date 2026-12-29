@@ -1,12 +1,12 @@
 /** Private launch files for one invocation of the official daemon. */
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
-  renameSync, symlinkSync, writeFileSync,
+  closeSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
+  renameSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { claimFile, releaseLease, secure, type Lease } from './lease.ts'
+import { openLock, publishLease, recoverLease, releaseLease, secure } from './lease.ts'
 import { splitProviders } from './providers.ts'
 import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 
@@ -81,16 +81,23 @@ function environment(source: NodeJS.ProcessEnv, directory: string) {
 export function prepare(options: PaseoRuntimeOptions) {
   const root = privateRoot(options.dataRoot)
   const home = join(root, 'paseo')
-  const lock = join(root, 'paseo.lock')
-  const nonce = randomUUID()
-  const rootIdentity = secure(root, 'directory')
-  let lease: Lease
+  let fd: number
   try {
-    lease = { root, rootIdentity, lock: claimFile(lock, nonce) }
+    fd = openLock(join(root, 'paseo.lock'), 'recover')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new PaseoRuntimeError('oa:runtime.occupied')
+    if ((error as NodeJS.ErrnoException).code === 'EAGAIN') return
     throw error
   }
+  try {
+    return stage(options, root, home, fd)
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+}
+
+function stage(options: PaseoRuntimeOptions, root: string, home: string, fd: number) {
+  const lease = recoverLease(root, fd)
   try {
     const marker = join(home, 'oa-instance')
     if (!lstatSync(home, { throwIfNoEntry: false })) {
@@ -98,27 +105,35 @@ export function prepare(options: PaseoRuntimeOptions) {
       writeFileSync(marker, 'oa:paseo', { flag: 'wx', mode: 0o600 })
     }
     secure(home, 'directory')
-    if (lstatSync(join(home, 'paseo.pid'), { throwIfNoEntry: false })) throw new PaseoRuntimeError('oa:runtime.occupied')
-    if (!lstatSync(marker, { throwIfNoEntry: false })) throw new PaseoRuntimeError('oa:runtime.identity')
+    const pidFile = join(home, 'paseo.pid')
+    const stale = lstatSync(pidFile, { throwIfNoEntry: false })
+    if (!lstatSync(marker, { throwIfNoEntry: false })) {
+      throw new PaseoRuntimeError(stale ? 'oa:runtime.occupied' : 'oa:runtime.identity')
+    }
     secure(marker, 'file')
     if (readFileSync(marker, 'utf8') !== 'oa:paseo') throw new PaseoRuntimeError('oa:runtime.identity')
+    if (stale) {
+      secure(pidFile, 'file')
+      unlinkSync(pidFile)
+    }
     // A short private directory prevents Darwin from truncating the address or falling back to a shared IPC directory.
     const directory = mkdtempSync('/tmp/oa-paseo-')
     const listen = join(directory, 'daemon.sock')
     const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
     const endpoint = join(directory, 'paseo', `owner-${digest}.sock`)
     lease.stage = { directory, identity: secure(directory, 'directory'), ownerEndpoint: endpoint }
+    publishLease(fd, lease)
     const env = environment(options.environment, directory)
     const { settings, overrides } = splitProviders(options.providers)
     const persisted = config(overrides, listen)
     const worker = stageServer(directory)
     const target = join(home, 'config.json')
     if (lstatSync(target, { throwIfNoEntry: false })) secure(target, 'file')
-    const temporary = join(home, nonce)
+    const temporary = join(home, randomUUID())
     writeFileSync(temporary, JSON.stringify(persisted), { mode: 0o600, flag: 'wx' })
     renameSync(temporary, target)
     return {
-      home, listen, worker, env, settings, persisted, lease,
+      home, listen, worker, env, settings, persisted, lease, fd,
       ownerChannel(address: string | undefined) {
         if (address !== endpoint) throw new PaseoRuntimeError('oa:runtime.identity')
         secure(directory, 'directory')
