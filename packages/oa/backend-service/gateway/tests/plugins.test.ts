@@ -205,6 +205,7 @@ for (const mode of ['disable', 'uninstall', 'dependency']) {
       port.send(11)
     } finally { socket.resume() }
     await plugins.catalog()
+    await assert.rejects(port[Symbol.asyncIterator]().next(), { code: 'oa:error.forbidden' })
     assert.deepEqual(received, [10])
     await assert.rejects(plugins.invoke(apiIds.history, [], pluginId), { code: 'oa:error.forbidden' })
     await stream.release()
