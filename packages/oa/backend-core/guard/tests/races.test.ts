@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { alive, identity, signal } from '../src/index.ts'
 import { suite, until } from './helpers.ts'
-import { history } from './trace.ts'
+import { history, now } from './trace.ts'
 
 async function scenario(t: TestContext) {
   const app = await suite(t)
@@ -118,7 +118,7 @@ test('F 看守消失、收尾卡住，外壳自己在 5 秒时退出', async (t)
   signal(app.guard, 'SIGKILL')
   const stop = await app.seen('host-stop')
   await until(() => !alive(app.host), 6500)
-  assert.ok(Date.now() - stop.at >= 4900)
+  assert.ok(now() - stop.at >= 4900)
 })
 
 test('G 崩溃逐个记录信号，启动错误只透出代码', async (t) => {

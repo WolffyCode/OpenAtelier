@@ -5,7 +5,7 @@ import test, { type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { alive, processes, signal, type Identity } from '../src/index.ts'
 import { suite, until } from './helpers.ts'
-import { history } from './trace.ts'
+import { verifyExit, history, now } from './trace.ts'
 
 type App = Awaited<ReturnType<typeof suite>>
 const orders = ['交接无人接', '新旧都崩', '没人接', '强制退出', '先接后断', '没说交接', '先断后接', '旧看守接回'] as const
@@ -22,11 +22,11 @@ function checkAlive(targets: Identity[]) {
   assert.ok(targets.every(target => alive(target, rows)))
 }
 
-async function expires(app: App, retained: Identity[], waitMs: number) {
-  // Each server owns its real wall clock. Check just before expiry, then require actual exit.
-  await delay(waitMs - 1000)
-  checkAlive(retained)
-  await until(app.empty, 6000)
+async function expires(app: App, retained: Identity[], waitMs: number, since: number) {
+  await delay(waitMs)
+  await until(app.empty, 10_000)
+  const events = history(app.config.root)
+  for (const target of retained) verifyExit(events, target, since, waitMs)
   assert.equal(app.empty(), true)
 }
 
@@ -39,7 +39,8 @@ async function initial(app: App) {
   assert.ok(newHost.shell)
   assert.ok(signal(app.guard, 'SIGKILL'))
   assert.ok(await pending instanceof Error)
-  await expires(app, [newHost.identity, newHost.shell], 10_000)
+  const born = history(app.config.root).find(row => row.event === 'worker.ts' && row.pid === newHost.identity.pid)!
+  await expires(app, [newHost.identity, newHost.shell], 10_000, born.at)
 }
 
 async function transfer(app: App, order: Order) {
@@ -56,6 +57,7 @@ async function transfer(app: App, order: Order) {
   const claims = history(root).filter(row => row.pid === next.pid && row.event === 'after-claim')
   assert.equal(claims.length, beforeClaim ? 0 : 3)
   assert.equal(history(root).filter(row => row.event === 'dropped-handover').length, order === '没说交接' ? 2 : 0)
+  const oldLostAt = now()
   checkAlive(retained)
   if (beforeClaim || order === '新旧都崩') {
     assert.ok(signal(app.guard, 'SIGKILL'))
@@ -63,9 +65,11 @@ async function transfer(app: App, order: Order) {
     checkAlive(retained)
   }
   if (order === '交接无人接' || order === '新旧都崩') {
+    const lostAt = beforeClaim ? oldLostAt : now()
+    checkAlive([next])
     assert.ok(signal(next, 'SIGKILL'))
     assert.ok(await opening instanceof Error)
-    return expires(app, retained, 60_000)
+    return expires(app, retained, 60_000, lostAt)
   }
   let owner = app.client
   let leader: Identity = app.guard

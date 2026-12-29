@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { Channel, endpoint } from './channel.ts'
 import { GuardError } from './errors.ts'
@@ -12,9 +13,10 @@ export type { Context, Decision, ExitObservation, Launch, Opened, Opening, Progr
 /** Launch only after configuration has verified the private data root. */
 export async function launchGuard(config: Launch) {
   if (!isAbsolute(config.root)) throw new GuardError('OA_DATA_ROOT 必须是绝对路径')
-  endpoint(config.root)
+  const root = realpathSync(config.root)
+  endpoint(root)
   const entry = new URL(`./daemon.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
-  const { child, opened, exited } = launch<Opened>(entry, config, config.backend.env, config.root)
+  const { child, opened, exited } = launch<Opened>(entry, { ...config, root }, config.backend.env, root)
   try {
     const result = await opened
     if (result.state === 'focused' || result.state === 'cancelled') await exited

@@ -10,6 +10,7 @@ const root = process.env.OA_DATA_ROOT!
 recordChildren(root)
 const self = identity(process.pid)
 trace(root, basename(process.argv[1]!), self)
+if (basename(process.argv[1]!) === 'worker.ts') process.once('exit', () => trace(root, 'exit', self))
 const request = Channel.prototype.request
 Channel.prototype.request = async function<T>(message: { type: string }): Promise<T> {
   const event = message.type
