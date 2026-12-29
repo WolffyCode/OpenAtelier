@@ -20,7 +20,7 @@ async function open(t: TestContext, focus = '') {
     reveal: (card: string, tab: string) => page.evaluate(([card, tab]) => {
       window.scene.controller.reveal(card, tab)
     }, [card, tab] as const),
-    setKind: (id: string, kind: 'oa:late' | 'oa:still') => page.evaluate(([id, kind]) => {
+    setKind: (id: string, kind: 'oa:late' | 'oa:still' | 'oa:thrifty') => page.evaluate(([id, kind]) => {
       window.scene.sync({ cards: window.scene.saved.cards.map(card => ({
         ...card, tabs: card.tabs.map(tab => tab.id === id ? { ...tab, kind } : tab),
       })) })
@@ -228,6 +228,22 @@ test('a tab dragged into another card, or out into its own, gets the caret', asy
   await canvas.drag(tab, { x: tab.x + 40, y: tab.y + 330 })
   await page.mouse.up()
   assert.equal((await canvas.saved()).cards.length, 3)
+  // The drag ends when the new card has opened.
+  await page.waitForTimeout(400)
+  assert.equal(await canvas.caret(), 'a2')
+})
+
+test('a hidden tab that draws its content only after the drag gets the caret then', async (t) => {
+  const canvas = await open(t)
+  const { page } = canvas
+  await canvas.setKind('a2', 'oa:thrifty')
+  await page.locator('[data-tab="a2"]').click()
+  assert.equal(await canvas.caret(), 'a2')
+  await page.locator('[data-tab="a1"]').click()
+  const from = await canvas.tabAt('a2')
+  await canvas.drag(from, { x: from.x + 40, y: from.y + 330 })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
   assert.equal(await canvas.caret(), 'a2')
 })
 
