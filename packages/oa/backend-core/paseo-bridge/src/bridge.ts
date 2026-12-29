@@ -128,7 +128,8 @@ export async function bind(config: Configuration, runtime: PaseoRuntime,
       return agent
     },
     async [methods.send](agentId, text, { messageId }) {
-      const { connection, provider } = await target(agentId)
+      const { connection, agent, provider } = await target(agentId)
+      if (agent.status === 'closed' && !agent.persistence?.sessionId) throw new BackendError('oa:error.unavailable')
       beforeTurn(provider)
       return invoke(connection, () => connection.client.sendAgentMessage(agentId, text, { messageId }), true)
     },

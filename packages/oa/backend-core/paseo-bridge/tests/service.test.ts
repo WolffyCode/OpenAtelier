@@ -144,7 +144,10 @@ test('the private service receives one first prompt across retries, reconnects a
       const boot = await restored[methods.bootstrap]()
       assert.equal(boot.instanceId, state.instanceId)
       assert.deepEqual(boot.workspace, state.workspace)
-      assert.equal((await restored[methods.get]({ agentId }))?.agent.id, agentId)
+      const stored = (await restored[methods.get]({ agentId }))?.agent
+      assert.equal(stored?.id, agentId)
+      assert.equal(stored.status, 'closed')
+      assert.ok(stored.persistence?.sessionId)
       assert.deepEqual(await restored[methods.loadLayout](), { ...inputLayout, revision: 1 })
       const directory = await restored[methods.history]()
       assert.deepEqual(directory.agents.map(item => item.id), [agentId])
@@ -152,6 +155,16 @@ test('the private service receives one first prompt across retries, reconnects a
       const history = await restored[methods.fetch](agentId, tail)
       assert.equal(history.entries.filter(entry => entry.item.type === 'user_message').length, 2)
       assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2)
+      await restored[methods.send](agentId, 'resume after restart', { messageId: randomUUID() })
+      await t.waitFor(async () => assert.equal((await restored[methods.get]({ agentId }))?.agent.status, 'idle'))
+      const transcript = await restored[methods.fetch](agentId, tail)
+      assert.equal(transcript.entries.filter(entry => entry.item.type === 'user_message').length, 3)
+      const deliveries = received(options)
+      assert.equal(deliveries.filter(row => row.method === 'thread/start').length, 1)
+      assert.deepEqual(deliveries.filter(row => row.method === 'turn/start').map(row => row.input[0].text),
+        [first.text, 'hold', 'resume after restart'])
+      const resumed = readFileSync(join(options.dataRoot, 'home', 'resume'), 'utf8').trim().split('\n')
+      assert.equal(resumed.at(-1), stored.persistence.sessionId)
     } finally {
       await restarted.close()
     }
@@ -279,6 +292,11 @@ test('every operation checks the current connection, workspace and native object
     }))
     await assert.rejects(backend[methods.respond](agentId, 'id', { behavior: 'allow' }), { code: 'oa:error.unsupported' })
     assert.equal(respond.mock.callCount(), 0)
+    lookup.mock.mockImplementation(async () => ({
+      ...result, agent: { ...result.agent, status: 'closed', persistence: null },
+    }))
+    await assert.rejects(backend[methods.send](agentId, 'no backing session', { messageId: randomUUID() }), unavailable)
+    assert.equal(send.mock.callCount(), 0)
     lookup.mock.restore()
     const messageId = randomUUID()
     assert.deepEqual(await backend[methods.send](agentId, '  unchanged  ', { messageId }), { deliveryStatus: 'queued' })

@@ -12,7 +12,7 @@ if (process.argv.includes('--version')) {
 }
 if (!process.argv.includes('app-server')) process.exit(1)
 const send = value => process.stdout.write(JSON.stringify(value) + '\n')
-const threadId = randomUUID()
+let threadId = randomUUID()
 let turnId
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line)
@@ -36,6 +36,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'initialize': respond({ userAgent: 'fixture' }); break
     case 'model/list': respond({ data: [{ id: 'fixture', isDefault: true, defaultReasoningEffort: 'medium' }] }); break
     case 'config/read': respond({ config: {} }); break
+    case 'thread/read': respond({ thread: { id: params.threadId, modelProvider: 'openai', turns: [] } }); break
+    case 'thread/resume':
+      threadId = params.threadId
+      appendFileSync(join(home, 'resume'), threadId + '\n')
+      respond({ thread: { id: threadId, turns: [] }, model: 'fixture', approvalPolicy: 'on-request' })
+      break
     case 'thread/start': respond({ thread: { id: threadId } }); break
     case 'turn/start':
       turnId = randomUUID()

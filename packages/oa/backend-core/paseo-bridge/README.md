@@ -14,6 +14,8 @@ When you send, the selected provider receives your prompt and workspace context 
 
 A lost write receipt requires checking the original agent before deciding whether to retry. After disconnection, bootstrap again, verify the target, open a new observation and fetch history with the last confirmed cursor. Each observation has a single reader and buffers up to 128 items or 8 MiB of serialized data. Overflow ends that observation. Explicit release is idempotent.
 
+A stored conversation can be closed while its history is still available. Sending to a closed conversation requires its original persistence handle. The native send operation resumes that session on the original agent ID.
+
 The service tests use a local stdio fixture with the official client and daemon. They require no provider account.
 
 ## Workspace data
