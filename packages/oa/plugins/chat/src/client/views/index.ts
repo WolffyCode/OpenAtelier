@@ -1,11 +1,20 @@
-import type { ChatModel, ChatState } from '../model/index.ts'
+import type { ChatModel, ChatState, ChatTarget } from '../model/index.ts'
 import { element } from './elements.ts'
 import { composer } from './composer.ts'
 import { feedback } from './feedback.ts'
 import { transcript } from './transcript.ts'
 import { styles } from './styles.ts'
 
-export const chatTile = { kind: 'oa:chat', label: '对话', glyph: 'g-chat', color: 'sky' } as const
+type Addressable = { target?: ChatTarget | undefined }
+
+export const chatTile = {
+  kind: 'oa:chat', label: '对话', glyph: 'g-chat', color: 'sky',
+  same(present: Addressable, incoming: Addressable) {
+    const a = present.target
+    const b = incoming.target
+    return !!a && !!b && a.agentId === b.agentId && a.workspaceId === b.workspaceId && a.instanceId === b.instanceId
+  },
+} as const
 /** Only an independently addressed child agent can open as a conversation. */
 export const childLink = {
   id: 'oa:chat.subagent', label: '子 agent', icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin',
@@ -14,6 +23,7 @@ export const childLink = {
 
 /** State shown in every tab for an agent, including tabs outside the current canvas. */
 export function chatStatus(state: ChatState): string {
+  if (state.error?.code === 'oa:error.not-found' || state.error?.code === 'oa:error.forbidden') return '打不开'
   if (state.connection === 'oa:offline') return '不在线'
   if (state.permissions.length) return '等你批准'
   if (state.running) return '执行中'

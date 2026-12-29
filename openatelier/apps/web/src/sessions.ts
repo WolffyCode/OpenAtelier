@@ -105,9 +105,17 @@ export class Sessions {
 
   mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents) {
     const model = this.model(tab) ?? this.create(tab).model
+    let problem: string | undefined
     const update = () => {
       const state = model.getSnapshot()
-      events.status(state.agent?.title || '新对话', chatStatus(state))
+      const status = chatStatus(state)
+      events.status(state.agent?.title || '新对话', status)
+      const failure = status === '打不开' ? state.error?.code : undefined
+      if (problem === failure) return
+      problem = failure
+      if (!failure) events.unavailable?.()
+      else events.unavailable?.({ kind: failure === 'oa:error.not-found' ? 'missing' : 'failed' },
+        { label: '重新核对', run: () => { void model.refresh() } })
     }
     const unsubscribe = model.subscribe(update)
     const view = mountChatContent(body, model, {
