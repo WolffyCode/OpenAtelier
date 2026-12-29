@@ -84,11 +84,23 @@ for (const renderer of ['webgl', 'dom', 'fallback']) {
         await view.size(cols, 20)
         await window.nextFrame()
         const buffer = view.terminal.buffer.active
-        return { first: buffer.getLine(buffer.viewportY)!.translateToString(true), cursor: [buffer.cursorX, buffer.cursorY],
+        const approval = i === 1 ? [15, 18, 19].map(row => buffer.getLine(buffer.viewportY + row)!.translateToString(true)) : []
+        return { approval, first: buffer.getLine(buffer.viewportY)!.translateToString(true), cursor: [buffer.cursorX, buffer.cursorY],
           webgl: !!host.querySelector('.xterm-screen > canvas:not([class])'), scroll: buffer.viewportY }
       }))
     }, { scenes, gpu: renderer !== 'dom' })
     const image = PNG.sync.read(renderer === 'webgl' ? await capture(page, 'four-57') : await page.screenshot())
+    // Recordings can differ in example names, paths and the command suffix. The prompt, command and option must be visible.
+    const prompts = [
+      [15, 'npm test 2>&1', 310, 750], [18, 'Do you want to proceed?', 225, 500], [19, '1. Yes', 76, 120],
+    ] as const
+    for (const [i, [row, text, width, minimum]] of prompts.entries()) {
+      assert.ok(grids[1]!.approval[i]!.includes(text))
+      const top = 136 + Math.round((2 + row * 17) * 1.14) + 1
+      const ink = width * 17 - count(image, '002b36', 1075, top, width, 17)
+      console.log(renderer, text, ink)
+      assert.ok(ink >= minimum, text + ' is not visible')
+    }
     const first = ['4  export function', '1  /**', '', 'package.json']
     const cursors = [[2, 19], [1, 19], [0, 7], [79, 19]]
     for (const [i, grid] of grids.entries()) {
