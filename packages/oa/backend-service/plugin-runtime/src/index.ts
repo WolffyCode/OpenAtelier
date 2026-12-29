@@ -2,13 +2,15 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  BackendError, PluginFeed, publicError, type PluginLaunch, type PluginProcess, type PluginStream,
+  BackendError, PluginFeed, remoteError, restoreError, type PluginLaunch, type PluginProcess, type PluginStream,
 } from '@openatelier/contracts-backend'
 import type { Json } from '@openatelier/contracts-plugin'
 
 type Task = {
+  waiting: number
+  watching?: boolean
   timer?: ReturnType<typeof setTimeout>
-  job?: PromiseWithResolvers<Json>
+  job?: PromiseWithResolvers<Json | undefined>
   feed?: PluginFeed<Json>
 }
 type Fault = Parameters<PluginLaunch['failed']>[0]
@@ -36,16 +38,16 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   const timer = setTimeout(() => fail('timeout'), deadline)
   const heartbeat = setInterval(() => {
     if (Date.now() - ping > deadline) fail('timeout')
-    else if (started) write({ op: 'ping' })
+    else if (started) control({ op: 'ping' })
   }, 1000)
 
   function release(key: string) {
     const sub = nested.get(key)
     nested.delete(key)
-    void sub?.stream.release().catch(() => {})
+    void sub?.stream.release().catch(() => console.error('Unable to release plugin subscription'))
   }
 
-  function finish(key: string, error?: BackendError) {
+  function finish(key: string, error?: Error) {
     const task = tasks.get(key)
     if (!task) return
     tasks.delete(key)
@@ -73,36 +75,63 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     child.kill('SIGKILL')
   }
 
-  function write(payload: object) {
-    if (closing) return
-    const line = JSON.stringify(payload) + '\n'
-    if (child.stdin.writableLength > 4 * maximum || Buffer.byteLength(line) > maximum) return fail('invalid')
-    child.stdin.write(line)
+  // Cancellation, heartbeat and the small overflow reply must still get through a full data queue.
+  function control(payload: object) {
+    if (!closing) child.stdin.write(JSON.stringify(payload) + '\n')
   }
 
-  async function callback(op: string, key: string, owner: string, id: string, input: Json) {
-    if (!tasks.has(owner)) return
+  function write(payload: object) {
+    const line = JSON.stringify(payload) + '\n'
+    const size = Buffer.byteLength(line)
+    if (size > maximum || child.stdin.writableLength + size > 4 * maximum) return false
+    child.stdin.write(line)
+    return true
+  }
+
+  function start(key: string, task: Task, payload: object) {
+    tasks.set(key, task)
+    if (!write(payload)) return finish(key, new BackendError('oa:error.overflow'))
+    task.timer = setTimeout(() => fail('timeout'), deadline)
+  }
+
+  async function callback(op: string, key: string, owner: string, id: string, input?: Json) {
+    const task = tasks.get(owner)
+    if (!task) return
     if (active.has(key) || active.size >= 64 || nested.size >= 64 && op === 'subscribe') return fail('invalid')
     active.add(key)
+    task.waiting++
+    clearTimeout(task.timer)
     try {
-      let value: unknown
-      if (op === 'invoke') value = await options.service.invoke(id, input)
-      else {
-        if (op === 'subscribe') {
-          if (nested.has(key)) return fail('invalid')
-          const stream = options.service.subscribe(id, input)
-          nested.set(key, { owner, stream, reader: stream[Symbol.asyncIterator]() })
-        }
-        const childStream = nested.get(key)
-        if (!childStream || childStream.owner !== owner) return fail('invalid')
-        value = await childStream.reader.next()
+      let result: object
+      try {
+        const value = op === 'invoke' ? await options.service.invoke(id, input)
+          : await read(op, key, owner, id, input)
+        result = { op: 'result', key, value }
+      } catch (error) {
+        result = { op: 'result', key, error: remoteError(error) }
       }
-      if (tasks.has(owner)) write({ op: 'result', key, value })
-    } catch (error) {
-      if (tasks.has(owner)) write({ op: 'result', key, error: publicError(error).code })
+      if (tasks.has(owner) && !write(result)) {
+        release(key)
+        control({ op: 'result', key, error: remoteError(new BackendError('oa:error.overflow')) })
+      }
     } finally {
       active.delete(key)
+      task.waiting--
+      if (tasks.has(owner) && !task.watching && !task.waiting) {
+        task.timer = setTimeout(() => fail('timeout'), deadline)
+      }
     }
+  }
+
+  function read(op: string, key: string, owner: string, id: string, input?: Json) {
+    if (op === 'subscribe') {
+      if (nested.has(key)) return fail('invalid')
+      const stream = options.service.subscribe(id, input)
+      nested.set(key, { owner, stream, reader: stream[Symbol.asyncIterator]() })
+    }
+    const childStream = nested.get(key)
+    if (!childStream || childStream.owner !== owner) return fail('invalid')
+    return childStream.reader.next()
   }
 
   function receive(line: string) {
@@ -135,8 +164,11 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     }
     const task = tasks.get(key)
     if (!task) return
-    if (op === 'error') return finish(key, new BackendError('oa:error.rejected'))
-    if (op === 'watching' && task.feed) return clearTimeout(task.timer)
+    if (op === 'error') return finish(key, message.error ? restoreError(message.error) : new BackendError('oa:error.rejected'))
+    if (op === 'watching' && task.feed) {
+      task.watching = true
+      return clearTimeout(task.timer)
+    }
     if (op === 'end' && task.feed) return finish(key)
     if (op === 'event' && task.feed) return task.feed.push(value)
     if (op === 'value' && task.job) {
@@ -164,7 +196,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   child.stdout.on('error', () => fail('crash'))
   child.on('error', () => fail('crash'))
   child.once('close', () => { stop('crash'); exited.resolve() })
-  write({ source: options.source })
+  if (!write({ source: options.source })) fail('invalid')
   try { await ready.promise } catch (error) { await exited.promise; throw error }
   if (closing) throw new BackendError('oa:error.unavailable')
 
@@ -177,9 +209,8 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   return {
     async invoke(id, input) {
       const key = allocate()
-      const job = Promise.withResolvers<Json>()
-      tasks.set(key, { job, timer: setTimeout(() => fail('timeout'), deadline) })
-      write({ op: 'invoke', key, id, input })
+      const job = Promise.withResolvers<Json | undefined>()
+      start(key, { job, waiting: 0 }, { op: 'invoke', key, id, input })
       return job.promise
     },
     subscribe(id, input) {
@@ -187,15 +218,14 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
       const feed = new PluginFeed<Json>(() => {
         if (!tasks.has(key)) return
         finish(key)
-        write({ op: 'cancel', key })
+        control({ op: 'cancel', key })
       })
-      tasks.set(key, { feed, timer: setTimeout(() => fail('timeout'), deadline) })
-      write({ op: 'subscribe', key, id, input })
+      start(key, { feed, waiting: 0 }, { op: 'subscribe', key, id, input })
       return feed
     },
     async close() {
       if (!closing) {
-        write({ op: 'stop' })
+        control({ op: 'stop' })
         stop()
         const hard = setTimeout(() => child.kill('SIGKILL'), 500)
         try { await exited.promise } finally { clearTimeout(hard) }

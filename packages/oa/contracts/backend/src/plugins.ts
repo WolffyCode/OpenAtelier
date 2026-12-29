@@ -50,9 +50,9 @@ export class PluginFeed<T> implements PluginStream<T>, AsyncIterator<T> {
   private queue: { value: T; bytes: number }[] = []
   private bytes = 0
   private reader = false
-  private pending?: { resolve(item: IteratorResult<T>): void; reject(reason: BackendError): void }
+  private pending?: { resolve(item: IteratorResult<T>): void; reject(reason: Error): void }
   private ended = false
-  private failure?: BackendError
+  private failure?: Error
   private close: () => void
   private readonly mode: 'bounded' | 'feed' | 'duplex'
 
@@ -75,7 +75,7 @@ export class PluginFeed<T> implements PluginStream<T>, AsyncIterator<T> {
     }
   }
 
-  end(error?: BackendError) {
+  end(error?: Error) {
     if (this.ended) return
     this.ended = true
     this.failure = error
