@@ -15,6 +15,13 @@ export function matches(event: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey'
     event.altKey === !!key.alt && event.shiftKey === !!key.shift
 }
 
+/** A dialog, a panel or a menu keeps the window's commands from running, except those a menu itself offers. */
+function isCovered(id: Shortcut['id']) {
+  if (document.querySelector('dialog[open]')) return true
+  const covers = [...document.querySelectorAll<HTMLElement>('[data-oa-modal]')]
+  return covers.some(cover => !cover.dataset.oaCommands?.split(' ').includes(id))
+}
+
 /** One registry per window. Local handlers can consume the event before window dispatch. */
 export class Shortcuts {
   private readonly commands = new Map<string, Shortcut>()
@@ -64,7 +71,7 @@ export class Shortcuts {
       const target = event.composedPath()[0]
       const editing = target instanceof HTMLElement &&
         (target.isContentEditable || target.matches('textarea,input,select,[role=textbox]'))
-      this.run(command, event, editing, !!document.querySelector('dialog[open], [data-oa-modal]'))
+      this.run(command, event, editing, isCovered(command.id))
     }
     const reserved = handle(true)
     const ordinary = handle(false)

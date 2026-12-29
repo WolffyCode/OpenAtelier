@@ -7,6 +7,8 @@ export type MenuItem = {
   disabled?: boolean
   checked?: boolean
   shortcut?: string
+  /** The window command this item stands for. Its keys keep working while the menu is open. */
+  command?: `oa:${string}`
   heading?: boolean
   tip?: string
   note?: string
@@ -62,6 +64,8 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement;
     if (isChoice) box.classList.add('oa-choice-menu')
     if (!depth && options.minWidth) box.style.setProperty('--oa-menu-width', options.minWidth + 'px')
     if (!depth && options.header) box.append(options.header)
+    const commands = items.flatMap(item => item?.command && !item.disabled ? [item.command] : [])
+    if (commands.length) box.dataset.oaCommands = commands.join(' ')
     stack.push(box)
     const rows: HTMLButtonElement[] = []
     const available: boolean[] = []
