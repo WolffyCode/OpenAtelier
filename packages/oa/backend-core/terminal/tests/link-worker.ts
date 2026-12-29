@@ -55,6 +55,11 @@ class TestPrompt {
   constructor(shell: ReturnType<typeof openShell>, _shadow: Shadow, title: string) {
     this.title = title
     this.cwd = join(process.cwd(), title)
+    const close = shell.close
+    shell.close = async () => {
+      if (existsSync(join(this.cwd, 'deny-close'))) throw new Error('模拟收尾失败')
+      return close()
+    }
     // Keep test identities after the production record has been deleted by close or recovery.
     void shell.registered.then((leader) => {
       if (leader) appendFileSync('sessions', JSON.stringify(leader) + '\n')
@@ -62,16 +67,16 @@ class TestPrompt {
   }
 
   getSnapshot() {
-    return { title: this.title, cwd: this.cwd, program: null, attention: false, activity: 'unknown' as const, jobs: 0 }
+    return { title: this.title, cwd: this.cwd, program: null, attention: false }
   }
   subscribe(listener: () => void) {
     this.listener = listener
     return () => { delete this.listener }
   }
-  rename(title: string) { this.title = title; this.listener?.() }
-  async insert(text: string, timeoutMs: number) {
-    if (text === 'pending') await delay(timeoutMs)
-    return text === 'hello' && timeoutMs === 100
+  rename(title: string) {
+    if (title === 'disconnect-before-reply') return host?.disconnect()
+    this.title = title
+    this.listener?.()
   }
   dispose() { delete this.listener }
 }

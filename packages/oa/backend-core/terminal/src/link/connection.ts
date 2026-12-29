@@ -6,7 +6,7 @@ import {
 } from '../protocol.ts'
 import type { Roster } from '../host/roster.ts'
 
-type Result = TerminalInfo | boolean | undefined
+type Result = TerminalInfo | undefined
 interface View {
   send(message: TerminalDown): void
   end(error?: Error): void
@@ -82,7 +82,7 @@ export class Connection {
     }
   }
 
-  async request<T extends TerminalInfo | boolean | void>(command: Exclude<TerminalCommand, { type: 'input' }>) {
+  async request<T extends TerminalInfo | void>(command: Exclude<TerminalCommand, { type: 'input' }>) {
     await this.ready
     return this.send(++this.sequence, command) as Promise<T>
   }

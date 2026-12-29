@@ -53,6 +53,7 @@ test('two generations merge rosters, route by ID, and retire only the empty old 
   assert.deepEqual(link.getSnapshot(), [])
   assert.deepEqual(await link.create(app.options('old')), oldInfo)
   await app.save(['old', 'new'])
+  await until(() => link.getSnapshot().some(item => item.id === 'old'))
   assert.deepEqual(link.getSnapshot(), [oldInfo])
   const next = await link.create(app.options('new'))
   const neighbor = await app.shell('new')
@@ -63,7 +64,6 @@ test('two generations merge rosters, route by ID, and retire only the empty old 
   assert.deepEqual(link.interrupted(), link.getSnapshot())
   await link.rename('old', 'changed')
   assert.equal(link.getSnapshot().find(item => item.id === 'old')?.title, 'changed')
-  assert.equal(await link.insert('old', 'hello', 100), true)
   const frames: TerminalDown[] = []
   const view = await link.attach('old', frame => frames.push(frame))
   assert.equal(frames[0]?.type, 'screen')
@@ -178,9 +178,8 @@ test('a lost transport reconnects with a new screen and cannot replay keys from 
   assert.ok(worker)
   const view = await link.attach('live', () => {})
   const roster = link.getSnapshot()
-  const pending = assert.rejects(link.insert('live', 'pending', 3000), /终端连接已断开/)
-  assert.ok(signal(worker, 'SIGUSR2'))
-  await pending
+  await assert.rejects(link.rename('live', 'disconnect-before-reply'), /终端连接已断开/)
+  assert.ok(alive(worker))
   assert.match(String(await view.done), /终端连接已断开/)
   await assert.rejects(view.input({ type: 'text', text: 'echo wrong > result\r' }))
   await until(() => link.getSnapshot() !== roster)

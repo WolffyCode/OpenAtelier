@@ -6,10 +6,9 @@ import type { Palette, TerminalCreate, TerminalDown, TerminalInfo } from '../pro
 
 type Shell = ReturnType<typeof openShell>
 interface Prompt {
-  getSnapshot(): Pick<TerminalInfo, 'title' | 'cwd' | 'program' | 'attention' | 'activity' | 'jobs'>
+  getSnapshot(): Pick<TerminalInfo, 'title' | 'cwd' | 'program' | 'attention'>
   subscribe(listener: () => void): () => void
   rename(title: string): void
-  insert(text: string, timeoutMs: number): Promise<boolean>
   dispose(): void
 }
 
@@ -29,7 +28,7 @@ export class Session {
   private unsubscribe?: () => void
   private failure?: string
   private finalScreen?: Extract<TerminalDown, { type: 'screen' }>
-  private closing?: Promise<void>
+  private closing = false
 
   constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: Palette, full: boolean, changed: () => void) {
     const { id, title, cwd, cols, rows, shell } = options
@@ -37,7 +36,7 @@ export class Session {
     this.fallbackTitle = basename(shell)
     this.info = {
       id, cwd, cols, rows, title: title || this.fallbackTitle, program: null, state: 'running', exitCode: null,
-      attention: false, activity: 'unknown', jobs: 0, startedAt: new Date().toISOString(),
+      attention: false, startedAt: new Date().toISOString(),
     }
     try {
       if (full) throw new Error('已经开了 64 个，关掉几个再开；还在跑的在 设置 → 终端 里')
@@ -82,11 +81,6 @@ export class Session {
     this.changed()
   }
 
-  insert(text: string, timeoutMs: number) {
-    if (this.info.state !== 'running') return false
-    return this.prompt!.insert(text, timeoutMs)
-  }
-
   get failureReason() { return this.failure }
 
   showFailure(send: (frame: TerminalDown) => void) {
@@ -108,15 +102,17 @@ export class Session {
     })
   }
 
-  close() { return this.closing ??= this.shutdown() }
-
-  private async shutdown() {
+  async close() {
+    this.closing = true
+    try {
+      // Until the shell accepts shutdown the existing screen must remain usable on retry.
+      if (this.info.state === 'running') await this.shell?.close()
+    } catch (error) {
+      this.closing = false
+      throw error
+    }
     this.unsubscribe?.()
     this.prompt?.dispose()
-    try {
-      await this.shadow?.dispose()
-    } finally {
-      if (this.info.state === 'running') await this.shell?.close()
-    }
+    await this.shadow?.dispose()
   }
 }

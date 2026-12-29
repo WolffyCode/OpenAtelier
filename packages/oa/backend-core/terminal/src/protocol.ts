@@ -6,8 +6,6 @@ export interface TerminalInfo {
   state: 'running' | 'ended' | 'failed'
   exitCode: number | null
   attention: boolean
-  activity: 'idle' | 'busy' | 'unknown'
-  jobs: number
   cols: number
   rows: number
   startedAt: string
@@ -59,7 +57,6 @@ export type TerminalCommand =
   // Successful inputs have no reply; failures use the request sequence.
   | { type: 'input'; stream: number; message: TerminalUp }
   | { type: 'detach'; stream: number }
-  | { type: 'insert'; id: string; text: string; timeoutMs: number }
   | { type: 'rename'; id: string; title: string }
   | { type: 'close'; id: string }
 
@@ -67,7 +64,7 @@ export type TerminalCommand =
 export type TerminalRequest = { seq: number; command: TerminalCommand }
 
 export type TerminalReply =
-  | { type: 'result'; seq: number; value?: TerminalInfo | boolean }
+  | { type: 'result'; seq: number; value?: TerminalInfo }
   | { type: 'error'; seq: number; message: string }
   // Hidden IDs are waiting out the eight-second undo period and are excluded from items.
   | { type: 'roster'; items: TerminalInfo[]; hidden: string[] }

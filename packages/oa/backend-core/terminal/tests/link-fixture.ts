@@ -7,7 +7,7 @@ import {
   alive, guardClient, identity, launchGuard, readProcesses, sessionSize, waitForEmpty, type Identity,
 } from '@openatelier/backend-core-guard'
 import { readEndpoints } from '../src/host/records.ts'
-import { openTerminalLink } from '../src/link/index.ts'
+import { openTerminalLink, type TerminalLink } from '../src/link/index.ts'
 import { palette } from './screen-helpers.ts'
 import { fakeLayout, options, program } from './link-worker.ts'
 
@@ -88,4 +88,13 @@ export async function linkFixture(t: TestContext) {
     root, open, quit, backend, shell, empty, result, control, errors,
     options: (id: string) => options(root, id), save: (ids: string[] | null) => layout.save(ids),
   }
+}
+
+export async function readColor(link: TerminalLink, app: Awaited<ReturnType<typeof linkFixture>>, id: string) {
+  const view = await link.attach(id, () => {})
+  const query = 'stty raw -echo; /usr/bin/perl -e \'print STDERR "\\e]11;?\\a"; sysread STDIN,$x,128; print unpack("H*",$x)\' > result; stty sane'
+  await view.input({ type: 'text', text: query + '\r' })
+  await until(() => app.result(id))
+  assert.equal(app.result(id), Buffer.from('\x1b]11;rgb:1212/3434/5656\x1b\\').toString('hex'))
+  view.close()
 }
