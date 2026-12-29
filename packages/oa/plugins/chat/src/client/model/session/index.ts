@@ -104,7 +104,8 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
   function created(agent: AgentSnapshotPayload) {
     const { bootstrap } = read().session
     const owner = generation
-    const target = { instanceId: bootstrap!.instanceId, workspaceId: agent.workspaceId, agentId: agent.id }
+    const { workspaceId } = agent
+    const target = { instanceId: bootstrap!.instanceId, agentId: agent.id, ...(workspaceId !== undefined && { workspaceId }) }
     batch(() => {
       write({ target })
       snapshot(agent)

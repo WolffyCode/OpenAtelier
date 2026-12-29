@@ -181,7 +181,9 @@ export function mountShell(root: HTMLElement, options: Options) {
         if (!separate && !target && tab && plugins.openChild(tab, agent)) return
         try {
           const instanceId = await plugins.instanceId()
-          open({ kind: 'oa:chat', target: { instanceId, workspaceId: agent.workspaceId, agentId: agent.id } }, target?.id)
+          const { workspaceId } = agent
+          const address = { instanceId, agentId: agent.id, ...(workspaceId !== undefined && { workspaceId }) }
+          open({ kind: 'oa:chat', target: address }, target?.id)
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error))
         }

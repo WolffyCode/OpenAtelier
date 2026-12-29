@@ -207,3 +207,19 @@ test('visual corruption in a deleted board blocks saving even when every tab is 
   board.canvas.camera.zoom = 0
   pending.deleted.push({ board, index: 1, time: 0 })
 }))
+
+test('an agent without a workspace round-trips without a synthetic directory; malformed IDs are rejected', () => {
+  const { doc } = fixture()
+  const identity = { instanceId: 'local', agentId: 'solo' }
+  const stored = (target: unknown) => {
+    Object.assign(openTabs(doc)[0]!, { target })
+    return parseLayout({ revision: 1, layout: JSON.stringify(doc) })
+  }
+  assert.deepEqual(openTabs(stored(identity))[0]?.target, identity)
+  for (const workspaceId of [null, '', 0, 'x'.repeat(513)]) {
+    assert.throws(() => stored({ ...identity, workspaceId }), { code: 'oa:error.invalid' })
+  }
+  for (const target of [{ agentId: 'solo' }, { instanceId: 'local' }]) {
+    assert.throws(() => stored(target), { code: 'oa:error.invalid' })
+  }
+})

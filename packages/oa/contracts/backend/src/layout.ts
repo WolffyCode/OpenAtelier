@@ -6,7 +6,7 @@ export interface TabRecord {
   kind: `oa:${string}`
   state?: Json
   name?: string
-  target?: { instanceId: string; workspaceId: string; agentId: string } | undefined
+  target?: { instanceId: string; workspaceId?: string; agentId: string } | undefined
   scroll?: number | undefined
   links?: Record<string, LinkRule>
   hostId?: string
@@ -64,7 +64,8 @@ export function validTab(tab: unknown): tab is TabRecord {
   }
   const target = tab.target
   if (target !== undefined && (!object(target)
-    || !layoutId(target.agentId) || !layoutId(target.instanceId) || !layoutId(target.workspaceId))) return false
+    || !layoutId(target.agentId) || !layoutId(target.instanceId)
+    || (target.workspaceId !== undefined && !layoutId(target.workspaceId)))) return false
   if (tab.links === undefined) return true
   return object(tab.links) && Object.entries(tab.links).every(([scene, rule]) =>
     scene.startsWith('oa:') && object(rule) && (rule.choice === 'new'

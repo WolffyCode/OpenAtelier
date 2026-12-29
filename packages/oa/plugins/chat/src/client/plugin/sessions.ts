@@ -152,7 +152,9 @@ export class Sessions {
     if (address?.agentId !== agentId || address.serverId !== instanceId) return false
     const events = this.mounted.get(parent.id)
     if (!events) return false
-    events.open(childLink.id, { kind: 'oa:chat', target: { instanceId, workspaceId: child.workspaceId, agentId: child.id } })
+    const { workspaceId } = child
+    const target = { instanceId, agentId: child.id, ...(workspaceId !== undefined && { workspaceId }) }
+    events.open(childLink.id, { kind: 'oa:chat', target })
     return true
   }
 

@@ -1,10 +1,10 @@
 import type {
   AgentMessageReceipt, AgentPermissionRequest, AgentPermissionResponse, AgentSnapshotPayload, AgentStreamEvent,
   AgentStreamMessage, Args, Backend, Bootstrap, FetchAgentTimelineCursor, FetchAgentTimelinePayload, methods,
-  ProviderSnapshot, RemoteError, Result, SessionOutboundMessage, TimelineItem,
+  ProviderSnapshot, RemoteError, Result, SessionOutboundMessage, TabRecord, TimelineItem,
 } from '@openatelier/contracts-backend'
 
-export type ChatTarget = { instanceId: string; workspaceId: string; agentId: string }
+export type ChatTarget = NonNullable<TabRecord['target']>
 export type Draft = {
   draftId?: string
   text?: string

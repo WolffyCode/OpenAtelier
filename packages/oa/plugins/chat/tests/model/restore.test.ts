@@ -115,3 +115,20 @@ test('a late catalog cannot update a different connection and a catalog error ke
   assert.equal(model.getSnapshot().choices.providers, providers)
   await model.dispose()
 })
+
+test('a workspace-less native reply remains workspace-less through creation and reload', async (t) => {
+  const { workspaceId, ...solo } = agent
+  const f = fixture({ [methods.create]: async () => solo, [methods.get]: async () => ({ agent: solo, project: null }) })
+  const created = createChatModel({ text: 'first' })
+  t.after(created.dispose)
+  await created.connect(f.backend)
+  await created.commands.composer.send()
+  const identity = { agentId: solo.id, instanceId: target.instanceId }
+  assert.deepEqual(created.getSnapshot().session.target, identity)
+  const restored = createChatModel({ target: identity })
+  t.after(restored.dispose)
+  await restored.connect(f.backend)
+  assert.equal(restored.getSnapshot().session.agent, solo)
+  assert.equal(restored.getSnapshot().session.error, null)
+  assert.deepEqual(f.feeds.map(feed => feed.agentId), [solo.id, solo.id])
+})

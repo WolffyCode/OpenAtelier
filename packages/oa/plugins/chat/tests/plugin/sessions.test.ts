@@ -128,7 +128,12 @@ test('a native child opens with its own workspace and matching parent address on
   assert.equal(pool.openChild(a, { ...child, labels: {} }), false)
   assert.equal(pool.openChild(a, { ...child, labels: { ...child.labels, 'paseo.parent-server-id': 'elsewhere' } }), false)
   assert.equal(pool.openChild(a, child), true)
-  assert.deepEqual(events, [{ instanceId: a.target.instanceId, workspaceId: 'another', agentId: 'child' }])
+  const { workspaceId, ...solo } = child
+  assert.equal(pool.openChild(a, solo), true)
+  assert.deepEqual(events, [
+    { instanceId: a.target.instanceId, workspaceId: 'another', agentId: 'child' },
+    { instanceId: a.target.instanceId, agentId: 'child' },
+  ])
   stop()
   pool.dispose()
 })
