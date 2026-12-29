@@ -90,10 +90,15 @@ test('open tabs include hidden boards, exclude undo history and change only afte
   assert.deepEqual(source.getSnapshot(), { revision: 0, tabs: [] })
   const revisions: number[] = []
   const stop = source.subscribe(() => revisions.push(source.getSnapshot()!.revision), assert.fail)
-  const card = (...ids: string[]) => ({ tabs: ids.map(id => ({ id, kind: 'oa:sample', state: { id } })) })
-  const second = { hidden: true, canvas: { cards: [card('d', 'e')], closed: [card('closed')] } }
-  const a = { hidden: false, canvas: { cards: [card('a', 'b'), card('c')], closed: [] } }
-  const doc = { boards: [a, second], deleted: [{ board: second }] }
+  const card = (...ids: string[]) => ({
+    id: 'card-' + ids[0], selected: ids[0], tabs: ids.map(id => ({ id, kind: 'oa:sample', state: { id } })),
+  })
+  const second = { hidden: true, canvas: { id: 'second', cards: [card('d', 'e')], closed: [card('closed')] } }
+  const a = { hidden: false, canvas: { id: 'first', cards: [card('a', 'b'), card('c')], closed: [] } }
+  const removed = { hidden: false, canvas: { id: 'removed', cards: [card('removed-tab')], closed: [] } }
+  const doc = {
+    version: 1, primary: 'first', selected: 'first', muted: false, boards: [a, second], deleted: [{ board: removed, time: 1, index: 0 }],
+  }
   function save(revision: number, ...ids: string[]) {
     store.save({ revision, layout: JSON.stringify(doc) })
     assert.deepEqual(source.getSnapshot(), { revision: revision + 1, tabs: card(...ids).tabs })
@@ -119,4 +124,44 @@ test('open tabs include hidden boards, exclude undo history and change only afte
   assert.equal(broken.openTabs().getSnapshot(), null)
   assert.throws(reopened.load)
   assert.equal(reopened.openTabs().getSnapshot(), null)
+})
+
+test('invalid board, card and tab identities never authorize an empty or partial tab list', (t) => {
+  const { store } = fixture(t)
+  const tab = { id: 'tab', kind: 'oa:sample' }
+  const card = { id: 'card', selected: 'tab', tabs: [tab] }
+  const canvas = { id: 'board', cards: [card], closed: [] }
+  const board = { hidden: false, canvas }
+  const doc = { version: 1, selected: 'board', primary: 'board', boards: [board], deleted: [], muted: false }
+  const source = store.openTabs()
+  let revision = 0
+  for (const invalid of [
+    { boards: [] }, { selected: 'absent' }, { primary: 'absent' }, { boards: [board, board] },
+    { deleted: [{ index: 0, time: 1, board }] },
+    ...[{ id: 1 }, { focus: 'missing' }, { closed: [card] }, { cards: [{ ...card, selected: 'missing' }] },
+      ...[{ id: 2 }, { id: 'card' }, { kind: 'sample' }].map(change => ({
+        cards: [{ ...card, tabs: [{ ...tab, ...change }], selected: change.id ?? 'tab' }],
+      })),
+    ].map(change => ({ boards: [{ ...board, canvas: { ...canvas, ...change } }] })),
+  ]) {
+    store.save({ revision: revision++, layout: JSON.stringify(doc) })
+    assert.deepEqual(source.getSnapshot(), { revision, tabs: [tab] })
+    store.save({ revision: revision++, layout: JSON.stringify({ ...doc, ...invalid }) })
+    assert.equal(source.getSnapshot(), null)
+  }
+})
+
+test('a failed listener cannot undo a committed write or suppress the next listener', (t) => {
+  const { store } = fixture(t)
+  const source = store.openTabs()
+  const log = t.mock.method(console, 'error', () => {})
+  const second = t.mock.fn()
+  source.subscribe(() => { throw new Error('private content') }, assert.fail)
+  source.subscribe(second, assert.fail)
+  const input = { revision: 0, layout: '{}' }
+  assert.deepEqual(store.save(input), { ...input, revision: 1 })
+  assert.equal(second.mock.callCount(), 1)
+  assert.equal(log.mock.callCount(), 1)
+  assert.doesNotMatch(JSON.stringify(log.mock.calls[0]!.arguments), /private content/)
+  assert.deepEqual(store.load(), { ...input, revision: 1 })
 })
