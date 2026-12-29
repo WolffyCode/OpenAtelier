@@ -362,3 +362,79 @@ for (const gpu of [true, false]) {
     }
   })
 }
+
+for (const gpu of [true, false]) {
+  test(`mouse movement and focus reports do not interrupt navigation, gpu=${gpu}`, async (t) => {
+    const page = await openSearch(t, gpu, 'hit\r\nhit\r\nhit\x1b[?1004h\x1b[?1003h\x1b[?1006h')
+    await page.locator('[role=search] input').fill('hit')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Meta+f')
+    for (const [i, index] of [2, 3, 1, 2].entries()) {
+      if (i) await page.mouse.move(320 + i * 10, 310)
+      await page.keyboard.press('Enter')
+      assert.equal(await page.locator('output').textContent(), `第 ${index} 处，共 3 处`)
+    }
+    const reports = await page.evaluate(() => window.inputLog.sent.flatMap(m => m.type === 'text' ? [m.text] : []))
+    assert.ok(reports.includes('\x1b[O') && reports.includes('\x1b[I'))
+    assert.ok(reports.some(text => text.startsWith('\x1b[<35;')))
+  })
+}
+
+test('pinyin updates search only after composition ends, keeping the current match', async (t) => {
+  const data = Array.from({ length: 200 }, (_, i) => [20, 70, 120].includes(i) ? '会话' : 'house').join('\r\n')
+  const page = await openSearch(t, true, data)
+  const session = await page.context().newCDPSession(page)
+  const compose = (text: string) => session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  const state = () => page.evaluate(() => {
+    const term = window.screenView.terminal
+    return [document.querySelector('output')!.textContent, term.buffer.active.viewportY, term.getSelectionPosition()?.start.y]
+  })
+  const original = await state()
+  await compose('hui')
+  assert.deepEqual(await state(), original)
+  await session.send('Input.insertText', { text: '会' })
+  await page.keyboard.press('Enter')
+  const before = await state()
+  assert.deepEqual(before, ['第 2 处，共 3 处', 52, 70])
+  for (const text of ['h', 'hu', 'hua']) {
+    await compose(text)
+    assert.deepEqual(await state(), before)
+  }
+  await page.evaluate(() => window.screenView.output('\r\nrow'))
+  await page.waitForTimeout(250)
+  assert.deepEqual(await state(), before)
+  await session.send('Input.insertText', { text: '话' })
+  assert.deepEqual(await state(), before)
+  assert.equal(await page.evaluate(() => window.screenView.terminal.getSelection()), '会话')
+})
+
+test('full scrollback keeps every painted marker attached to its text between rescans', async (t) => {
+  const data = Array.from({ length: 10100 }, (_, i) => (i % 7 ? 'row ' : 'needle ') + i).join('\r\n')
+  const page = await openSearch(t, true, data)
+  await page.locator('[role=search] input').fill('needle')
+  const samples = await page.evaluate(async () => {
+    const terminal = window.screenView.terminal
+    const decorations = Reflect.get(terminal, '_core')._decorationService
+    const buffer = terminal.buffer.active
+    let checked = 0
+    let wrong = 0
+    let blank = 0
+    for (let i = 0; i < 60; i++) {
+      await window.screenView.output('\r\n' + (i % 7 ? 'row ' : 'needle ') + i)
+      await window.nextFrame()
+      let visible = 0
+      for (const { marker } of decorations.decorations) {
+        if (marker.isDisposed || marker.line < buffer.viewportY) continue
+        visible++
+        if (!buffer.getLine(marker.line)?.translateToString(true).startsWith('needle')) wrong++
+      }
+      if (!visible) blank++
+      checked += visible
+    }
+    return { checked, wrong, blank }
+  })
+  console.log('60 frames', samples)
+  assert.ok(samples.checked >= 60)
+  assert.equal(samples.wrong, 0)
+  assert.equal(samples.blank, 0)
+})

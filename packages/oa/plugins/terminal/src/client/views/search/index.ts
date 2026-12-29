@@ -25,18 +25,20 @@ export class TerminalSearch {
   private refreshTimer?: number
   private scrollFrame?: number
   private restart = false
-  private previous = ''
-  private readonly interacted = () => { this.restart = true }
+  private term = ''
+  private readonly interacted = (event: Event) => {
+    if (!('metaKey' in event && event.metaKey)) this.restart = true
+  }
 
   constructor(view: TerminalScreen) {
     this.view = view
     this.matches = new Matches(view.terminal)
     this.input.setAttribute('aria-label', '搜索终端')
     this.input.spellcheck = false
-    this.input.oninput = () => {
-      const extending = this.previous && this.input.value.startsWith(this.previous)
-      this.update(extending && !this.restart ? 'edit' : 'start')
-    }
+    this.input.addEventListener('input', (event) => {
+      if (!(event instanceof InputEvent && event.isComposing)) this.edit()
+    })
+    this.input.addEventListener('compositionend', () => this.edit())
     this.bar = element('div', 'oa-terminal-search', icon('general/search'), this.input, this.count,
       button('上一个', 'general/chevronUp', () => this.move(-1)),
       button('下一个', 'general/chevronDown', () => this.move(1)),
@@ -58,12 +60,24 @@ export class TerminalSearch {
       this.removeStyle = installStyle(searchStyle)
       element.append(this.bar)
       this.subscriptions.push(terminal.onWriteParsed(() => this.refresh()), terminal.onResize(() => this.refresh()),
-        terminal.onScroll(() => this.scroll()), terminal.onData(this.interacted), terminal.onBinary(this.interacted))
-      terminal.element!.addEventListener('mousedown', this.interacted)
+        terminal.onScroll(() => this.scroll()))
+      const gestures = new AbortController()
+      for (const type of ['keydown', 'beforeinput', 'paste', 'mousedown']) {
+        terminal.element!.addEventListener(type, this.interacted, { capture: true, signal: gestures.signal })
+      }
+      this.subscriptions.push({ dispose: () => gestures.abort() })
       this.update('start')
     } else if (this.restart) this.update('start')
     this.input.focus()
     this.input.select()
+  }
+
+  private edit() {
+    const next = this.input.value
+    if (next === this.term) return
+    const extending = this.term && next.startsWith(this.term)
+    this.term = next
+    this.update(extending && !this.restart ? 'edit' : 'start')
   }
 
   private scroll() {
@@ -75,7 +89,7 @@ export class TerminalSearch {
   }
 
   private refresh() {
-    if (this.refreshTimer !== undefined || !this.input.value) return
+    if (this.refreshTimer !== undefined || !this.term) return
     // One pending scan includes the most recent write even if output has since stopped.
     this.refreshTimer = window.setTimeout(() => this.update('output'), 200)
   }
@@ -84,13 +98,12 @@ export class TerminalSearch {
     clearTimeout(this.refreshTimer)
     this.refreshTimer = undefined
     if (reason !== 'output') this.restart = false
-    this.previous = this.input.value
-    this.matches.update(this.input.value, reason)
-    this.count.textContent = this.input.value ? this.matches.label : ''
+    this.matches.update(this.term, reason)
+    this.count.textContent = this.term ? this.matches.label : ''
   }
 
   private move(direction: number) {
-    if (!this.input.value) return
+    if (!this.term) return
     if (this.restart) {
       this.update('start')
       return
@@ -106,7 +119,6 @@ export class TerminalSearch {
   }
 
   dispose() {
-    this.view.terminal.element!.removeEventListener('mousedown', this.interacted)
     clearTimeout(this.refreshTimer)
     this.refreshTimer = undefined
     if (this.scrollFrame !== undefined) cancelAnimationFrame(this.scrollFrame)

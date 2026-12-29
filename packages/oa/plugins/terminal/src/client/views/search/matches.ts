@@ -13,6 +13,7 @@ export class Matches {
   private items: Match[] = []
   private index = -1
   private anchor?: IMarker
+  private tail?: { marker: IMarker; row: number }
   private readonly highlights: IMarker[] = []
 
   constructor(terminal: Terminal) {
@@ -27,6 +28,9 @@ export class Matches {
   update(term: string, reason: 'start' | 'edit' | 'output') {
     const row = this.anchor?.line
     const col = this.items[this.index]?.col
+    this.tail?.marker.dispose()
+    const last = this.terminal.buffer.active.length - 1
+    this.tail = term ? { marker: markerAt(this.terminal, last), row: last } : undefined
     this.items = findAll(this.terminal, term)
     this.index = this.items.length - 1
     if (reason === 'output') {
@@ -76,10 +80,14 @@ export class Matches {
 
   paint() {
     this.clearHighlights()
-    const { terminal } = this
+    const { terminal, tail } = this
+    if (!tail || tail.marker.isDisposed) return
+    // A full scrollback trims from the front between scans. Positions move with the last line of that scan.
+    const shift = tail.marker.line - tail.row
     const top = terminal.buffer.active.viewportY
     for (const match of this.items) {
-      let { row, col, size } = match
+      let row = match.row + shift
+      let { col, size } = match
       if (row >= top + terminal.rows) break
       if (row * terminal.cols + col + size <= top * terminal.cols) continue
       const active = match === this.items[this.index]
@@ -106,6 +114,8 @@ export class Matches {
   dispose() {
     this.clearHighlights()
     this.releaseAnchor()
+    this.tail?.marker.dispose()
+    this.tail = undefined
     this.index = -1
     this.terminal.clearSelection()
     this.items = []
