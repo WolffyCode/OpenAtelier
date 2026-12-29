@@ -1,5 +1,7 @@
 /** Untrusted JSON must match a single capability and its exact argument tuple. */
 import assert from 'node:assert/strict'
+import { parseArguments } from '../src/arguments/index.ts'
+import { capabilities } from '../src/index.ts'
 import { test } from 'node:test'
 import { BackendError, isWrite, methods, parseBootstrap, parseClientFrame, targetAgent } from '../src/index.ts'
 import type { Backend, Bootstrap, ClientFrame, CreateInput } from '../src/index.ts'
@@ -14,7 +16,7 @@ const page = { limit: 40, projection: 'projected', wholeTurns: true, direction: 
 const cursor = { epoch: 'epoch', seq: 0 }
 const call = { type: 'oa:call', requestId: 'r1' } as const
 const open = { type: 'oa:stream.open', method: methods.watch, subscriptionId: 's1' } as const
-const write = { instanceId: 'o', workspaceId: 'w1', revision: 0, layout: '{}' }
+const write = { revision: 0, layout: '{}' }
 const cases = {
   'oa:layout.load': { ...call, method: methods.loadLayout, args: [] },
   'oa:layout.save': { ...call, method: methods.saveLayout, args: [write] },
@@ -29,8 +31,18 @@ const cases = {
   'oa:permission.respond': { ...call, method: methods.respond, args: [agentId, 'perm', { behavior: 'deny' }] },
 } satisfies Record<keyof Backend, ClientFrame>
 
+function checked(value: unknown): ClientFrame {
+  const frame = parseClientFrame(value)
+  if (frame.type !== 'oa:call' && frame.type !== 'oa:stream.open') return frame
+  const method = frame.method as keyof Backend
+  if (!Object.hasOwn(capabilities, method) || (capabilities[method].kind === 'own') !== (frame.type === 'oa:call')) {
+    throw new BackendError('oa:error.invalid')
+  }
+  return { ...frame, method, args: parseArguments(method, frame.args) } as ClientFrame
+}
+
 function invalid(value: unknown) {
-  assert.throws(() => parseClientFrame(value), (error: unknown) =>
+  assert.throws(() => checked(value), (error: unknown) =>
     error instanceof BackendError && error.code === 'oa:error.invalid')
 }
 
@@ -38,7 +50,7 @@ test('exact capabilities preserve IDs, body whitespace, ownership targets and wr
   assert.deepEqual(Object.values(methods).sort(), Object.keys(cases).sort())
   for (const [name, input] of Object.entries(cases)) {
     assert.equal(name, input.method)
-    const frame = parseClientFrame(input)
+    const frame = checked(input)
     assert.deepEqual(frame, input)
     assert.ok(frame.type === 'oa:call' || frame.type === 'oa:stream.open')
     assert.equal(targetAgent(frame), ['oa:app.bootstrap', 'oa:layout.load', 'oa:layout.save', 'oa:agents.history'].includes(name) ? undefined : agentId)

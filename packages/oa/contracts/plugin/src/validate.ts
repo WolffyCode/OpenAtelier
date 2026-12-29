@@ -1,5 +1,5 @@
 import { PALETTE_NAMES, isGlyph } from './appearance.ts'
-import { publicManifest } from './builtins.ts'
+import { publicManifest } from './builtins/index.ts'
 import type { ApiDeclaration, Json, PluginCatalog, PluginManifest, Schema } from './types.ts'
 import { acceptsPoint, apiIds, isOpenPoint } from './points.ts'
 
@@ -126,15 +126,15 @@ export function validateValue(type: Schema, value: unknown): Json {
 }
 
 export function parseApi(value: unknown): ApiDeclaration {
-  fields(value,['id','summary','permission','input','output','command','stream'])
+  fields(value,['id','summary','permission','input','output','command','type'])
   check(identifier(value.id) && identifier(value.permission) && text(value.summary))
   schema(value.input)
   schema(value.output)
   check(value.input.type === 'object' && !value.input.nullable && !value.input.format,'参数必须是对象')
-  if ('stream' in value) check(typeof value.stream === 'boolean')
+  check(value.type === 'call' || value.type === 'subscribe' || value.type === 'duplex')
   if ('command' in value) {
     list(value.command,8)
-    check(!value.stream && value.command.length && value.command.every(word => text(word) && /^[a-z][a-z0-9-]{0,62}$/u.test(word)),
+    check(value.type === 'call' && value.command.length && value.command.every(word => text(word) && /^[a-z][a-z0-9-]{0,62}$/u.test(word)),
       '命令路径无效，订阅不能注册为命令')
   }
   return value as ApiDeclaration
@@ -213,8 +213,9 @@ export function parseUserManifest(value: unknown): PluginManifest {
   const depends = (id:string) => plugin.requires?.some(owner => owner.startsWith('oa:user.') && id.startsWith(owner+'.'))
   const granted = (id:string) => plugin.permissions.includes(id)
   for (const id of plugin.permissions) {
-    check(own(id) || depends(id) || isOpenPoint(id) || ['oa:agents.read','oa:app.read','oa:frontend.run','oa:backend.run'].includes(id),
-      '权限不可申请')
+    check(own(id) || depends(id) || isOpenPoint(id) || publicManifest.apis.some(api => api.permission === id && id !== 'oa:plugins.manage') ||
+      ['oa:frontend.run','oa:backend.run'].includes(id),
+    '权限不可申请')
   }
   if (plugin.backend) check(granted('oa:backend.run'),'缺少后台执行权限声明')
   if (plugin.frontend) check(granted('oa:frontend.run'),'缺少前端执行权限声明')

@@ -7,11 +7,10 @@ type Listener = {
   finish(error?: BackendError): void
 }
 
-export function pluginChannel(send: (frame: PluginRequest) => void) {
+export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pick<PluginClient, 'subscribe' | 'connect'>) {
   const listeners = new Map<string, Listener>()
   let counter = 0
   function key() {
-    if (listeners.size >= 96) throw new BackendError('oa:error.overflow')
     return 'p' + ++counter
   }
 
@@ -55,7 +54,9 @@ export function pluginChannel(send: (frame: PluginRequest) => void) {
     catalog: async () => parseCatalog(await call()),
     changes: () => stream<PluginCatalog>(parseCatalog),
     invoke: async (id, input) => await call(id, input) as Json,
-    subscribe: (id, input) => stream(value => value as Json, id, input),
+    subscribe: (id, input) => id.startsWith('oa:user.')
+      ? stream(value => value as Json, id, input ?? {}) : streams.subscribe(id, input),
+    connect: streams.connect,
   }
 
   function receive(frame: PluginReply) {

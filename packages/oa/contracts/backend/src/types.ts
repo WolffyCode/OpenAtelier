@@ -60,9 +60,9 @@ export interface TimelineWatch extends AsyncIterable<TimelineItem> {
 type Send = Input<'sendAgentMessage'>
 type SendOptions = Required<Pick<NonNullable<Send[2]>, 'messageId'>>
 type FetchResult = ReturnType<DaemonClient['fetchAgentTimeline']>
-/** One saved document per private instance and workspace. Revision zero means no document yet. */
-export type LayoutSnapshot = { instanceId: string; workspaceId: string; revision: number; layout: string | null }
-/** A write must match the revision and scope read by this client. */
+/** One saved document per data root. Revision zero means no document yet. */
+export type LayoutSnapshot = { revision: number; layout: string | null }
+/** A write must match the revision read by this client. */
 export type LayoutWrite = LayoutSnapshot & { layout: string }
 /** Selecting a history entry still requires a separate authorization of the current agent. */
 export type AgentHistory = { agents: { id: string; title: string | null; provider: Provider; parentAgentId?: string }[] }

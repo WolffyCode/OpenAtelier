@@ -40,7 +40,7 @@ function fixture(t: TestContext) {
 }
 
 const action = (id: string, stream = false) => ({
-  id, permission: id, summary: 'test', input: { type: 'object' }, output: { type: 'integer' }, stream,
+  id, permission: id, summary: 'test', input: { type: 'object' }, output: { type: 'integer' }, type: stream ? 'subscribe' : 'call',
 } as const)
 
 test('the CLI and page use one instance, lifecycle stream and validated handlers', async (t) => {
