@@ -101,10 +101,20 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       throw error
     }
   }
+  // Keep explicit disablement through first mount and disconnect. A failed startup also has enabled=false.
+  const disabledTabs = new Map<string, string>()
   /** Only compiled-in implementations may claim an official record. Cold start reads status before mounting models. */
   function prepare(initial: PluginCatalog) {
     if (closed) return
     const snapshot = parseCatalog(initial)
+    disabledTabs.clear()
+    for (const { state, kind, manifest } of snapshot.plugins) {
+      if (state !== 'disabled') continue
+      if (kind === 'official') disabledTabs.set(manifest.id, manifest.name)
+      else if (kind === 'user') {
+        for (const item of manifest.contributes) if (item.point === points.tiles) disabledTabs.set(item.id, manifest.name)
+      }
+    }
     for (const { manifest, activate } of builtins) {
       const record = snapshot.plugins.find(item => item.kind === 'official' && item.manifest.id === manifest.id)
       if (!record?.enabled || record.state !== 'active') remove(manifest.id)
@@ -302,8 +312,9 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
           return
         } catch { quarantine(item) }
       }
-      const builtin = builtins.find(item => item.manifest.id === tab.kind)
-      if (builtin) events.unavailable?.({ kind: 'not-supported-yet', reason: '「' + builtin.manifest.name + '」插件已停用' })
+      const disabled = disabledTabs.get(tab.kind)
+      if (disabled !== undefined) events.unavailable?.({ kind: 'plugin-disabled', label: disabled })
+      else if (builtins.some(item => item.manifest.id === tab.kind)) events.unavailable?.({ kind: 'failed' })
       else events.unavailable?.({ kind: 'no-plugin', label: tab.name ?? tab.kind })
     }
     subscribers.add(refresh)

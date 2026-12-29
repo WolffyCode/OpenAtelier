@@ -2,13 +2,15 @@ import { element, icon } from '@openatelier/frontend-ui-base'
 
 /** Availability is reported by the component that owns the data. A refused read does not imply archival. */
 export type Unavailable =
-  | { kind: 'no-plugin' | 'needs-plugin'; label: string }
+  | { kind: 'no-plugin' | 'needs-plugin' | 'plugin-disabled'; label: string }
   | { kind: 'broken-state' | 'missing' }
   | { kind: 'not-supported-yet'; reason: string }
   | { kind: 'failed' }
 
 export function explanation(reason: Unavailable, label: string) {
   switch (reason.kind) {
+    case 'plugin-disabled':
+      return { glyph:'nodes/plugin', title:'「'+reason.label+'」插件已停用', detail:'里面的东西还在，启用以后就能接着用' }
     case 'no-plugin':
       return { glyph:'nodes/plugin', title:'没有这个插件：「'+reason.label+'」', detail:'里面的东西还在，装回来就能接着用' }
     case 'needs-plugin':

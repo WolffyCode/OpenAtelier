@@ -72,6 +72,7 @@ export const statuses: ReadonlyMap<string, Status> = new Map<string, Status>([
   ['回了话', { kind: 'replied', rank: 2, light: 'lit', color: 'var(--oa-unread)', line: 'still', edge: 'info' }],
   ['执行中', { kind: 'running', rank: 1, light: 'flow', color: running, line: 'running' }],
   ['正在开', { kind: 'creating', rank: 1, light: 'flow', color: running, line: 'running' }],
+  ['插件已停用', { kind: 'plugin-disabled', rank: 0, light: 'quiet' }],
   ['打不开', { kind: 'cannot-open', rank: 0, light: 'quiet' }],
   ['不在线', { kind: 'offline', rank: 0, light: 'quiet' }],
   ['已归档', { kind: 'archived', rank: -1, light: 'quiet' }],
