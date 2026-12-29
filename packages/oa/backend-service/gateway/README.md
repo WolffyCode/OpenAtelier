@@ -10,13 +10,15 @@ All sessions on one gateway represent the same local user. The first ready boots
 
 ## Lifetime and limits
 
-A connection permits 64 concurrent calls and 32 observations independently. An observation occupies its slot until release completes. Excess calls receive a failed result and excess observations receive a stream end, both with `oa:error.overflow`. Neither is dispatched. Existing work and close requests continue normally. Reusing an ID is a protocol violation. Each attempt consumes an ID, including a refusal at a concurrency limit. After 65,536 IDs, new calls and opens return overflow until reconnection. Closing an observation never cancels a turn. An observation exceeding 4 MiB of queued wire data ends with an overflow error. The socket closes if total output would exceed 32 MiB. Incoming messages are capped at 8 MiB.
+A connection accepts 64 concurrent one-shot calls. Excess calls fail with `oa:error.overflow`. Streams and their messages do not consume call slots. Ordinary and plugin requests share an ID space. Reuse an ID only after its result or stream end. Active duplicates close the connection. Closing a stream never cancels a conversation turn.
+
+Only timeline observations use the 4 MiB overflow threshold. State feeds retain the latest complete snapshot. Duplex owners can inspect queued bytes. The socket closes when queued output including the next frame exceeds 64 MiB. Incoming messages are capped at 8 MiB.
 
 Await `gateway.close()` before stopping the backend. It stops new work, closes connections and waits for releases. Calls already dispatched may still have effects. Verify outstanding writes before retrying.
 
 Build the public protocol and browser client before running the package tests. Tests use random loopback ports and a fake backend.
 
-The ready workspace grants access to its saved layout and authorized conversation directory. Neither operation grants access to an agent. The gateway checks the scope of saves and returned snapshots, and verifies listed providers against its pinned selection.
+After bootstrap, a peer can access the shared layout and its authorized conversation directory. Neither operation grants access to an agent. The gateway checks layout snapshots and verifies listed providers against its pinned selection.
 
 ## Plugins and local commands
 

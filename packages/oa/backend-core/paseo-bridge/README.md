@@ -1,6 +1,6 @@
 # Private conversation bridge
 
-Call `startPaseoBridge` with [local settings](../configuration/README.md) and pass the returned `backend` to the authenticated gateway. The gateway validates requests with the [backend protocol](../../contracts/backend/README.md). Keep the bridge in the application until shutdown. Stop the gateway first and await `bridge.close()` to release observations and stop the [private runtime](../../paseo-service/runtime/README.md).
+Call `startPaseoBridge` with [local settings](../configuration/README.md) and combine its `backend` with the layout backend before starting the authenticated gateway. The gateway validates requests with the [backend protocol](../../contracts/backend/README.md). Keep the bridge in the application until shutdown. Stop the gateway first and await `bridge.close()` to release observations and stop the [private runtime](../../paseo-service/runtime/README.md).
 
 Each connection must match the original native server ID and workspace ID. The bridge checks the current agent row before reading history, subscribing, sending, cancelling or answering a permission. The native catalog must report the selected ID, expected source, enabled and ready status and a selectable configured model. A loading provider appears unavailable until a later bootstrap query confirms readiness.
 
@@ -20,6 +20,6 @@ The service tests use a local stdio fixture with the official client and daemon.
 
 ## Workspace data
 
-The private runtime exclusively leases its data root. Each layout request verifies that the original service and workspace are still connected before accessing [workspace layout storage](../layout/README.md). Reopening a saved tab must pass the usual agent authorization.
+The private runtime exclusively leases its data root. The application registers [layout storage](../layout/README.md) independently. Layout reads and writes do not query the conversation service. Reopening a saved tab must pass the usual agent authorization.
 
 The history directory queries native agents ordered by update time and filters each entry against the same workspace, directory, provider and mode rules as a direct open. It exposes only IDs, titles up to 2048 characters and provider names. A delegated agent includes its native parent ID only if both are visible in this workspace on the same server. Over 20 pages of 100 native entries returns an overflow error.
