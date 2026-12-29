@@ -21,7 +21,11 @@
     "@openatelier/frontend-shell": "workspace:*",
     "@openatelier/plugin-chat": "workspace:*",
     "@openatelier/contracts-plugin": "workspace:*",
-    "@openatelier/frontend-plugin-kernel": "workspace:*"
+    "@openatelier/frontend-plugin-kernel": "workspace:*",
+    "@openatelier/backend-core-configuration": "workspace:*",
+    "@openatelier/backend-core-guard": "workspace:*",
+    "@openatelier/backend-core-terminal": "workspace:*",
+    "@openatelier/plugin-terminal": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

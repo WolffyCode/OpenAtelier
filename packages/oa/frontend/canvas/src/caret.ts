@@ -2,7 +2,7 @@
 const ACTED_MS = 1000
 
 /** @returns The element with the focus, looked up inside the components' own roots. */
-function focusedElement(): Element | null {
+export function focusedElement(): Element | null {
   let element = document.activeElement
   while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
   return element

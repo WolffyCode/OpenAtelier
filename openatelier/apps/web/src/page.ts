@@ -1,12 +1,13 @@
-import { BackendError, methods, publicError, type LayoutSnapshot, type PublicError, type PluginManagement } from '@openatelier/contracts-backend'
+import { BackendError, lifecycleApis, methods, publicError, type LayoutSnapshot, type PublicError, type PluginManagement } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
 import { element as el, installStyle } from '@openatelier/frontend-ui-base'
-import { LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier/frontend-shell'
+import { isClient, LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier/frontend-shell'
 import type { TabRecord } from '@openatelier/frontend-canvas'
-import { PageConnection } from './connection.ts'
+import { pageApi, PageConnection, type PageApi } from './connection.ts'
 import { address, restore } from './navigation.ts'
+import { quitting } from './quit.ts'
 import { official } from './official/frontend.ts'
-import { createPluginHost, type Builtin, type Business } from '@openatelier/frontend-plugin-kernel'
+import { createPluginHost, type Builtin } from '@openatelier/frontend-plugin-kernel'
 
 function explanation(code: PublicError['code']) {
   switch (code) {
@@ -20,23 +21,11 @@ function explanation(code: PublicError['code']) {
   }
 }
 
-type PageApi = Pick<Business, 'invoke' | 'subscribe'>
-
-/** The shell outlives a socket, and never calls on behalf of a plugin. */
-export function pageApi(current: () => PageApi | undefined): PageApi {
-  function active() {
-    const api = current()
-    if (!api) throw new BackendError('oa:error.offline')
-    return api
-  }
-  return {
-    async invoke(id, input) { return active().invoke(id, input) },
-    subscribe(id, input) { return active().subscribe(id, input) },
-  }
-}
+/** The settings channel. Its page closes it. */
+interface Management { client: PluginManagement; close(): void }
 
 /** Mount the authenticated workspace and its only transport. A restored location is never a send command. */
-export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: PluginManagement, additional: Builtin[] = []) {
+export function openPage(root: HTMLElement, opening: Promise<BackendConnection>, management: Management, additional: Builtin[] = []) {
   const release = installStyle(shellStyles)
   const connection = new PageConnection()
   let activeApi: PageApi | undefined
@@ -54,6 +43,28 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   banner.setAttribute('role', 'status')
   root.append(banner)
   const plugins = createPluginHost(connection, [...official, ...additional])
+  const api = pageApi(() => activeApi)
+  const exit = quitting({
+    save: async () => { await writer?.flush() },
+    request: () => api.invoke(lifecycleApis.quit.id, {}),
+    leave() {
+      dismantle()
+      announce('正在退出…', true)
+    },
+    done() {
+      connection.close()
+      announce('已经退出，可以关掉这个页面了', false)
+      // The client recognizes this address and quits itself. Its window is the page to close.
+      if (isClient()) location.href = 'openatelier://quit'
+    },
+  })
+  function announce(text: string, isWaiting: boolean) {
+    banner.className = 'oa-loading'
+    banner.hidden = false
+    dots.hidden = !isWaiting
+    retry.hidden = true
+    message.textContent = text
+  }
 
   function failed(error: unknown) {
     if (closed) return
@@ -86,7 +97,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
       shell = mountShell(root, {
         layout: doc, scope,
         change: next => writer?.enqueue(next), navigate,
-        plugins, management, api: pageApi(() => activeApi),
+        plugins, management: management.client, api, quit: exit.quit,
       })
       loading = false
       pop()
@@ -102,6 +113,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
       activeApi = undefined
       plugins.disconnect()
       writer?.suspend()
+      if (exit.disconnected()) return
       return failed(new BackendError(failure?.code ?? 'oa:error.offline'))
     }
     const { backend } = client
@@ -133,7 +145,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('popstate', pop)
   void connection.open(opening)
-  return () => {
+  function dismantle() {
     closed = true
     activeApi = undefined
     generation++
@@ -143,6 +155,10 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
     shell?.dispose()
     plugins.dispose()
     writer?.suspend()
+    management.close()
+  }
+  return () => {
+    dismantle()
     connection.close()
     banner.remove()
     release()
