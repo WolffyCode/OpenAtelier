@@ -323,6 +323,7 @@ test('a late stop rejection cannot release a later cancellation on the same obse
   await Promise.all([b, repeated])
   assert.equal(calls, 2)
   assert.equal(during.composer.error, null)
+  assert.equal(during.composer.stopError, null)
   assert.equal(during.composer.stopping, true)
   assert.equal(canStop(during), false)
 })

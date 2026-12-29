@@ -34,7 +34,7 @@ async function scenario(action: 'approve' | 'cancel') {
   f.feeds[0]!.snapshot(current)
   await flush()
   const act = () => action === 'approve' ? model.commands.requests.respond(request.id, decision) : model.commands.composer.stop()
-  const failure = () => action === 'approve' ? state().requests.failures[request.id] : state().composer.error
+  const failure = () => action === 'approve' ? state().requests.failures[request.id] : state().composer.stopError
   const locked = () => action === 'approve' ? Boolean(state().requests.submitting[request.id]) : state().composer.stopping
   const refresh = async (next: AgentSnapshotPayload | Promise<AgentSnapshotPayload> = current) => {
     const count = f.feeds.length

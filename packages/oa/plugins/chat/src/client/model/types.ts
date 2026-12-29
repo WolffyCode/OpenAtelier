@@ -48,6 +48,7 @@ export interface ComposerState {
   pending: string | null
   sending: boolean
   stopping: boolean
+  stopError: RemoteError | null
   unsent: string | null
   receipt: AgentMessageReceipt | null
   error: RemoteError | null

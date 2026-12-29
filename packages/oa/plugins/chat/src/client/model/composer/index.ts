@@ -26,7 +26,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
   settle: () => (apply: () => void) => void, sent: () => void): ChatPart<'composer'> {
   const draftId = draft.draftId ?? crypto.randomUUID()
   return {
-    initial: { ...restored(draft), draftId, sending: false, stopping: false, receipt: null, attachments: [] },
+    initial: { ...restored(draft), draftId, sending: false, stopping: false, stopError: null, receipt: null, attachments: [] },
     start({ read, write, backend }) {
       let delivery: { text: string; revision: number } | undefined
       let revision = 0
@@ -48,7 +48,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
         const attempt = { text, revision }
         delivery = attempt
         sent()
-        write({ text: '', pending: text, sending: true, error: null, receipt: null })
+        write({ text: '', pending: text, sending: true, error: null, stopError: null, receipt: null })
         if (delivery !== attempt) return
         try {
           if (!session.agent) {
@@ -89,7 +89,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
         const operation = { turnId: state.timeline.turnId }
         const complete = settle()
         cancellation = operation
-        write({ stopping: true, error: null })
+        write({ stopping: true, stopError: null })
         if (backend() !== client) return
         try {
           await client[methods.cancel](state.session.agent!.id)
@@ -99,7 +99,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
             const failure = remoteError(error)
             const stopping = failure.code === 'oa:error.unconfirmed'
             if (!stopping) cancellation = undefined
-            write({ stopping, error: failure })
+            write({ stopping, stopError: failure })
           })
         }
       }
@@ -114,7 +114,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
         write({ text: unsent, unsent: text || null })
       }
       return {
-        commands: { setText, send, stop, restoreUnsent, dismissNotice() { write({ error: null }) } },
+        commands: { setText, send, stop, restoreUnsent, dismissNotice() { write({ error: null, stopError: null }) } },
         receive: syncStop, snapshot: syncStop,
         restore(draft) {
           revision++

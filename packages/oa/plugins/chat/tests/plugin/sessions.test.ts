@@ -220,3 +220,26 @@ test('the native workspace replaces missing or stale tab metadata on every share
   assert.equal(f.feeds.length, 1)
   assert.equal(f.feeds[0]?.releases, 0)
 })
+
+test('a failed stop is shown locally and never persisted as a failed send', async (t) => {
+  const { fixture, target, flush } = await import('../model/fixtures.ts')
+  const { methods } = await import('@openatelier/contracts-backend')
+  const failure = { name: 'CancelError', message: 'stop refused', code: 'NOT_STOPPED' }
+  const f = fixture({ [methods.cancel]: async () => { throw failure } })
+  const saved: unknown[] = []
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+    patch(_, patch) { saved.push(patch.state) }, status() {},
+  })
+  t.after(() => pool.dispose())
+  const tab = { ...a, target }
+  pool.reconcile([tab])
+  const model = pool.model(tab)!
+  await model.connect(f.backend)
+  f.feeds[0]!.snapshot({ ...agent, status: 'running' })
+  await flush()
+  await model.commands.composer.stop()
+  model.commands.composer.setText('new draft')
+  assert.deepEqual(saved, [{ text: 'new draft' }])
+  assert.deepEqual(model.getSnapshot().composer.stopError, failure)
+  assert.equal(model.getSnapshot().composer.error, null)
+})

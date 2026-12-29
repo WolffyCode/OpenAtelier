@@ -18,6 +18,7 @@ export function notice(model: ChatModel, reconnect: () => void) {
         void model.commands.session.refresh()
       }
     } else if (failure) text = failure.message
+    else if (composer.stopError) text = composer.stopError.message
     else if (composer.error) text = composer.error.message
     else if (composer.pending) text = composer.sending ? '发送中…' : '等待回执 · ' + composer.pending
     else if (!session.agent && (choices.error || !choices.draft.provider)) {
