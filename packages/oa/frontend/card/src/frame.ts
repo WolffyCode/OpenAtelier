@@ -4,7 +4,8 @@ import { ICON_TAB_WIDTH, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, reve
 import { DRAG_MS, isMotionReduced, openTab, slideTabs, tabPlacesIn } from './drag-motion.ts'
 import { mostUrgent, type CardRecord } from './records.ts'
 
-export type CardAction = 'select' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
+/** Browsing selects a tab like `select`, but the keyboard stays on the tab titles. */
+export type CardAction = 'select' | 'browse' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
 export interface TabLabel { title: string; status: string; copies: number; glyph: string; color: string }
 export interface FrameInput {
   card: CardRecord
@@ -162,7 +163,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
         if (event.key === 'ArrowLeft') index--
         if (event.key === 'Home') index = 0
         if (event.key === 'End') index = list.length - 1
-        run('select', list[(index + list.length) % list.length]!.id)
+        run('browse', list[(index + list.length) % list.length]!.id)
         head.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })
       }
       nodes.push(button)

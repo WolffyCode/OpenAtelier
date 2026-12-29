@@ -24,6 +24,8 @@ interface Events {
   change(id: string, patch: Partial<TabRecord>): void
   open(id: string, scene: string, initial: Partial<TabRecord>, background?: boolean): void
   invalidate(): void
+  /** The user went to the tab now read. */
+  enter(): void
 }
 
 function identity(tab: TabRecord) {
@@ -100,7 +102,10 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       body.append(gridBody((options.tiles ?? []).map(tile => ({
         ...tile, run: () => {
           if (tile.activate) tile.activate(tab)
-          else events.change(tab.id, { kind: tile.kind })
+          else {
+            events.change(tab.id, { kind: tile.kind })
+            events.enter()
+          }
         },
       }))))
       return view
@@ -267,7 +272,14 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   function clearGrids() {
     for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
   }
-  return { frames, views, labels, render, startDrag, status, clearGrids, dispose }
+  /** @returns Moves the caret into a tab's content; undefined while the tab does not show any. */
+  function focusOf(id: string) {
+    const view = views.get(id)
+    const instance = view?.instance
+    if (!view?.shown || view.problem || !instance) return
+    return () => { instance.focus?.() }
+  }
+  return { frames, views, labels, render, startDrag, status, focusOf, clearGrids, dispose }
 }
 
 export type Views = ReturnType<typeof createViews>

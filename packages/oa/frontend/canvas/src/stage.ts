@@ -14,6 +14,7 @@ import { stageStyle } from './styles.ts'
 import { createViews } from './views.ts'
 import type { CanvasCommand, CanvasController, CanvasOptions, CanvasRecord } from './types.ts'
 import { bindings } from './links.ts'
+import { caret } from './caret.ts'
 import { gestures } from './gestures.ts'
 import { fileDrops } from './drop.ts'
 
@@ -69,8 +70,9 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     change: (id,patch) => commit(patchTab(canvas,id,patch)),
     open: (id,scene,patch,background) => links.open(id,scene,patch,background),
     invalidate,
+    enter: () => enter(),
   })
-  const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal }
+  const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal, enter }
   const drops = fileDrops(owner, signal)
   const links = bindings(owner,signal)
   const controls = cardActions(owner,links.panel,links.linked)
@@ -90,6 +92,18 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     views.render(canvas,geometry,resizing?.still)
     overlay.marks(canvas,geometry,area(),views.labels)
     links.render()
+    giveCaret()
+  }
+  const tabRead = () => cardAt(canvas)?.selected
+  const hand = caret(signal)
+  function giveCaret() {
+    const reading = tabRead()
+    hand.give(reading, reading ? views.focusOf(reading) : undefined)
+  }
+  /** The user went to the tab now read. Its content gets the caret as soon as it shows. */
+  function enter() {
+    hand.ask(tabRead())
+    giveCaret()
   }
   function invalidate() {
     if (frame || signal.aborted) return
@@ -212,6 +226,8 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     const card = cardAt(canvas,id)
     if (!card) return
     commit(focus(canvas,id,tab))
+    // Aiming moves the camera only.
+    if (!aim) enter()
     if (card.pinned || card.maximized) return
     const g = geo()
     const rect = g.world(card)
@@ -304,6 +320,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   const observer = new ResizeObserver(invalidate)
   observer.observe(stage)
   draw()
+  enter()
   if (canvas !== options.canvas) options.change(canvas)
   function refreshExtensions() {
     if (signal.aborted) return

@@ -12,10 +12,12 @@ interface Scene {
   shows: string[]
   /** How often the content of each tab was laid out at another size. */
   layouts: Record<string, number>
+  /** Let the tabs of the kind `oa:late` show their content. */
+  arrive(): void
   sync(change: Partial<CanvasRecord>): void
   maximize(id: string, isMaximized: boolean): void
 }
-declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean): void; openFieldMenu(): void; openCovered(cover: 'menu' | 'dialog'): void } }
+declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean, focus?: string): void; openFieldMenu(): void; openCovered(cover: 'menu' | 'dialog'): void } }
 
 const tab = (id: string) => ({ id, kind: 'oa:sample' as const, name: id })
 
@@ -44,7 +46,7 @@ function content(id: string) {
   return box
 }
 
-window.openScene = (isMinimapFollowing = false) => {
+window.openScene = (isMinimapFollowing = false, focus) => {
   installStyle(theme)
   const root = document.createElement('div')
   document.body.append(root)
@@ -60,16 +62,24 @@ window.openScene = (isMinimapFollowing = false) => {
       layouts[id] = (layouts[id] ?? 0) + 1
     }
   })
+  const waiting: (() => void)[] = []
+  const opened = focus ? { ...board, focus } : board
   const controller = mountCanvas(root, {
     minimapFollows: () => isMinimapFollowing,
-    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [],
+    canvas: opened, tiles: [{ kind: 'oa:sample', label: '样品', glyph: 'g-chat', color: 'sky' }], history() { /* No history here. */ }, unfinished: () => [],
     change(next) { scene.saved = next; controller.sync(next) },
-    mount(host, record) {
+    mount(host, record, events) {
       const box = content(record.id)
       host.append(box)
       sizes.observe(box)
       const note = (event: string) => () => { notices.push(event + ' ' + record.id + ' ' + String(Math.round(host.getBoundingClientRect().width))) }
+      if (record.kind === 'oa:late') {
+        events.unavailable?.({ kind: 'failed' })
+        waiting.push(() => { events.unavailable?.() })
+      }
       return {
+        // One kind of tab has nothing that takes the caret.
+        ...(record.kind !== 'oa:still' && { focus: () => { box.querySelector('textarea')!.focus({ preventScroll: true }) } }),
         onShow: () => { shows.push(record.id + ' show') },
         onHide: () => { shows.push(record.id + ' hide') },
         onZoom: (zoom) => { shows.push(record.id + ' ' + String(zoom)) },
@@ -82,7 +92,8 @@ window.openScene = (isMinimapFollowing = false) => {
   keys.register({ id: 'oa:card.maximize', key: { code: 'Enter', shift: true }, run: () => { controller.command('maximize') } })
   keys.listen()
   const scene: Scene = {
-    controller, saved: board, notices, shows, layouts,
+    controller, saved: opened, notices, shows, layouts,
+    arrive() { for (const show of waiting.splice(0)) show() },
     sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
     maximize(id, isMaximized) {
       place(isMaximized)
