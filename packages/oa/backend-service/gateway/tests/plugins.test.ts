@@ -204,6 +204,8 @@ for (const mode of ['disable', 'uninstall', 'dependency']) {
       assert.equal(closed, 1)
       port.send(11)
     } finally { socket.resume() }
+    // Ending without a reason would mean that the other side finished by itself.
+    await assert.rejects(port[Symbol.asyncIterator]().next(), { code: 'oa:error.forbidden' })
     await plugins.catalog()
     assert.deepEqual(received, [10])
     await assert.rejects(plugins.invoke(apiIds.history, {}, pluginId), { code: 'oa:error.forbidden' })
