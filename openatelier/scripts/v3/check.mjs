@@ -85,7 +85,11 @@ const packages = {
     test: 'vitest run --maxWorkers=2',
   },
   'backend-core/configuration': {
-    fileImports: { 'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'] },
+    fileImports: {
+      'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
+      'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
+      'tests/login-output.test.ts': ['node:child_process'],
+    },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
