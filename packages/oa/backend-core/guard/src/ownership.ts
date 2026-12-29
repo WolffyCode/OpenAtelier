@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net'
 import { closed, serve } from './channel.ts'
-import type { Control, Decision, Opening } from './types.ts'
+import type { Context, Control } from './types.ts'
 import { GuardError } from './errors.ts'
 
 const firstClaimMs = 10_000
@@ -13,7 +13,8 @@ export class Ownership {
   private timer: NodeJS.Timeout
   private readonly finish: () => void
   private readonly handoverMs: number
-  onOpen?: (event: Opening) => Promise<Decision>
+  onOpen?: Parameters<Context['onOpen']>[0]
+  onUpdate?: Parameters<Context['onUpdate']>[0]
 
   constructor(finish: () => void, initialMs = firstClaimMs, handoverMs = transferMs) {
     this.finish = finish
@@ -34,8 +35,8 @@ export class Ownership {
         case 'stop': this.finish(); return
         case 'handover': this.transferring = true; return
         case 'settled': this.transferring = false; return
-        case 'focus':
-        case 'update': return this.onOpen?.(message) ?? null
+        case 'opened': return await this.onOpen?.() ?? null
+        case 'update': return await this.onUpdate?.(message.versions) ?? null
       }
     })
   }

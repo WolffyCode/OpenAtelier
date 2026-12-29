@@ -111,13 +111,17 @@ export class Supervisor {
     }
   }
 
-  async open(event: Opening): Promise<Decision> {
+  open() { return this.ask<unknown>({ type: 'opened' }) }
+
+  update(versions: Launch['versions']) { return this.ask<Decision>({ type: 'update', versions }) }
+
+  private async ask<T>(event: Opening): Promise<T> {
     this.requireRunning()
     if (!this.get('backend')) {
       this.crashes.reset()
       await this.start('backend', this.config.backend, 'resume')
     }
-    return this.workers.get('backend')!.request(event)
+    return this.workers.get('backend')!.request<T>(event)
   }
 
   stopNamed(name: string) {

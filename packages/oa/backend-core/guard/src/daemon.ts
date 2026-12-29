@@ -20,8 +20,11 @@ async function takeOver(config: Launch, previous: Address, lease: Lease, supervi
       return
     }
     if (offer.state !== 'transfer') return offer
+    let reply: unknown
     try {
       await supervisor.adopt(offer.workers)
+      // Asked before the old guard lets go, so a backend that cannot answer still rolls back.
+      reply = await supervisor.open()
       if (!alive(previous)) {
         if (!lease.holds(previous)) throw new GuardError('原看守已退出')
         if (lease.acquire()) throw new GuardError('更新已被接管')
@@ -33,7 +36,7 @@ async function takeOver(config: Launch, previous: Address, lease: Lease, supervi
       throw error
     }
     await supervisor.settle()
-    return { state: 'updated', guard }
+    return { state: 'updated', guard, reply }
   } finally {
     channel.close()
   }
@@ -74,12 +77,11 @@ async function run(config: Launch) {
     if (quitting) return { state: 'retry' }
     if (update) throw new GuardError('正在更新')
     if (request.version === config.version) {
-      await supervisor.open({ type: 'focus' })
-      return { guard, state: 'focused' }
+      return { guard, state: 'focused', reply: await supervisor.open() }
     }
     update = socket
     try {
-      const decision = await supervisor.open({ type: 'update', versions: request.versions })
+      const decision = await supervisor.update(request.versions)
       if (!decision || socket.destroyed) return { guard, state: 'cancelled' }
       const workers = await supervisor.prepare(decision)
       if (socket.destroyed) {
@@ -129,7 +131,7 @@ async function run(config: Launch) {
       const owner = lease.acquire()
       if (!owner) {
         await supervisor.start('backend', config.backend)
-        ready({ guard, state: 'started' })
+        ready({ guard, state: 'started', reply: await supervisor.open() })
         return
       }
       const result = await takeOver(config, owner, lease, supervisor)

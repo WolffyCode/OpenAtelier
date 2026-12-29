@@ -96,7 +96,13 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
     process.on('SIGUSR2', () => host?.disconnect())
     return
   }
+  let isFirstLaunch = mode === 'fresh'
   onOpen(async () => {
+    // The scenario waits for the test's own second launch.
+    if (isFirstLaunch) {
+      isFirstLaunch = false
+      return
+    }
     const layout = fakeLayout(mode === 'resume' ? ['kept'] : ['kept', 'removed'])
     link = await openTerminalLink({
       root, guard: guardClient(guard), version: 'one', program: program(root, 'one'), layout, palette, report: console.error,
@@ -109,7 +115,7 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
       })
       if (!restored) throw new Error('没有接回原来的画面')
       await view.input({ type: 'text', text: 'print -r -- "after:$$" > result\r' })
-      return { stop: [] }
+      return
     }
     await link.create(options(root, 'kept'))
     await link.create(options(root, 'removed'))
@@ -134,7 +140,6 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
       await delay(10)
     }
     await layout.save(['kept'])
-    return { stop: [] }
   })
 }
 

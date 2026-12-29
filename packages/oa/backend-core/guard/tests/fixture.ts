@@ -12,7 +12,7 @@ let directory: string
 let role: string
 let record: (event: string) => void
 
-export async function start({ args: [name], root, mode, input, onOpen, updateFailed, previousExit }: Context) {
+export async function start({ args: [name], root, mode, input, onOpen, onUpdate, updateFailed, previousExit }: Context) {
   writeFileSync(join(root, name + '.exit'), JSON.stringify(previousExit ?? null))
   directory = root
   role = name!
@@ -32,9 +32,14 @@ export async function start({ args: [name], root, mode, input, onOpen, updateFai
   await barrier(root, name + '-start')
   if (name === 'slow') await delay(11_000)
   if (existsSync(join(root, 'fail'))) throw Object.assign(new Error(process.env.TEST_TOKEN), { code: 'oa:error.denied' })
-  onOpen(async (event) => {
-    record(event.type)
-    await barrier(root, event.type)
+  onOpen(async () => {
+    record('opened')
+    if (existsSync(join(root, 'mute'))) throw Object.assign(new Error(process.env.TEST_TOKEN), { code: 'oa:error.mute' })
+    return { backend: identity(process.pid), secret: 'reply-' + process.env.TEST_TOKEN }
+  })
+  onUpdate(async () => {
+    record('update')
+    await barrier(root, 'update')
     if (existsSync(join(root, 'cancel'))) return null
     return { stop: [] }
   })

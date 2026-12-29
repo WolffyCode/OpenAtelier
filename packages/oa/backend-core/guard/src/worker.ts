@@ -26,7 +26,11 @@ async function run() {
   async function start() {
     const module: Worker = await import(pathToFileURL(program).href)
     worker = module
-    await worker.start({ ...context, onOpen(handler) { owner.onOpen = handler } })
+    await worker.start({
+      ...context,
+      onOpen(handler) { owner.onOpen = handler },
+      onUpdate(handler) { owner.onUpdate = handler },
+    })
   }
   const timeout = Promise.withResolvers<never>()
   const timer = setTimeout(() => timeout.reject(new GuardError('启动超过 60 秒')), startupMs)
