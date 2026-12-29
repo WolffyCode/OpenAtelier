@@ -23,8 +23,17 @@ function percentField(canvas: Pick<CanvasController, 'zoomTo'>, get: () => Canva
   field.inputMode = 'numeric'
   field.setAttribute('aria-label', '缩放比例')
   let isEdited = false
+  let shown = shownPercent(get())
   function show() {
-    if (!isEdited) field.value = shownPercent(get()) + '%'
+    const percent = shownPercent(get())
+    // Zoomed by a key or a button since, the canvas must not go to what was typed before.
+    if (percent !== shown) isEdited = false
+    shown = percent
+    const text = percent + '%'
+    if (isEdited || field.value === text) return
+    field.value = text
+    // The next digits typed replace the number, as they do when the field is entered.
+    if (document.activeElement === field) field.select()
   }
   function apply() {
     if (!isEdited) return
@@ -88,16 +97,18 @@ export function zoomMenu(opener: HTMLElement, { canvas, get, hint, closed }: Zoo
   const header = el('div', 'oa-zoom-bar', decrease, field, increase)
   header.setAttribute('aria-disabled', String(isLocked))
   decrease.disabled = increase.disabled = field.disabled = isLocked
+  const keysOf = (command: `oa:${string}`) => ({ command, shortcut: hint(command) })
   opener.setAttribute('aria-expanded', 'true')
   menu({ button: opener, minWidth: 248, header, onClose: () => {
     opener.setAttribute('aria-expanded', 'false')
     apply()
     closed()
   }, items: [
-    { label: '看全部', shortcut: hint('oa:canvas.fit'), disabled: isLocked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
-    { label: '对准焦点卡', shortcut: hint('oa:canvas.focus'), disabled: !!cannotFocus, note: cannotFocus, icon: 'general/locate',
+    { label: '看全部', ...keysOf('oa:canvas.fit'), disabled: isLocked, note: reason, icon: 'image/fitContent',
+      run: () => canvas.command('fitAll') },
+    { label: '对准焦点卡', ...keysOf('oa:canvas.focus'), disabled: !!cannotFocus, note: cannotFocus, icon: 'general/locate',
       run: () => canvas.command('revealFocused') },
-    { label: '回到 100%', shortcut: hint('oa:canvas.actual'), disabled: isLocked, note: reason, icon: 'general/refresh',
+    { label: '回到 100%', ...keysOf('oa:canvas.actual'), disabled: isLocked, note: reason, icon: 'general/refresh',
       run: () => canvas.command('actualSize') },
   ] })
   return show
