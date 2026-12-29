@@ -1,9 +1,12 @@
 /** One authenticated socket owns its request IDs, cancellation signal and observations. */
 import { WebSocket } from 'ws'
 import {
-  BackendError, methods, parseClientFrame, publicError, timelineFrame,
+  BackendError, methods, parseClientFrame, publicError, timelineFrame, pluginRequest, type PluginReply,
   type CallFrame, type ClientFrame, type OpenFrame, type PublicError, type ServerFrame, type TimelineWatch,
 } from '@openatelier/contracts-backend'
+import { apiWire } from '@openatelier/contracts-plugin'
+import { pluginPeer } from './plugin-peer.ts'
+import type { PluginService } from './plugins.ts'
 import { PeerAccess, type Access } from './access.ts'
 
 interface Stream {
@@ -17,9 +20,10 @@ interface Stream {
  * @param expires - Absolute session expiry in milliseconds.
  * @returns An idempotent disposer that awaits all owned releases.
  */
-export function servePeer(ws: WebSocket, access: Access, expires: number) {
+export function servePeer(ws: WebSocket, access: Access, expires: number, plugins?: PluginService) {
   const rights = new PeerAccess(access)
   const lifetime = new AbortController()
+  const channel = pluginPeer(plugins, emit, lifetime.signal)
   const ids = new Set<string>()
   const streams = new Map<string, Stream>()
   const releasing = new Set<Promise<void>>()
@@ -38,7 +42,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
     else ws.terminate()
   }
 
-  function emit(frame: ServerFrame) {
+  function emit(frame: ServerFrame | PluginReply) {
     if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return
     const text = JSON.stringify(frame)
     const bytes = Buffer.byteLength(text)
@@ -123,7 +127,17 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
     if (binary) return disconnect(1002)
     let frame: ClientFrame
     try {
-      frame = parseClientFrame(JSON.parse(data.toString()))
+      const input = JSON.parse(data.toString())
+      if (ready && typeof input?.type === 'string' && input.type.startsWith('oa:api.')) {
+        const plugin = pluginRequest(input)
+        if (plugin.type !== apiWire.release) {
+          if (ids.has(plugin.key) || ids.size >= 65_536) return disconnect(1002)
+          ids.add(plugin.key)
+        }
+        void channel.receive(plugin)
+        return
+      }
+      frame = parseClientFrame(input)
     } catch (error) {
       return disconnect(1002)
     }
@@ -146,6 +160,6 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
   return async () => {
     disconnect()
     ws.terminate()
-    await Promise.all(releasing)
+    await Promise.all([channel.close(), ...releasing])
   }
 }

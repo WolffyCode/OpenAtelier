@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type RequestListener } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { BackendError, type Backend } from '@openatelier/contracts-backend'
+import type { PluginManifest } from '@openatelier/contracts-plugin'
+import { pluginService } from './plugins.ts'
 import { Access } from './access.ts'
 import { servePeer } from './peer.ts'
 
@@ -26,6 +28,8 @@ export async function startGateway(options: {
   backend: Backend
   serve?: RequestListener
   port?: number
+  dataRoot?: string
+  official?: PluginManifest[]
 }): Promise<Gateway> {
   const access = new Access(options.backend)
   const tickets = new Map<string, number>()
@@ -47,6 +51,12 @@ export async function startGateway(options: {
   const authority = host + ':' + address.port
   const origin = 'http://' + authority
   const path = '/oa:wire/' + address.port
+  const plugins = options.dataRoot
+    ? await pluginService(options.dataRoot, options.official ?? [], options.backend).catch((error) => {
+      server.close()
+      sockets.close()
+      throw error
+    }) : undefined
   const cookie = 'oa_session_' + address.port + '='
 
   function local(req: IncomingMessage, requireOrigin: boolean) {
@@ -75,6 +85,17 @@ export async function startGateway(options: {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     if (!local(req, req.url === path)) return res.writeHead(403).end()
+    const modulePath = path + '/plugins/'
+    if (plugins && req.url?.startsWith(modulePath)) {
+      const name = req.url.slice(modulePath.length)
+      if (req.method !== 'GET' || !session(req) || req.headersDistinct.authorization ||
+        req.headers['sec-fetch-site'] !== 'same-origin' || req.headers['sec-fetch-dest'] !== 'script') return res.writeHead(403).end()
+      const code = /^[a-f0-9]{64}\.mjs$/.test(name) ? plugins.module(name.slice(0, 64)) : undefined
+      if (code === undefined) return res.writeHead(404).end()
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+      res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+      return res.writeHead(200).end(code)
+    }
     if (req.url === path) {
       if (req.method !== 'POST' || req.headers['transfer-encoding']
         || Number(req.headers['content-length'] ?? 0) !== 0) return res.writeHead(403).end()
@@ -107,7 +128,7 @@ export async function startGateway(options: {
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
-      const stop = servePeer(ws, access, expires)
+      const stop = servePeer(ws, access, expires, plugins)
       peers.add(stop)
       ws.once('close', () => {
         void stop().finally(() => peers.delete(stop))
@@ -122,6 +143,7 @@ export async function startGateway(options: {
     server.closeAllConnections()
     sockets.close()
     await Promise.all([closed, ...Array.from(peers, close => close())])
+    await plugins?.close()
   }
 
   return {

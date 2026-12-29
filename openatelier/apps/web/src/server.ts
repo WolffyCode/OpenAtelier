@@ -1,9 +1,10 @@
 /** Local application composition. Credentials and provider configuration stay off the static routes. */
-import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
+import { constants, closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { startPaseoBridge, type LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startGateway } from '@openatelier/backend-service-gateway'
 import { BackendError } from '@openatelier/contracts-backend'
+import { chatManifest } from '@openatelier/plugin-chat/manifest'
 import { staticFiles } from './static.ts'
 
 function readPrivateFile(file: string): LocalConfiguration {
@@ -34,7 +35,9 @@ export async function startWeb(file: string) {
   const settings = readPrivateFile(file)
   const serve = staticFiles()
   const bridge = await startPaseoBridge(settings)
-  const gateway = await startGateway({ backend: bridge.backend, serve }).catch(async error => {
+  const gateway = await startGateway({
+    backend: bridge.backend, serve, dataRoot: realpathSync(settings.dataRoot), official: [chatManifest],
+  }).catch(async error => {
     await bridge.close()
     throw error
   })

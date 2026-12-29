@@ -17,3 +17,11 @@ Await `gateway.close()` before stopping the backend. It stops new work, closes c
 Build the public protocol and browser client before running the package tests. Tests use random loopback ports and a fake backend.
 
 The ready workspace grants access to its saved layout and authorized conversation directory. Neither operation grants access to an agent. The gateway checks the scope of saves and returned snapshots, and verifies listed providers against its pinned selection.
+
+## Plugins and local commands
+
+Pass the canonical private data root and trusted official declarations at server startup. Web clients share the authenticated WebSocket for catalog changes, business calls and subscriptions. The local command channel publishes a private discovery file under `run/backend.json` and accepts one authenticated request over its Unix socket. Only this local owner channel can change installation, enablement, grants and preferences. Never disclose the discovery file or tokens.
+
+A credentialed same-origin script request can fetch the exact approved frontend module by its active digest. Disabled, unknown and uninstalled modules are unavailable. Frontend modules execute with the user's trust in the same page. Backend modules reach the same API router through their own supervised process connection, with their grants and active dependencies checked on each invocation. No plugin gets the private command channel credentials.
+
+The package's integration tests verify input and output validation, shared CLI and browser handler state, lifecycle observations, cancellation, crash recovery and scoped cross-plugin calls. The [manager](../../backend-core/plugin-manager/README.md) owns approvals and the [runtime](../plugin-runtime/README.md) owns process lifetime.

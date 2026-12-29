@@ -108,9 +108,9 @@ export function endpoint(gateway: Gateway) {
 const http = globalThis.fetch
 
 /** Let the actual client use loopback HTTP and ws with browser-managed headers in Node. */
-export async function setup(t: TestContext) {
+export async function setup(t: TestContext, dataRoot?: string) {
   const fixture = fake()
-  const gateway = await startGateway({ backend: fixture.backend })
+  const gateway = await startGateway({ backend: fixture.backend, dataRoot })
   t.after(() => gateway.close())
   let cookie = ''
   const sockets: WebSocket[] = []
