@@ -1,6 +1,7 @@
 import type { TerminalDown } from '../protocol.ts'
 
-type Frame = Exclude<TerminalDown, { type: 'size' }>
+type Screen = Extract<TerminalDown, { type: 'screen' }>
+type Change = Exclude<TerminalDown, Screen>
 export const windowBytes = 512 * 1024
 const silenceMs = 500
 
@@ -12,10 +13,10 @@ export class Watcher {
   private readonly changed: () => void
   private readonly refresh: () => void
   private readonly pending = new Map<number, number>()
-  private readonly waiting: TerminalDown[] = []
+  private readonly waiting: Change[] = []
   private timer: NodeJS.Timeout | undefined
   private snapshot: number | undefined
-  private state: 'active' | 'suspended' | 'refreshing' | 'closed' = 'active'
+  private state: 'active' | 'suspended' | 'missed' | 'closed' = 'active'
   private outstanding = 0
 
   constructor(size: Size, send: (message: TerminalDown) => void, changed: () => void, refresh: () => void) {
@@ -25,16 +26,15 @@ export class Watcher {
     this.refresh = refresh
   }
 
-  get bytes() { return this.outstanding }
+  // A snapshot is allowed to take arbitrarily long. Its deferred output cannot throttle other viewers.
+  get bytes() { return this.snapshot === undefined && this.state === 'active' ? this.outstanding : 0 }
   get active() { return this.state !== 'closed' }
 
   private arm() {
-    if (this.timer || !this.pending.size) return
+    if (this.timer || !this.pending.size || this.snapshot !== undefined) return
     this.timer = setTimeout(() => {
       this.timer = undefined
       this.state = 'suspended'
-      this.waiting.length = 0
-      this.outstanding = 0
       this.changed()
     }, silenceMs)
   }
@@ -48,34 +48,38 @@ export class Watcher {
     this.outstanding = 0
   }
 
-  screen(build: () => Extract<Frame, { type: 'screen' }>) {
-    if (!this.active || this.state === 'suspended') return
-    if (this.snapshot !== undefined) {
-      // A clear cannot put a second full snapshot in flight.
-      this.state = 'refreshing'
-      this.waiting.length = 0
-      this.outstanding = 0
-      this.changed()
-      return
+  private missed() {
+    this.state = 'missed'
+    this.waiting.length = 0
+    this.outstanding = 0
+    this.changed()
+  }
+
+  screen(build: () => Screen, mine: boolean) {
+    if (!this.active) return
+    if (this.snapshot !== undefined || this.state === 'suspended' || (this.state === 'missed' && this.pending.size)) {
+      return this.missed()
     }
     this.reset()
     this.state = 'active'
     const frame = build()
     this.snapshot = frame.sequence
-    this.pending.set(frame.sequence, 0)
-    this.arm()
     this.send(frame)
+    if (this.active) this.send({ type: 'size', cols: frame.cols, rows: frame.rows, mine })
     this.changed()
   }
 
-  publish(frame: Exclude<TerminalDown, { type: 'screen' }>, bytes = 0) {
+  publish(frame: Change, bytes = 0) {
+    if (this.state === 'suspended') return this.missed()
     if (this.state !== 'active') return
-    if (frame.type === 'output') this.outstanding += bytes
     if (this.snapshot !== undefined) {
+      this.outstanding += bytes
+      if (this.outstanding >= windowBytes) return this.missed()
       this.waiting.push(frame)
       return
     }
     if (frame.type === 'output') {
+      this.outstanding += bytes
       this.pending.set(frame.sequence, bytes)
       this.arm()
     }
@@ -83,25 +87,26 @@ export class Watcher {
   }
 
   processed(sequence: number) {
-    if (!this.pending.has(sequence)) return
-    if (this.state !== 'active') {
+    if (this.snapshot !== sequence && !this.pending.has(sequence)) return
+    if (this.state === 'missed') {
       this.reset()
-      this.state = 'refreshing'
       this.refresh()
       return
     }
+    this.state = 'active'
     clearTimeout(this.timer)
     this.timer = undefined
-    for (const [number, bytes] of this.pending) {
-      if (number > sequence) break
-      this.outstanding -= bytes
-      this.pending.delete(number)
-    }
     if (this.snapshot === sequence) {
       this.snapshot = undefined
+      this.outstanding = 0
       for (const frame of this.waiting.splice(0)) {
-        if (frame.type === 'output') this.pending.set(frame.sequence, Buffer.byteLength(frame.text))
-        this.send(frame)
+        this.publish(frame, frame.type === 'output' ? Buffer.byteLength(frame.text) : 0)
+      }
+    } else {
+      for (const [number, bytes] of this.pending) {
+        if (number > sequence) break
+        this.outstanding -= bytes
+        this.pending.delete(number)
       }
     }
     this.arm()

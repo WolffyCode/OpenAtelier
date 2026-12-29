@@ -4,6 +4,8 @@ import serialize from '@xterm/addon-serialize'
 import type { IPty } from 'node-pty'
 import type { TerminalDown, TerminalUp } from '../protocol.ts'
 import { Colors, type Palette } from './colors.ts'
+import { Modes } from './modes.ts'
+import { EscapeBoundary } from './escape.ts'
 import { Watcher, windowBytes, type Size } from './watcher.ts'
 
 const historyRows = 10_000
@@ -18,6 +20,8 @@ export interface Attachment {
 /** One output queue per PTY. Only this emulator answers the program's queries. */
 export class Shadow {
   readonly emulator: headless.Terminal
+  private readonly boundary = new EscapeBoundary()
+  private readonly modes: Modes
   private readonly pty: IPty
   private readonly colors: Colors
   private readonly serializer = new serialize.SerializeAddon()
@@ -40,9 +44,10 @@ export class Shadow {
       allowProposedApi: true, cols: terminal.cols, rows: terminal.rows, scrollback: historyRows,
     })
     this.emulator.loadAddon(this.serializer)
+    this.modes = new Modes(this.emulator)
     this.emulator.onData(text => terminal.write(text))
     this.colors = new Colors(this.emulator, palette, text => terminal.write(text))
-    this.data = terminal.onData(text => this.append(text))
+    this.data = terminal.onData(text => this.boundary.push(text, chunk => this.append(chunk)))
   }
 
   get size() { return { cols: this.emulator.cols, rows: this.emulator.rows } }
@@ -83,12 +88,13 @@ export class Shadow {
     this.buffered = ''
     this.bufferedBytes = 0
     this.tail = this.tail.then(async () => {
+      this.serialized = undefined
+      await new Promise<void>(resolve => this.emulator.write(text, resolve))
+      // A snapshot acknowledgement can release queued frames during the asynchronous parse.
       while (this.backlog + bytes > windowBytes) {
         this.capacity = Promise.withResolvers<void>()
         await this.capacity.promise
       }
-      this.serialized = undefined
-      await new Promise<void>(resolve => this.emulator.write(text, resolve))
       const frame = { type: 'output' as const, sequence: ++this.sequence, text }
       this.pending -= bytes
       for (const watcher of this.watchers) watcher.publish(frame, bytes)
@@ -105,13 +111,25 @@ export class Shadow {
   private snapshot(watcher: Watcher) {
     watcher.screen(() => {
       // Flatten the serializer's rope: retaining its per-cell fragments costs much more than the frame.
-      this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize()).toString()
+      this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize() + this.modes.suffix()).toString()
       return { type: 'screen', ...this.size, sequence: this.sequence, text: this.serialized }
-    })
+    }, watcher === this.owner)
   }
 
   async attach(send: (frame: TerminalDown) => void): Promise<Attachment> {
-    const watcher = new Watcher(this.size, send, () => this.flow(), () => {
+    const close = () => {
+      if (!watcher.active) return
+      if (watcher === this.owner) this.owner = undefined
+      this.watchers.delete(watcher)
+      watcher.close()
+    }
+    const deliver = (frame: TerminalDown) => {
+      try {
+        const sent: unknown = send(frame)
+        if (sent instanceof Promise) void sent.catch(close)
+      } catch { close() }
+    }
+    const watcher: Watcher = new Watcher(this.size, deliver, () => this.flow(), () => {
       void this.enqueue(() => this.snapshot(watcher))
     })
     await this.enqueue(() => {
@@ -121,11 +139,7 @@ export class Shadow {
     })
     return {
       input: (message) => { if (watcher.active) this.input(watcher, message) },
-      close: () => {
-        if (watcher === this.owner) this.owner = undefined
-        this.watchers.delete(watcher)
-        watcher.close()
-      },
+      close,
     }
   }
 
@@ -164,6 +178,7 @@ export class Shadow {
         this.owner = watcher
         return this.resize(watcher.size)
       case 'size':
+        this.owner ??= watcher
         watcher.size = { cols: message.cols, rows: message.rows }
         if (this.owner === watcher) this.resize(watcher.size)
     }
@@ -176,6 +191,7 @@ export class Shadow {
 
   async dispose() {
     this.data.dispose()
+    this.boundary.release(chunk => this.append(chunk))
     for (const watcher of this.watchers) watcher.close()
     this.watchers.clear()
     await this.drain()

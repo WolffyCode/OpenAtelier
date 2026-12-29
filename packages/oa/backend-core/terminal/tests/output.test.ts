@@ -65,6 +65,7 @@ test('输出受阻仍能改尺寸、发 Ctrl+C，300 毫秒内停止', async (t)
     await app.dispose()
   })
   await capture(shell)(/READY>/)
+  const pause = t.mock.method(shell.terminal, 'pause')
   let total = 0
   let first = -1
   const active = await shadow.attach((frame) => {
@@ -74,7 +75,7 @@ test('输出受阻仍能改尺寸、发 Ctrl+C，300 毫秒内停止', async (t)
   active.input({ type: 'processed', sequence: first })
   active.input({ type: 'enter' })
   active.input({ type: 'text', text: 'yes\r' })
-  await until(() => total >= 300 * 1024)
+  await until(() => pause.mock.callCount() > 0)
   await delay(40)
   const before = total
   await delay(30)

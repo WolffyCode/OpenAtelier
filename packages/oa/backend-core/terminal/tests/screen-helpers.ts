@@ -19,8 +19,7 @@ export async function screen(t: TestContext, program: string) {
   const shell = app.open('screen')
   const shadow = new Shadow(shell.terminal, palette)
   t.after(async () => {
-    await shadow.dispose()
-    await app.dispose()
+    try { await shadow.dispose() } finally { await app.dispose() }
   })
   const ready = capture(shell)
   writeFileSync(join(app.home, 'program.pl'), `

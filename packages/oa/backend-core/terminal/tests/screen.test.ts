@@ -61,10 +61,10 @@ test('最后点进来的决定尺寸；清屏同步两边，旧连接不能再�
   a.input({ type: 'clear' })
   await shadow.drain()
   for (const frames of [first, second]) {
-    const last = frames.at(-1)!
+    const last = frames.filter(frame => frame.type === 'screen').at(-1)!
     assert.ok(last.type === 'screen' && !last.text.includes('OLD-LINE'))
   }
-  assert.deepEqual(first.at(-1), second.at(-1))
+  assert.deepEqual(first.at(-2), second.at(-2))
   a.close()
   a.input({ type: 'enter' })
   assert.equal(shell.terminal.cols, 88)
@@ -84,16 +84,18 @@ test('整屏等待回音，冻结五秒后只补一张最新整屏，历史与�
   })
   const first = frozen[0]!
   assert.equal(first.type, 'screen')
+  view.input({ type: 'processed', sequence: first.sequence })
   const start = Date.now()
   other.input({ type: 'text', text: '!' })
   await until(() => fast.includes('COMPLETE'))
   assert.ok(Date.now() - start >= 450)
   await delay(Math.max(0, 5000 - (Date.now() - start)))
-  assert.equal(frozen.length, 1)
-  view.input({ type: 'processed', sequence: first.sequence })
+  const last = frozen.filter(frame => frame.type === 'output').at(-1)!
+  assert.equal(frozen.filter(frame => frame.type === 'screen').length, 1)
+  view.input({ type: 'processed', sequence: last.sequence })
   await shadow.drain()
-  assert.equal(frozen.length, 2)
-  const newest = frozen[1]!
+  assert.equal(frozen.filter(frame => frame.type === 'screen').length, 2)
+  const newest = frozen.at(-2)!
   assert.equal(newest.type, 'screen')
   assert.ok(newest.sequence > first.sequence)
   assert.ok(Buffer.byteLength(newest.text) > 512 * 1024)
@@ -111,10 +113,10 @@ test('整屏等待回音，冻结五秒后只补一张最新整屏，历史与�
   view.input({ type: 'processed', sequence: first.sequence })
   view.input({ type: 'clear' })
   await shadow.drain()
-  assert.equal(frozen.length, 2)
+  assert.equal(frozen.filter(frame => frame.type === 'screen').length, 2)
   view.input({ type: 'processed', sequence: newest.sequence })
   await shadow.drain()
-  assert.equal(frozen.length, 3)
+  assert.equal(frozen.filter(frame => frame.type === 'screen').length, 3)
 })
 
 test('中途接入的整屏和后续输出既不重复也不断档，重接不复用旧画面', async (t) => {
@@ -136,9 +138,9 @@ test('中途接入的整屏和后续输出既不重复也不断档，重接不�
   await until(() => frames.some(frame => frame.type === 'output' && frame.text.includes('SECOND-PART')))
   first.close()
   first.input({ type: 'processed', sequence: baseline.sequence })
-  assert.equal(received.length, 1)
+  assert.deepEqual(received.map(frame => frame.type), ['screen', 'size'])
   other.input({ type: 'processed', sequence: baseline.sequence })
-  assert.deepEqual(received[1], { type: 'output', sequence: baseline.sequence + 1, text: 'SECOND-PART' })
+  assert.deepEqual(received[2], { type: 'output', sequence: baseline.sequence + 1, text: 'SECOND-PART' })
   const final: TerminalDown[] = []
   await shadow.attach(frame => final.push(frame))
   assert.ok(final[0]?.type === 'screen' && final[0].text.includes('FIRST-PARTSECOND-PART'))

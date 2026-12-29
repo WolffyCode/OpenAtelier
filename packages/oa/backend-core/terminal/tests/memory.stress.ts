@@ -25,7 +25,7 @@ test('八个终端存满一万行；断开重接一百次，已断开的观看�
     let frames = 0
     const receive = () => { frames++ }
     const view = await shadow.attach(receive)
-    assert.equal(frames, 1)
+    assert.equal(frames, 2)
     listeners.push(new WeakRef(receive))
     view.close()
   }
