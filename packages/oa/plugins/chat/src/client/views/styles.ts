@@ -2,43 +2,17 @@ import { surfaces } from './surfaces.ts'
 
 /** Dimensions and palette from the embedded card and the dark shell theme. */
 export const styles = surfaces + `
-:host { display:block; color-scheme:dark; background:#21252b; min-height:100dvh; -webkit-font-smoothing:antialiased; }
+:host { display:flex; flex-direction:column; container-type:inline-size; color-scheme:dark;
+  position:relative; isolation:isolate; width:100%; height:100%; min-height:0; overflow:hidden;
+  color:#c7ccd6; font:14px/24px 'Inter Var',Inter,'PingFang SC',-apple-system,sans-serif; -webkit-font-smoothing:antialiased; }
 * { box-sizing:border-box; }
-[hidden], .statusChip:empty, .notice:empty, .approval:empty, .activity:empty { display:none; }
+[hidden], .notice:empty, .approval:empty, .activity:empty { display:none; }
 button { border:0; padding:0; color:inherit; background:none; font:inherit; cursor:pointer; }
 button:disabled { cursor:default; }
 button:enabled:hover { background:rgba(171,178,191,.08); }
 button:focus-visible { outline:2px solid #528bff; outline-offset:1px; }
 svg { flex:none; }
-.page {
-  width:min(640px, 100% - 32px); margin:auto; min-height:100dvh; padding-block:24px;
-  display:flex; flex-direction:column; justify-content:safe center; gap:16px;
-  color:#c7ccd6; font:14px/24px 'Inter Var',Inter,'PingFang SC',-apple-system,sans-serif;
-}
-.create { align-self:start; display:flex; align-items:center; height:32px; gap:7px; border-radius:8px;
-  padding:0 12px; color:white; background:#396fe0; font:13px system-ui; }
-.create:enabled:hover,.allow:enabled:hover,.send:enabled:hover { background:#4a7ff0; }
-.card { overflow:clip; height:min(560px,100dvh - 96px); min-height:300px; --tone:#955ae0; }
-.head { z-index:1; background:#282c34; }
-.titleTab > svg { color:#61afef; }
-.card[data-status="等你批准"] { --tone:#d19a66; }
-.card[data-status="执行中"],.card[data-status="正在开"] { --tone:#56b6c2; }
-.card[data-status="出错"] { --tone:#e06c75; }
-@property --phase { syntax:"<angle>"; inherits:false; initial-value:4deg; }
-@keyframes flow { to { --phase:364deg; } }
-.card:focus-within::after,.card:not([data-status=""])[data-status]::after {
-  content:""; position:absolute; inset:0; z-index:4; pointer-events:none; border-radius:inherit; padding:1.5px;
-  mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0); mask-composite:exclude;
-  background:conic-gradient(from var(--phase,4deg),transparent 50%,
-    color-mix(in srgb,oklch(from var(--tone) calc(l - .16) calc(c * .8) calc(h - 16)) 60%,transparent) 64%,
-    oklch(from var(--tone) calc(l - .08) calc(c * .85) calc(h - 8)) 78%,
-    oklch(from var(--tone) l calc(c * .85) h) 88%,
-    oklch(from var(--tone) min(l + .08,.73) calc(c * .75) calc(h + 14)) 95%, transparent);
-  animation:flow 8s linear infinite;
-}
-.card[data-status="执行中"]::after { animation-duration:4.8s; }
-.card[data-status="出错"]::after { animation:none; }
-@media(prefers-reduced-motion:reduce) { .card::after { animation:none!important; } }
+.allow:enabled:hover,.send:enabled:hover { background:#4a7ff0; }
 .transcript { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:none; }
 .column,.feedback,.composer { width:min(640px,100% - 32px); margin-inline:auto; }
 .column { padding:8px 0 4px; overflow-wrap:anywhere; }
@@ -111,5 +85,4 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 @container(max-width:560px) { .hello { font-size:23px; --space:28px; } .approval { margin-inline:6px; } }
 @container(max-width:520px) { .hint,.composer:not(.draft) .mode span,.composer:not(.draft) .mode svg:last-child { display:none; } }
 @container(max-width:420px) { .mode span,.mode svg:last-child,.strength,.ring { display:none; } .mode,.segment { padding-inline:4px; } }
-@container(max-width:340px) { .headActions .headButton:not(:last-child) { display:none; } .titleTab { max-width:calc(100% - 65px); } .statusChip { display:none; } }
 `

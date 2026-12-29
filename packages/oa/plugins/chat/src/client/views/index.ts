@@ -1,80 +1,81 @@
-import type { ChatModel } from '../model/index.ts'
-import { button, element } from './elements.ts'
-import { createFrame } from './frame.ts'
+import type { ChatModel, ChatState } from '../model/index.ts'
+import { element } from './elements.ts'
 import { composer } from './composer.ts'
 import { feedback } from './feedback.ts'
 import { transcript } from './transcript.ts'
 import { styles } from './styles.ts'
 
-/** The host owns model instances, connection lifetime and history navigation. */
-export interface ChatActions {
-  onNew(): void
-  onClose(): void
-  onReconnect(): void
+/** State shown in every tab for an agent, including tabs outside the current canvas. */
+export function chatStatus(state: ChatState): string {
+  if (state.connection === 'oa:offline') return '不在线'
+  if (state.permissions.length) return '等你批准'
+  if (state.running) return '执行中'
+  if (state.sending && !state.agent) return '正在开'
+  if (state.error || state.turn?.type === 'turn_failed') return '出错'
+  return ''
 }
 
-function mountCard(container: HTMLElement, model: ChatModel, actions: ChatActions) {
-  const frame = createFrame(() => actions.onClose())
+/** Each view has an independent reading position and input selection. Agent observation belongs to the model. */
+export function mountChatContent(container: HTMLElement, model: ChatModel, actions: {
+  onReconnect(): void
+  onRead(scroll?: number): void
+  scroll?: number
+}) {
+  const host = element('div', 'oa-chat')
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(styles)
+  const shadow = host.attachShadow({ mode: 'open' })
+  shadow.adoptedStyleSheets = [sheet]
   const editor = composer(model)
   const thread = transcript()
-  const status = feedback(model, () => actions.onReconnect())
-  frame.card.append(thread.root, editor.heading, status.root, editor.root)
-  container.append(frame.card)
+  const status = feedback(model, actions.onReconnect)
+  shadow.append(thread.root, editor.heading, status.root, editor.root)
+  container.append(host)
+  let top = actions.scroll
+  let frame = 0
+  let disposed = false
+  function remember() {
+    if (!thread.root.clientHeight) return
+    const scroll = thread.following() ? undefined : Math.max(0, thread.root.scrollTop)
+    if (scroll !== top) {
+      top = scroll
+      actions.onRead(scroll)
+    }
+  }
+  thread.root.onscroll = remember
+  function restore() {
+    if (disposed || !host.clientWidth) return
+    editor.resize()
+    if (thread.root.clientHeight) thread.root.scrollTop = top ?? thread.root.scrollHeight
+  }
   function sync() {
     const state = model.getSnapshot()
-    const following = thread.following()
-    frame.update(state)
+    const following = top === undefined && thread.following()
     thread.root.hidden = !state.target
     editor.update(state)
     status.update(state)
     thread.update(state, following)
+    if (state.rows.length && top !== undefined && thread.root.clientHeight && thread.root.scrollTop === 0) {
+      thread.root.scrollTop = top
+    }
   }
   const unsubscribe = model.subscribe(sync)
+  const observer = new ResizeObserver(restore)
+  observer.observe(host)
   sync()
-  editor.input.focus({ preventScroll: true })
-  return () => {
-    unsubscribe()
-    frame.card.remove()
-  }
-}
-
-/**
- * Mount one standalone host without owning the shared connection.
- * @param root - Empty host supplied by the web entry.
- * @param actions - Page navigation and reconnection.
- * @returns Replace the visible model, or release just this view.
- */
-export function mountChatPage(root: HTMLElement, actions: ChatActions) {
-  const create = button('新建对话卡', 'create', () => actions.onNew(), 'general/add')
-  create.append('新建对话卡')
-  const page = element('div', 'page', create)
-  const sheet = new CSSStyleSheet()
-  sheet.replaceSync(styles)
-  const fonts = [
-    new FontFace('Inter Var', 'url(/fonts/inter-latin-wght-normal.woff2)', { weight: '100 900' }),
-    new FontFace('JetBrains Mono Var', 'url(/fonts/jetbrains-mono-latin-wght-normal.woff2)', { weight: '100 800' }),
-  ]
-  for (const face of fonts) document.fonts.add(face)
-  const host = element('div', 'oa-chat')
-  const shadow = host.attachShadow({ mode: 'open' })
-  shadow.adoptedStyleSheets = [sheet]
-  shadow.append(page)
-  root.append(host)
-  let release: (() => void) | undefined
-  let disposed = false
   return {
-    show(model: ChatModel | null) {
-      if (disposed) return
-      release?.()
-      release = model ? mountCard(page, model, actions) : undefined
+    focus() { editor.input.focus({ preventScroll: true }) },
+    onShow() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(restore)
     },
     dispose() {
-      if (disposed) return
       disposed = true
-      release?.()
-      release = undefined
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      thread.root.onscroll = null
+      unsubscribe()
       host.remove()
-      for (const face of fonts) document.fonts.delete(face)
     },
   }
 }

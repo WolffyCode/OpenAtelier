@@ -119,7 +119,8 @@ export function transcript() {
     if (pinned) root.scrollTop = root.scrollHeight
     else if (anchor) {
       const shift = nodes.get(anchor.id)!.node.getBoundingClientRect().top - anchor.top
-      if (shift) root.scrollTop += shift
+      const scale = root.getBoundingClientRect().height / root.offsetHeight
+      if (shift && scale > 0) root.scrollTop += shift / scale
     }
   }
   return { root, update, following: () => root.scrollHeight - root.clientHeight - root.scrollTop <= 8 }

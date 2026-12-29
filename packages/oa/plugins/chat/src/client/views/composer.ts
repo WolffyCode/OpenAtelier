@@ -176,7 +176,11 @@ export function composer(model: ChatModel) {
       modeText.textContent = state.agent?.availableModes.find(m => m.id === id)?.label ?? id ?? ''
     }
     input.placeholder = initial ? '说说要做什么' : '接着聊'
-    if (!composing && input.value !== state.draft) input.value = state.draft
+    if (!composing && input.value !== state.draft) {
+      const { selectionStart, selectionEnd, selectionDirection } = input
+      input.value = state.draft
+      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+    }
     const busy = state.running || state.stopping || state.permissions.length > 0
     const action = busy ? '停止' : '发送'
     if (primary.dataset.action !== action) {
@@ -190,5 +194,5 @@ export function composer(model: ChatModel) {
     if (previous?.draft !== state.draft || previous.target !== state.target) resize()
     previous = state
   }
-  return { root, input, heading, update }
+  return { root, input, heading, update, resize }
 }

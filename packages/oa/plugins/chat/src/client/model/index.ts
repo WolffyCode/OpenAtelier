@@ -38,12 +38,17 @@ function checkedAgent(agent: AgentSnapshotPayload, state: ChatState) {
  * @param options - Restore a verified location and optionally check an in-flight delivery by ID.
  * @returns An inert per-card store. Connect with the backend and lifetime signal of the current connection.
  */
-export function createChatModel(options: { target?: ChatTarget; pendingMessageId?: string } = {}): ChatModel {
+export function createChatModel(options: {
+  target?: ChatTarget
+  pendingMessageId?: string
+  draft?: string
+  provider?: Provider
+} = {}): ChatModel {
   const listeners = new Set<() => void>()
   const activity = new Activity()
   let state: ChatState = {
     connection: 'oa:connecting', bootstrap: null, provider: null, target: options.target ?? null,
-    agent: null, draft: '', rows: [], cursor: null, syncing: false, running: false, stopping: false,
+    agent: null, draft: options.draft ?? '', rows: [], cursor: null, syncing: false, running: false, stopping: false,
     sending: false, canSend: false, canStop: false, receipt: null, turn: null, permissions: [],
     permissionResult: null, error: null, unsupported: null,
     pending: options.target && options.pendingMessageId
@@ -199,7 +204,8 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       }
       const target = state.target
       if (!target) {
-        const provider = state.provider ?? bootstrap.providers.find(p => p.available)?.id ?? null
+        const saved = bootstrap.providers.find(p => p.id === options.provider)?.id
+        const provider = state.provider ?? saved ?? bootstrap.providers.find(p => p.available)?.id ?? null
         publish({ bootstrap, provider, connection: status })
         return
       }
