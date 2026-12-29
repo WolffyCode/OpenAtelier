@@ -224,7 +224,7 @@ test('only the page can manage the application, even when a plugin was granted t
   const api = { ...action(quit), type: 'call', permission } as const
   const official = { id: 'oa:example', name: 'Example', version: '1', permissions: [permission], apis: [], contributes: [] }
   const reader = stage('reader', {
-    permissions: ['oa:backend.run', probe], apis: [action(probe)],
+    permissions: ['oa:backend.run', probe], apis: [{ ...action(probe), command: ['reader', 'probe'] }],
   }, `export default { '${probe}': async (_,ctx) => {
     try { return await ctx.invoke('${quit}', {}) }
     catch (error) { if (error.code === 'oa:error.forbidden' && error.message === 'Access denied') return 0; throw error }
