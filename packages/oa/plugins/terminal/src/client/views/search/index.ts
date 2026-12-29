@@ -58,9 +58,8 @@ export class TerminalSearch {
       this.removeStyle = installStyle(searchStyle)
       element.append(this.bar)
       this.subscriptions.push(terminal.onWriteParsed(() => this.refresh()), terminal.onResize(() => this.refresh()),
-        terminal.onScroll(() => this.scroll()), terminal.onKey(this.interacted))
+        terminal.onScroll(() => this.scroll()), terminal.onData(this.interacted), terminal.onBinary(this.interacted))
       terminal.element!.addEventListener('mousedown', this.interacted)
-      terminal.element!.addEventListener('beforeinput', this.interacted, true)
       this.update('start')
     } else if (this.restart) this.update('start')
     this.input.focus()
@@ -108,7 +107,6 @@ export class TerminalSearch {
 
   dispose() {
     this.view.terminal.element!.removeEventListener('mousedown', this.interacted)
-    this.view.terminal.element!.removeEventListener('beforeinput', this.interacted, true)
     clearTimeout(this.refreshTimer)
     this.refreshTimer = undefined
     if (this.scrollFrame !== undefined) cancelAnimationFrame(this.scrollFrame)

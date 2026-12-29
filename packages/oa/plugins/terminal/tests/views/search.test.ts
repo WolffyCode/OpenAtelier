@@ -333,3 +333,32 @@ test('search input shares terminal commands but owns editing, composition and pa
   assert.ok(count(shot, '2f2f2f', 990, 16, 700, 2) > 1200)
   assert.ok(count(shot, '99aabb', 1510, 18, 210, 62) > 130)
 })
+
+for (const gpu of [true, false]) {
+  test('restart from newest after any sent input, gpu=' + gpu, async (t) => {
+    const page = await openSearch(t, gpu, 'hit\r\nhit\r\nhit')
+    await page.locator('[role=search] input').fill('hit')
+    const keys = { 'Shift+Enter': '\n', 'Alt+ArrowLeft': '\x1b[1;9D', 'Alt+Backspace': '\x7f',
+      a: 'a', ArrowUp: '\x1b[A', 'Control+c': '\x03', paste: 'pasted' }
+    for (const [key, text] of Object.entries(keys)) {
+      await page.keyboard.press('Enter')
+      assert.equal(await page.locator('output').textContent(), '第 2 处，共 3 处')
+      await page.keyboard.press('Shift+Tab')
+      assert.ok(await page.evaluate(() => document.activeElement === window.screenView.terminal.textarea))
+      if (key === 'paste') {
+        await page.evaluate(() => {
+          const data = new DataTransfer()
+          data.setData('text/plain', 'pasted')
+          window.screenView.terminal.textarea!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
+        })
+      } else await page.keyboard.press(key)
+      assert.deepEqual(await page.evaluate(() => window.inputLog.sent.splice(0)), [{ type: 'text', text }])
+      await page.keyboard.press('Meta+f')
+      const result = await page.evaluate(() => {
+        const terminal = window.screenView.terminal
+        return [document.querySelector('output')!.textContent, terminal.getSelectionPosition()?.start.y, terminal.getSelection()]
+      })
+      assert.deepEqual(result, ['第 1 处，共 3 处', 2, 'hit'], key)
+    }
+  })
+}
