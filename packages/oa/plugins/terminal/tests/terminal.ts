@@ -1,6 +1,6 @@
 /** One terminal tab drawn by the official view on its model, with the backend answered in memory. */
 import { Terminals } from '../src/client/model/index.ts'
-import { mountTerminal } from '../src/client/views/terminal.ts'
+import { mountTerminal } from '../src/client/views/index.ts'
 import { FakeBackend, FakeWindow, info, settle, tab } from './backend.ts'
 
 function openTerminal(zoom = 1) {
