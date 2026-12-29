@@ -33,7 +33,7 @@ test('路径、目录和启动文件三种错误有原因，不换 shell 或目�
   t.after(app.dispose)
   const settings = options(app.root, 'failed')
   const missing = join(app.home, 'absent')
-  assert.throws(() => openShell(app.records, { ...settings, shell: missing }), /absent.*设置 → 终端/)
+  assert.throws(() => openShell(app.records, { ...settings, shell: missing }), /请检查 .*absent$/)
   assert.throws(() => openShell(app.records, { ...settings, cwd: missing }), /absent 不在了/)
   writeFileSync(join(app.home, '.zshrc'), 'exit 1\n')
   const { code, reason } = await app.open('exit').done

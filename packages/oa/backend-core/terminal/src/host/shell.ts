@@ -31,7 +31,7 @@ function verify({ cwd, shell }: ShellOptions) {
     accessSync(shell, constants.X_OK)
     if (!statSync(shell).isFile()) throw new Error('不是可执行文件')
   } catch (cause) {
-    throw new Error(`无法启动 ${basename(shell)}：请检查 ${shell}，或去 设置 → 终端 更换 shell`, { cause })
+    throw new Error(`无法启动 ${basename(shell)}：请检查 ${shell}`, { cause })
   }
 }
 
