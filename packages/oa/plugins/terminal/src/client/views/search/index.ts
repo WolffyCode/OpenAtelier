@@ -22,23 +22,30 @@ export class TerminalSearch {
   private readonly bar: HTMLElement
   private readonly subscriptions: IDisposable[] = []
   private removeStyle?: () => void
-  private frame?: number
+  private refreshTimer?: number
+  private scrollFrame?: number
+  private restart = false
+  private previous = ''
+  private readonly interacted = () => { this.restart = true }
 
   constructor(view: TerminalScreen) {
     this.view = view
     this.matches = new Matches(view.terminal)
     this.input.setAttribute('aria-label', '搜索终端')
     this.input.spellcheck = false
-    this.input.oninput = () => this.update(false)
+    this.input.oninput = () => {
+      const extending = this.previous && this.input.value.startsWith(this.previous)
+      this.update(extending && !this.restart ? 'edit' : 'start')
+    }
     this.bar = element('div', 'oa-terminal-search', icon('general/search'), this.input, this.count,
       button('上一个', 'general/chevronUp', () => this.move(-1)),
       button('下一个', 'general/chevronDown', () => this.move(1)),
       button('关闭搜索', 'general/close', () => this.close()))
     this.bar.setAttribute('role', 'search')
     this.bar.onkeydown = (event) => {
-      if (event.isComposing) return
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Escape') this.close()
-      else if (event.key === 'Enter' && event.target === this.input) this.move(event.shiftKey ? -1 : 1)
+      else if (event.key === 'Enter' && event.target === this.input) this.move(event.shiftKey ? 1 : -1)
       else return
       event.preventDefault()
       event.stopPropagation()
@@ -51,27 +58,45 @@ export class TerminalSearch {
       this.removeStyle = installStyle(searchStyle)
       element.append(this.bar)
       this.subscriptions.push(terminal.onWriteParsed(() => this.refresh()), terminal.onResize(() => this.refresh()),
-        terminal.onScroll(() => this.matches.paint()))
-      this.update(false)
-    }
+        terminal.onScroll(() => this.scroll()), terminal.onKey(this.interacted))
+      terminal.element!.addEventListener('mousedown', this.interacted)
+      terminal.element!.addEventListener('beforeinput', this.interacted, true)
+      this.update('start')
+    } else if (this.restart) this.update('start')
     this.input.focus()
     this.input.select()
   }
 
-  private refresh() {
-    if (this.frame !== undefined || !this.input.value) return
-    this.frame = requestAnimationFrame(() => {
-      this.frame = undefined
-      this.update(true)
+  private scroll() {
+    if (this.scrollFrame !== undefined) return
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = undefined
+      this.matches.paint()
     })
   }
 
-  private update(live: boolean) {
-    this.matches.update(this.input.value, live)
+  private refresh() {
+    if (this.refreshTimer !== undefined || !this.input.value) return
+    // One pending scan includes the most recent write even if output has since stopped.
+    this.refreshTimer = window.setTimeout(() => this.update('output'), 200)
+  }
+
+  private update(reason: 'start' | 'edit' | 'output') {
+    clearTimeout(this.refreshTimer)
+    this.refreshTimer = undefined
+    if (reason !== 'output') this.restart = false
+    this.previous = this.input.value
+    this.matches.update(this.input.value, reason)
     this.count.textContent = this.input.value ? this.matches.label : ''
   }
 
   private move(direction: number) {
+    if (!this.input.value) return
+    if (this.restart) {
+      this.update('start')
+      return
+    }
+    if (this.refreshTimer !== undefined) this.update('output')
     this.matches.move(direction)
     this.count.textContent = this.matches.label
   }
@@ -82,8 +107,12 @@ export class TerminalSearch {
   }
 
   dispose() {
-    if (this.frame !== undefined) cancelAnimationFrame(this.frame)
-    this.frame = undefined
+    this.view.terminal.element!.removeEventListener('mousedown', this.interacted)
+    this.view.terminal.element!.removeEventListener('beforeinput', this.interacted, true)
+    clearTimeout(this.refreshTimer)
+    this.refreshTimer = undefined
+    if (this.scrollFrame !== undefined) cancelAnimationFrame(this.scrollFrame)
+    this.scrollFrame = undefined
     for (const subscription of this.subscriptions) subscription.dispose()
     this.subscriptions.length = 0
     this.matches.dispose()

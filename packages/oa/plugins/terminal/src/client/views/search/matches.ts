@@ -1,33 +1,6 @@
-import { SearchAddon } from '@xterm/addon-search'
 import type { IMarker, Terminal } from '@xterm/xterm'
 import { matchColors } from '../colors.ts'
-
-interface Match { row: number; col: number; size: number }
-
-// The public search operation selects, scrolls and caps highlighted results. Use 0.16's engine for
-// wrapped/wide-cell positions, keeping navigation and visible decorations independent of the count.
-function findAll(terminal: Terminal, term: string) {
-  const matches: Match[] = []
-  if (!term) return matches
-  const search = new SearchAddon()
-  search.activate(terminal)
-  try {
-    const { _engine } = search as SearchAddon & { _engine: { find(term: string, row: number, col: number): Match | undefined } }
-    let row = 0
-    let col = 0
-    while (row < terminal.buffer.active.length) {
-      const match = _engine.find(term, row, col)
-      if (!match) break
-      matches.push(match)
-      const end = match.col + match.size
-      row = match.row + Math.floor(end / terminal.cols)
-      col = end % terminal.cols
-    }
-    return matches
-  } finally {
-    search.dispose()
-  }
-}
+import { findAll, type Match } from './scan.ts'
 
 function markerAt(terminal: Terminal, row: number) {
   const buffer = terminal.buffer.active
@@ -38,7 +11,7 @@ function markerAt(terminal: Terminal, row: number) {
 export class Matches {
   private readonly terminal: Terminal
   private items: Match[] = []
-  private index = 0
+  private index = -1
   private anchor?: IMarker
   private readonly highlights: IMarker[] = []
 
@@ -47,27 +20,44 @@ export class Matches {
   }
 
   get label() {
-    if (!this.items.length) return '共 0 处'
-    return `第 ${this.index + 1} 处，共 ${this.items.length} 处`
+    const number = this.index < 0 ? '' : `第 ${this.items.length - this.index} 处，`
+    return number + `共 ${this.items.length} 处`
   }
 
-  update(term: string, live: boolean) {
-    const column = this.items[this.index]?.col
+  update(term: string, reason: 'start' | 'edit' | 'output') {
+    const row = this.anchor?.line
+    const col = this.items[this.index]?.col
     this.items = findAll(this.terminal, term)
-    const same = live ? this.items.findIndex(m => m.row === this.anchor?.line && m.col === column) : -1
-    this.index = same < 0 ? 0 : same
-    this.select(!live)
+    this.index = this.items.length - 1
+    if (reason === 'output') {
+      this.index = this.items.findIndex(m => m.row === row && m.col === col)
+      if (this.index < 0) this.releaseAnchor()
+      this.paint()
+      return
+    }
+    if (reason === 'edit' && row !== undefined && col !== undefined) {
+      const previous = this.items.findLastIndex(m => m.row < row || (m.row === row && m.col <= col))
+      if (previous >= 0) this.index = previous
+    }
+    this.select()
   }
 
   move(direction: number) {
-    if (!this.items.length) return
-    this.index = (this.index + direction + this.items.length) % this.items.length
-    this.select(true)
+    const count = this.items.length
+    if (!count) return
+    if (this.index < 0) this.index = direction < 0 ? count - 1 : 0
+    else this.index = (this.index + direction + count) % count
+    this.select()
   }
 
-  private select(reveal: boolean) {
-    const terminal = this.terminal
+  private releaseAnchor() {
     this.anchor?.dispose()
+    this.anchor = undefined
+  }
+
+  private select() {
+    const terminal = this.terminal
+    this.releaseAnchor()
     const match = this.items[this.index]
     if (!match) {
       terminal.clearSelection()
@@ -77,8 +67,9 @@ export class Matches {
     this.anchor = markerAt(terminal, match.row)
     terminal.select(match.col, match.row, match.size)
     const top = terminal.buffer.active.viewportY
-    if (reveal && (match.row < top || match.row >= top + terminal.rows)) {
-      terminal.scrollToLine(match.row - Math.floor(terminal.rows / 2))
+    const last = match.row + Math.floor((match.col + match.size - 1) / terminal.cols)
+    if (match.row < top || last >= top + terminal.rows) {
+      terminal.scrollToLine(Math.floor((match.row + last - terminal.rows) / 2))
     }
     this.paint()
   }
@@ -114,7 +105,8 @@ export class Matches {
 
   dispose() {
     this.clearHighlights()
-    this.anchor?.dispose()
+    this.releaseAnchor()
+    this.index = -1
     this.terminal.clearSelection()
     this.items = []
   }

@@ -19,15 +19,26 @@ function openLink(event: MouseEvent, url: string) {
   if (event.metaKey) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-function keyboard(terminal: Terminal, commands: InputCommands, copy: () => void) {
+function bindCommands(root: HTMLElement, commands: InputCommands, signal: AbortSignal) {
   const shortcuts = new Map<string, () => void>([
-    ['KeyC', copy], ['KeyK', () => commands.clear()], ['KeyF', () => commands.find()],
+    ['KeyK', () => commands.clear()], ['KeyF', () => commands.find()],
     ['Equal', () => changeSize(1)], ['Minus', () => changeSize(-1)], ['Digit0', () => commands.setFontSize(null)],
   ])
   function changeSize(delta: number) {
     const size = commands.fontSize() + delta
     if (size >= 8 && size <= 32) commands.setFontSize(size)
   }
+  root.addEventListener('keydown', (event) => {
+    if (!event.metaKey || event.altKey || event.shiftKey || event.ctrlKey || event.isComposing) return
+    const run = shortcuts.get(event.code)
+    if (!run) return
+    event.preventDefault()
+    event.stopPropagation()
+    run()
+  }, { capture: true, signal })
+}
+
+function keyboard(terminal: Terminal, copy: () => void) {
   return (event: KeyboardEvent) => {
     if (event.metaKey && event.shiftKey) return false
     if (event.type !== 'keydown' || event.isComposing) return true
@@ -46,10 +57,9 @@ function keyboard(terminal: Terminal, commands: InputCommands, copy: () => void)
       return false
     }
     // Let the browser deliver Command-V as a paste event, including its clipboard payload.
-    const run = shortcuts.get(event.code)
-    if (!run) return true
+    if (event.code !== 'KeyC') return true
     event.preventDefault()
-    run()
+    copy()
     return false
   }
 }
@@ -110,7 +120,8 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
     if (text) void navigator.clipboard.writeText(text).catch(() => commands.notify('没有复制成功'))
   }
   bindSelection(terminal, () => { if (commands.copyOnSelect()) copy() }, signal)
-  const handleKey = keyboard(terminal, commands, copy)
+  bindCommands(view.element, commands, signal)
+  const handleKey = keyboard(terminal, copy)
   terminal.attachCustomKeyEventHandler(event => ime(event) && handleKey(event))
   element.addEventListener('paste', (event) => {
     const text = event.clipboardData?.getData('text/plain')
