@@ -1,4 +1,4 @@
-import type { Records } from '../host/records.ts'
+import type { Records } from './records.ts'
 import type { Palette, TerminalCreate, TerminalReply } from '../protocol.ts'
 import { Session, type ShellHost } from './session.ts'
 

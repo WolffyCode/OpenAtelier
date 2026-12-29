@@ -1,10 +1,10 @@
 import { connect, type Socket } from 'node:net'
-import { createInterface } from 'node:readline'
+import { readLines } from '@openatelier/backend-core-guard'
 import type { TerminalEndpoint } from '../host/records.ts'
 import {
   terminalProtocol, type Palette, type TerminalCommand, type TerminalDown, type TerminalInfo, type TerminalReply, type TerminalUp,
 } from '../protocol.ts'
-import type { Roster } from './roster.ts'
+import type { Roster } from '../host/roster.ts'
 
 type Result = TerminalInfo | boolean | undefined
 interface View {
@@ -29,9 +29,7 @@ export class Connection {
     this.onRoster = onRoster
     this.report = report
     this.socket = connect(endpoint.path)
-    const lines = createInterface({ input: this.socket })
-    lines.on('error', error => this.socket.destroy(error))
-    lines.on('line', (line) => {
+    readLines(this.socket, (line) => {
       try {
         this.receive(JSON.parse(line))
       } catch (error) {
@@ -46,7 +44,8 @@ export class Connection {
       this.views.clear()
       resolve()
     }))
-    this.ready = this.request({ type: 'hello', token: endpoint.token, protocol: terminalProtocol, tabs, palette })
+    this.ready = this.send(++this.sequence, { type: 'hello', token: endpoint.token, protocol: terminalProtocol, tabs, palette })
+      .then(() => undefined)
   }
 
   private receive(reply: TerminalReply) {
@@ -83,7 +82,8 @@ export class Connection {
     }
   }
 
-  request<T extends TerminalInfo | boolean | void>(command: Exclude<TerminalCommand, { type: 'input' }>) {
+  async request<T extends TerminalInfo | boolean | void>(command: Exclude<TerminalCommand, { type: 'input' }>) {
+    await this.ready
     return this.send(++this.sequence, command) as Promise<T>
   }
 
@@ -112,6 +112,7 @@ export class Connection {
   }
 
   async attach(id: string, send: View['send']) {
+    await this.ready
     const stream = ++this.sequence
     const { promise: done, resolve: end } = Promise.withResolvers<Error | undefined>()
     this.views.set(stream, { send, end })

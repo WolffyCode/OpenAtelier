@@ -2,11 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { chmod, mkdir } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
-import { join } from 'node:path'
-import { createInterface } from 'node:readline'
-import type { Context } from '@openatelier/backend-core-guard'
-import { Records, type TerminalEndpoint } from '../host/records.ts'
-import type { Attachment } from '../host/screen.ts'
+import { dirname } from 'node:path'
+import { endpoint as socketEndpoint, readLines, type Context } from '@openatelier/backend-core-guard'
+import { Records, type TerminalEndpoint } from './records.ts'
+import type { Attachment } from './screen.ts'
 import { terminalProtocol, type TerminalReply, type TerminalRequest } from '../protocol.ts'
 import { Registry, type Roster } from './roster.ts'
 import type { Session, ShellHost } from './session.ts'
@@ -22,13 +21,12 @@ class Peer {
   constructor(socket: Socket, registry: Registry, token: string) {
     this.socket = socket
     this.registry = registry
-    const lines = createInterface({ input: socket })
-    lines.on('error', () => socket.destroy())
+    socket.on('error', () => socket.destroy())
     socket.once('close', () => {
       for (const stream of this.streams.values()) stream.attachment.close()
       this.streams.clear()
     })
-    lines.on('line', (line) => {
+    readLines(socket, (line) => {
       if (!socket.writable) return
       try {
         const request: TerminalRequest = JSON.parse(line)
@@ -121,10 +119,8 @@ class Peer {
 }
 
 export async function listenTerminal(host: ShellHost & Pick<Context, 'root' | 'previousExit'> & { version: string }) {
-  const directory = join(host.root, 'run', 'terminal')
-  const path = join(directory, randomBytes(4).toString('hex') + '.sock')
-  if (Buffer.byteLength(path) > 103) throw new Error('OA_DATA_ROOT 太长，本机连接地址不能超过 103 字节')
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const path = socketEndpoint(host.root, 'terminal')
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
   const endpoint: TerminalEndpoint = {
     path, protocol: terminalProtocol, version: host.version, token: randomBytes(32).toString('hex'),
   }

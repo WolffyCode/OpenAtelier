@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
-import type { Records } from '../host/records.ts'
-import { Shadow } from '../host/screen.ts'
-import { openShell } from '../host/shell.ts'
+import type { Records } from './records.ts'
+import { Shadow } from './screen.ts'
+import { openShell } from './shell.ts'
 import type { Palette, TerminalCreate, TerminalDown, TerminalInfo } from '../protocol.ts'
 
 type Shell = ReturnType<typeof openShell>
@@ -28,6 +28,7 @@ export class Session {
   private prompt?: Prompt
   private unsubscribe?: () => void
   private failure?: string
+  private finalScreen?: Extract<TerminalDown, { type: 'screen' }>
   private closing?: Promise<void>
 
   constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: Palette, full: boolean, changed: () => void) {
@@ -61,13 +62,16 @@ export class Session {
       void this.close().catch(() => records.log('终端初始化失败后收尾失败'))
       throw error
     }
-    void this.shell.done.then(({ code, reason }) => {
+    const shadow = this.shadow
+    void this.shell.done.then(async ({ code, reason }) => {
+      if (this.closing) return
+      if (reason) this.finalScreen = await shadow.finalScreen(reason)
       if (this.closing) return
       this.info.exitCode = code
       this.info.state = reason ? 'failed' : 'ended'
       if (reason) this.failure = reason
       this.changed()
-    }, () => records.log('终端退出后清理失败'))
+    }).catch(() => records.log('终端退出后清理失败'))
   }
 
   setPalette(palette: Palette) { this.shadow?.setPalette(palette) }
@@ -88,7 +92,7 @@ export class Session {
   showFailure(send: (frame: TerminalDown) => void) {
     if (!this.failure) return
     const { cols, rows } = this.info
-    send({ type: 'screen', sequence: 0, text: this.failure, cols, rows })
+    send(this.finalScreen ?? { type: 'screen', sequence: 0, text: this.failure, cols, rows })
     send({ type: 'size', cols, rows, mine: false })
   }
 

@@ -1,15 +1,13 @@
-import type { guardClient, Identity, Program } from '@openatelier/backend-core-guard'
-import { readEndpoints, recover, type TerminalEndpoint } from '../host/records.ts'
+import type { guardClient, Program } from '@openatelier/backend-core-guard'
+import { readEndpoints, recover } from '../host/records.ts'
 import { terminalProtocol, type Palette, type TerminalCommand, type TerminalCreate, type TerminalDown, type TerminalInfo } from '../protocol.ts'
 import { Connection } from './connection.ts'
-import type { Roster } from './roster.ts'
-
-export { listenTerminal } from './listener.ts'
+import type { Roster } from '../host/roster.ts'
 
 const maxRunning = 64
 const reconnectMs = 1500
 
-type Endpoint = Identity & TerminalEndpoint
+type Endpoint = Awaited<ReturnType<typeof readEndpoints>>[number]
 interface Layout {
   openTabs(): {
     getSnapshot(): { tabs: readonly { id: string; kind: string }[] } | null
@@ -32,6 +30,7 @@ interface Host {
   roster: Roster
   retiring: boolean
   disconnected: boolean
+  connecting: boolean
 }
 
 function name(version: string) { return `terminal:${version}` }
@@ -102,8 +101,8 @@ export class TerminalLink {
 
   private connect(endpoint: Endpoint) {
     const host: Host = {
-      endpoint, retiring: false, disconnected: false,
-      roster: this.hosts.get(endpoint.path)?.roster ?? { type: 'roster', items: [], hidden: [] },
+      endpoint, retiring: false, disconnected: false, connecting: true,
+      roster: this.hosts.get(endpoint.path)?.roster ?? { type: 'roster', items: [], hidden: endpoint.ids },
       connection: new Connection(endpoint, this.tabIds(), this.palette, (roster) => {
         if (this.hosts.get(endpoint.path) !== host) return
         host.roster = roster
@@ -125,9 +124,9 @@ export class TerminalLink {
       }
       // A broken socket alone cannot mean the PTYs are gone. Keep routing ownership until discovery confirms it.
       if (this.syncing) this.rescan = true
-      else this.retry(0)
+      else this.retry(host.connecting ? reconnectMs : 0)
     })
-    return host.connection.ready
+    return host
   }
 
   private retry(after: number) {
@@ -166,12 +165,28 @@ export class TerminalLink {
     const compatible = endpoints.filter(entry => entry.protocol === terminalProtocol)
     if (!compatible.some(entry => entry.version === version)) throw new Error('没有找到终端进程的登记')
     for (const host of lost) this.hosts.delete(host.endpoint.path)
-    await Promise.all(compatible.map((entry) => {
+    let current: Promise<void> | undefined
+    for (const entry of compatible) {
       const existing = this.hosts.get(entry.path)
-      if (!existing || existing.disconnected) return this.connect(entry)
-      return existing.connection.ready
-    }))
+      const host = existing && !existing.disconnected ? existing : this.connect(entry)
+      if (entry.version === version) {
+        current = host.connection.ready.then(() => { host.connecting = false })
+      } else if (host !== existing) {
+        this.observePrevious(host)
+      }
+    }
+    await current
     if (!this.disposed && lost.length) this.publish()
+  }
+
+  private observePrevious(host: Host) {
+    // A suspended process can accept a socket without ever answering hello. Retry only that handshake.
+    const timer = setTimeout(() => host.connection.dispose(), reconnectMs)
+    void host.connection.ready.then(() => {
+      host.connecting = false
+    }, (error) => {
+      if (!this.disposed) this.options.report(error)
+    }).finally(() => clearTimeout(timer))
   }
 
   getSnapshot() { return this.snapshot }
@@ -183,7 +198,11 @@ export class TerminalLink {
 
   private async broadcast(command: Extract<TerminalCommand, { type: 'tabs' | 'palette' }>) {
     const connected = [...this.hosts.values()].filter(host => !host.disconnected && !host.retiring)
-    await Promise.all(connected.map(host => host.connection.request(command)))
+    await Promise.all(connected.map((host) => {
+      const request = host.connection.request(command)
+      if (!host.connecting) return request
+      void request.catch(this.options.report)
+    }))
   }
 
   setPalette(palette: Palette) {

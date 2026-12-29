@@ -4,7 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { guardClient, type Context } from '@openatelier/backend-core-guard'
 import type { Shadow } from '../src/host/screen.ts'
 import type { openShell } from '../src/host/shell.ts'
-import { listenTerminal, openTerminalLink } from '../src/link/index.ts'
+import { listenTerminal } from '../src/host/listener.ts'
+import { openTerminalLink } from '../src/link/index.ts'
 import { palette } from './screen-helpers.ts'
 
 export function options(root: string, id: string) {

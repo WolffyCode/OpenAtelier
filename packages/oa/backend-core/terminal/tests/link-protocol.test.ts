@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect } from 'node:net'
-import { createInterface } from 'node:readline'
+import { readLines } from '@openatelier/backend-core-guard'
 import test from 'node:test'
 import { readEndpoints } from '../src/host/records.ts'
 import { terminalProtocol, type TerminalCommand, type TerminalDown, type TerminalReply } from '../src/protocol.ts'
@@ -19,7 +19,7 @@ test('hello precedes traffic, hidden IDs stay routable and successful input send
   const socket = connect(endpoint.path)
   t.after(() => { socket.destroy() })
   const frames: TerminalReply[] = []
-  createInterface({ input: socket }).on('line', line => frames.push(JSON.parse(line)))
+  readLines(socket, line => frames.push(JSON.parse(line)))
   function send(seq: number, command: TerminalCommand) {
     socket.write(JSON.stringify({ seq, command }) + '\n')
   }
@@ -75,17 +75,20 @@ test('a shell that fails during startup ends the live stream with the same reaso
   const app = await linkFixture(t)
   const link = await app.open('one', ['early'])
   const viewOptions = app.options('early')
-  writeFileSync(join(app.root, '.zshrc'), 'while [[ ! -f go ]]; do sleep 0.05; done\nexit 1\n')
+  writeFileSync(join(app.root, '.zshrc'), 'while [[ ! -f go ]]; do sleep 0.05; done\nprint -u2 "第 3 行：找不到 foo.zsh"\nexit 1\n')
   await link.create(viewOptions)
   const frames: TerminalDown[] = []
   const view = await link.attach('early', frame => frames.push(frame))
   writeFileSync(join(viewOptions.cwd, 'go'), '')
   const error = await view.done
   assert.match(String(error), /退出码 1/)
-  assert.ok(frames.some(frame => frame.type === 'screen' && frame.text === error?.message))
+  const final = frames.findLast(frame => frame.type === 'screen')
+  assert.ok(final && error)
+  assert.match(final.text, /第 3 行：找不到 foo\.zsh[\s\S]*退出码 1/)
+  assert.ok(final.text.includes(error.message))
   const restored: TerminalDown[] = []
   await link.attach('early', frame => restored.push(frame))
-  assert.ok(restored.some(frame => frame.type === 'screen' && frame.text === error?.message))
+  assert.deepEqual(restored[0], final)
 })
 
 test('discovery skips a live record for a different protocol without contacting its socket', async (t) => {
