@@ -35,7 +35,7 @@ export function mount() {
   } }
 }
 
-/** Run in a blank browser viewport, e.g. 890 by 456. Throws on the first failed interaction. */
+/** Throws on the first failed interaction. The page must be blank and 890 by 456. */
 export function verify() {
   const view = mount()
   function expect(actual: unknown, expected: unknown) {

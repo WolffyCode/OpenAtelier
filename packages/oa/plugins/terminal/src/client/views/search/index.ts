@@ -114,8 +114,9 @@ export class TerminalSearch {
   }
 
   private close() {
-    this.dispose()
+    // Before the field goes, or the focus would leave the terminal for a moment.
     this.view.terminal.focus()
+    this.dispose()
   }
 
   dispose() {

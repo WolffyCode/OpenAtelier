@@ -16,24 +16,26 @@ function checkBundle(root, app) {
   const local = browserEntries.map(name => 'lib/' + name + '.js')
   const modules = ['contracts/plugin/lib', 'frontend/plugin-kernel/lib', 'plugins/chat/lib/client/plugin',
     'contracts/backend/lib', 'frontend/backend-client/lib', 'plugins/chat/lib/client/model',
-    'plugins/chat/lib/client/views', 'frontend/ui-base/lib', 'frontend/card/lib', 'frontend/canvas/lib', 'frontend/shell/lib']
+    'plugins/chat/lib/client/views', 'frontend/ui-base/lib', 'frontend/card/lib', 'frontend/canvas/lib', 'frontend/shell/lib',
+    'plugins/terminal/lib/client/plugin', 'plugins/terminal/lib/client/model', 'plugins/terminal/lib/client/views']
   const external = ['contracts/backend/node_modules/zod', 'frontend/shell/node_modules/fuzzysort',
-    'frontend/shell/node_modules/pinyin-pro'].map(dir => realpathSync(join(root, dir)))
+    'frontend/shell/node_modules/pinyin-pro', ...['xterm', 'addon-webgl', 'addon-web-links'].map(name =>
+      'plugins/terminal/node_modules/@xterm/' + name)].map(dir => realpathSync(join(root, dir)))
   for (const dir of external) assert(dir.startsWith(join(root, 'node_modules/.pnpm') + sep))
   const roots = [...modules.map(dir => join(root, dir)), ...external]
   const inputs = new Set()
-  const manifest = join(root, 'plugins/chat/lib/manifest.js')
+  const manifests = ['chat', 'terminal'].map(name => join(root, 'plugins', name, 'lib/manifest.js'))
   for (const name of files) {
     const path = resolve(app, name)
     assert.equal(realpathSync(path), path)
-    assert(path === manifest || local.includes(name) || roots.some(dir => path.startsWith(dir + sep)), 'Unexpected browser input: ' + name)
+    assert(manifests.includes(path) || local.includes(name) || roots.some(dir => path.startsWith(dir + sep)), 'Unexpected browser input: ' + name)
     assert.equal(statSync(path).size, meta.inputs[name].bytes, 'Stale browser input: ' + name)
     for (const edge of meta.inputs[name].imports) {
       assert(!edge.external && Object.hasOwn(meta.inputs, edge.path), 'Unbundled dependency: ' + edge.path)
     }
     inputs.add(path)
   }
-  assert(inputs.has(manifest), 'Missing chat manifest')
+  for (const manifest of manifests) assert(inputs.has(manifest), 'Missing plugin manifest: ' + manifest)
   for (const file of local) assert(inputs.has(join(app, file)), 'Missing browser entry: ' + file)
   for (const dir of modules) assert(inputs.has(join(root, dir, 'index.js')), 'Missing public entry: ' + dir)
   for (const file of ['styles.js', 'surfaces.js']) {

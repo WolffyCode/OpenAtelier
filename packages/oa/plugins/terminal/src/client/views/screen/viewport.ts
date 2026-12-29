@@ -53,6 +53,10 @@ export class TerminalViewport {
     this.active?.screen.setDragging(false)
   }
 
+  focus() {
+    this.active?.screen.terminal.focus()
+  }
+
   private release() {
     const active = this.active
     if (!active) return
