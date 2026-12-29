@@ -71,13 +71,14 @@ export function remoteError(error: unknown): RemoteError {
   try {
     // Reuse the same projection for repeated errors so JSON still detects cycles.
     const records = new Map<object, object>()
-    const encoded = JSON.stringify(error, (key, value) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-      if (records.has(value)) return records.get(value)
-      const native = value === error || value instanceof Error
-      if (!native && key !== 'cause' && !(typeof value.message === 'string' && 'stack' in value)) return value
-      const record = native ? { ...fields(value), ...identity(value) } : fields(value)
-      records.set(value, record)
+    const root = error instanceof Error ? error : { ...error, ...identity(error) }
+    const encoded = JSON.stringify(root, function (key, value) {
+      // JSON calls toJSON before the replacer. Only the original object identifies a stack trace.
+      const original = this[key]
+      if (!(original instanceof Error)) return value
+      if (records.has(original)) return records.get(original)
+      const record = { ...fields(original), ...identity(original) }
+      records.set(original, record)
       return record
     })
     return JSON.parse(encoded) as RemoteError

@@ -22,8 +22,8 @@ async function fixture(t: TestContext, declared = false) {
     received: [] as Json[], output: undefined as Parameters<Open<Json, Json, Json>>[1] | undefined,
   }
   const bindings: Binding[] = [
-    { api: { ...schema, id: call, type: 'call' }, kind: 'own', call: () => state.version },
-    { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', source: () => ({
+    { api: { ...schema, id: call, type: 'call' }, kind: 'own', handle: () => state.version },
+    { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', handle: () => ({
       getSnapshot() { state.reads++; return state.version },
       subscribe(changed, failed) {
         state.fail = () => failed(error)
@@ -33,7 +33,7 @@ async function fixture(t: TestContext, declared = false) {
         return () => { state.cancelled++ }
       },
     }) },
-    { api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex', open(_, out) {
+    { api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex', handle(_, out) {
       state.output = out
       return {
         receive(value) { state.received.push(value); out.send(value) },
@@ -172,7 +172,7 @@ test('the three built-in declarations and their bindings share one entry each', 
 test('startup reports the conflicting identifier for duplicate implementations or declarations', async (t) => {
   const dataRoot = realpathSync(mkdtempSync('/tmp/oa-binding-'))
   t.after(() => rmSync(dataRoot, { force: true, recursive: true }))
-  const binding = (id: string): Binding => ({ api: { ...schema, id, type: 'call' }, kind: 'own', call: () => 42 })
+  const binding = (id: string): Binding => ({ api: { ...schema, id, type: 'call' }, kind: 'own', handle: () => 42 })
   for (const entries of [[binding(call), binding(call)], [binding(methods.saveLayout)], [binding('oa:plugins.list')]]) {
     const id = entries[0]!.api.id
     await assert.rejects(async () => {

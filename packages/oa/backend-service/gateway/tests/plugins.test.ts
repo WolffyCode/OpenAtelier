@@ -51,7 +51,7 @@ test('the CLI and page use one instance, lifecycle stream and validated handlers
   const changes = 'oa:user.demo.stream'
   const bad = 'oa:user.demo.bad'
   const owner = stage('demo', {
-    apis: [action(count), action(changes, true), action(bad)],
+    apis: [{ ...action(count), command: ['demo', 'counter'] }, action(changes, true), action(bad)],
     permissions: ['oa:backend.run', count, changes, bad],
   }, `let value=0; export default {
     '${count}': () => ++value,
@@ -88,13 +88,13 @@ test('a backend receives only explicitly granted API results, never administrati
   const result = 'oa:user.reader.result'
   const read = stage('reader', {
     permissions: ['oa:backend.run', result, 'oa:app.read'],
-    apis: [action(result)],
+    apis: [{ ...action(result), command: ['reader', 'result'] }],
   }, `export default { '${result}': async (_,ctx) => {
     const summary=await ctx.invoke('${apiIds.bootstrap}',{})
-    let total=summary.providers.length
+    let total=summary.workspace.id==='work' && summary.status==='oa:ready' && !('providers' in summary) ? 1 : 0
     for(const name of ['${apiIds.disable}','${apiIds.history}']) {
       try { await ctx.invoke(name,name==='oa:plugins.disable'?{id:'oa:user.reader'}:{}) }
-      catch(e) { if (e.message==='oa:error.forbidden') total++ }
+      catch(e) { if (e.code==='oa:error.forbidden' && e.message==='Access denied') total++ }
     }
     return total
   } }`)
@@ -128,7 +128,7 @@ test('disabling a caller releases its idle public feed without waiting for anoth
   let releases = 0
   const f = await setup(t, root, [{
     kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
-    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { releases++ } }),
+    handle: () => ({ getSnapshot: () => 42, subscribe: () => () => { releases++ } }),
   }])
   await install(listener)
   const { plugins } = await f.connect()
@@ -152,7 +152,7 @@ test('revocation releases the caller subscription before its plugin process star
   const changes = 'oa:sample.changes'
   const access = new Access(fake().backend, [{
     kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
-    source: () => ({ getSnapshot: () => 42, subscribe: () => () => { events.push('released') } }),
+    handle: () => ({ getSnapshot: () => 42, subscribe: () => () => { events.push('released') } }),
   }])
   const service = await pluginService(root, [], access, async ({ service }) => ({
     invoke: async () => assert.fail('unexpected invocation'),
@@ -183,10 +183,10 @@ for (const mode of ['disable', 'uninstall', 'dependency']) {
     const received: unknown[] = []
     const f = await setup(t, root, [{
       api: { ...action(feed), type: 'subscribe', permission }, kind: 'feed',
-      source: () => ({ getSnapshot: () => 7, subscribe: () => () => { cancelled++ } }),
+      handle: () => ({ getSnapshot: () => 7, subscribe: () => () => { cancelled++ } }),
     }, {
       api: { ...action(duplex), type: 'duplex', permission }, kind: 'duplex',
-      open: () => ({ receive(value) { received.push(value) }, closed() { closed++ } }),
+      handle: () => ({ receive(value) { received.push(value) }, closed() { closed++ } }),
     }])
     await install(base)
     await install(pluginId)

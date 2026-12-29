@@ -233,9 +233,10 @@ test('nested error stacks never cross the boundary, while ordinary stack data su
   const business = { stack: ['first', 'second'], nested: { stack: 'native data' } }
   const nested = Object.assign(new TypeError('inner'), { code: 'INNER' })
   Object.defineProperty(nested, 'stack', { enumerable: true, value: marker })
-  const cause = { code: 'WRAPPER', stack: marker, cause: nested }
+  const cause = { code: 'WRAPPER', stack: 'wrapper data', cause: nested }
+  const record = Object.assign(new Error('record'), { stack: marker, code: 'DETAIL' })
   const failure = Object.assign(new Error('failure', { cause }), {
-    stack: marker, diagnostics: [{ message: 'record', stack: marker, code: 'DETAIL' }, { child: nested }], business,
+    stack: marker, diagnostics: [record, { child: nested }, { message: 'data', stack: ['item'] }], business,
   })
   const config = fixture(`async (mode,ctx) => {
     if (mode === 'success') return ctx.invoke('success')
@@ -257,7 +258,9 @@ test('nested error stacks never cross the boundary, while ordinary stack data su
     return source
   }
   const inner = { name: 'TypeError', message: 'inner', code: 'INNER' }
-  const expected = ['failure', { code: 'WRAPPER', cause: inner }, [{ message: 'record', code: 'DETAIL' }, { child: inner }], business]
+  const expected = ['failure', { code: 'WRAPPER', stack: 'wrapper data', cause: inner }, [
+    { name: 'Error', message: 'record', code: 'DETAIL' }, { child: inner }, { message: 'data', stack: ['item'] },
+  ], business]
   const worker = await launchPlugin(config)
   try {
     for (const mode of ['call', 'stream']) {

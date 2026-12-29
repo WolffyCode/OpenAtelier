@@ -23,7 +23,7 @@ test('domains observe the same saved tabs as the page and never treat unreadable
       return [{ kind: 'feed', api: {
         id: 'oa:sample.tabs', type: 'subscribe', permission: 'oa:agents.read', summary: 'test',
         input: { type: 'object' }, output: { type: 'integer' },
-      }, source: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }]
+      }, handle: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }]
     }])
     assert.deepEqual(assembled.capabilities.map(row => row.api.id), ['oa:sample.tabs'])
     const source = sources[0]!

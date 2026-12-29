@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import {
-  methods, type AgentSnapshotPayload, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
+  methods, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
 } from '@openatelier/contracts-backend'
+import { snapshot } from './snapshot.ts'
+export { snapshot } from './snapshot.ts'
 import { connectBackend } from '@openatelier/frontend-backend-client'
 import { startGateway, type Gateway } from '../src/index.ts'
 
@@ -12,18 +14,6 @@ export const a = '19a74bcd-dc05-425d-a5cd-c68a67ff4aa1'
 export const b = '28be9050-6553-4747-a8a9-5f49dbdcb1e4'
 export const text = '  dsh:demo 和 oa:demo\n'
 export const page = { limit: 40, projection: 'projected', wholeTurns: true, direction: 'tail' } as const
-
-export function snapshot(id: string): AgentSnapshotPayload {
-  return {
-    id, provider: 'codex', cwd: '/example', workspaceId: 'work', model: null, status: 'idle',
-    createdAt: '2026-01-01', updatedAt: '2026-01-01', lastUserMessageAt: null,
-    capabilities: {
-      supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: false,
-      supportsMcpServers: false, supportsReasoningStream: false, supportsToolInvocations: false,
-    },
-    currentModeId: null, availableModes: [], pendingPermissions: [], persistence: null, title: null, labels: {},
-  }
-}
 
 export function first(agentId: string): TimelineItem {
   return { kind: 'oa:snapshot', value: { requestId: 'ready', subscriptionId: 'native', agentIds: [agentId] } }

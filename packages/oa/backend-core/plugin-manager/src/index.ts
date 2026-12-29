@@ -62,16 +62,18 @@ function builtin(manifest: PluginManifest, kind: PluginRecord['kind']): PluginRe
 /** @param root Canonical data root held by the application's private lease.
  * @param official Trusted assembly entries, never parsed from user files.
  * @param launch Service-owned process launcher with a caller-bound gateway.
+ * @param apis Active business declarations from the same table as their implementations.
  * @returns A catalog and serialized lifecycle controls that never expose the registry files.
  */
-export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, extra: ApiDeclaration[] = []) {
-  const declarations = new Map<string, ApiDeclaration>()
-  for (const api of [...publicManifest.apis, ...extra]) {
-    const declared = declarations.get(api.id)
-    if (declared && declared !== api) throw new BackendError('oa:error.conflict', `能力声明冲突：${api.id}`)
-    declarations.set(api.id, api)
+export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, apis?: ApiDeclaration[]) {
+  const management = publicManifest.apis.filter(api => api.permission === 'oa:plugins.manage')
+  const declarations = apis ?? publicManifest.apis.filter(api => api.permission !== 'oa:plugins.manage')
+  const ids = new Set(management.map(api => api.id))
+  for (const api of declarations) {
+    if (ids.has(api.id)) throw new BackendError('oa:error.conflict', `能力声明冲突：${api.id}`)
+    ids.add(api.id)
   }
-  const core = { ...publicManifest, apis: [...declarations.values()] }
+  const core = { ...publicManifest, apis: [...declarations, ...management] }
   const store = openRegistry(root)
   const fixed = [builtin(core, 'public'), ...official.map(manifest => builtin(manifest, 'official'))]
   const peers = new Set<PluginFeed<PluginCatalog>>()
