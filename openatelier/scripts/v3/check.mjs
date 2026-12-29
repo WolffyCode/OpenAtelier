@@ -58,6 +58,7 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
+const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
 const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
@@ -153,11 +154,15 @@ const packages = {
     tests: [...nodeTests, contract, plugin],
     test,
   },
-  'frontend/ui-base': frontend(ui, [plugin]),
+  'frontend/ui-base': {
+    ...frontend(ui, [plugin]),
+    devDependencies: browserTests,
+    tests: [plugin, ...nodeTests, 'esbuild', 'playwright-core'],
+  },
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': {
     ...frontend(canvas, [contract, ui, card], true),
-    devDependencies: { esbuild: '0.25.12', 'playwright-core': '1.65.2' },
+    devDependencies: browserTests,
     tests: [contract, ui, card, ...nodeTests, 'vitest', 'esbuild', 'playwright-core'],
     test: 'vitest run --maxWorkers=2 && node --test --test-concurrency=1 tests/views/*.test.ts',
   },
@@ -207,7 +212,28 @@ const packages = {
     resolvers: [guard],
     test,
   },
-  'plugins/terminal': { name: terminalPlugin, empty: true },
+  'plugins/terminal': {
+    name: terminalPlugin,
+    dependencies: {
+      ...Object.fromEntries([contract, plugin, kernel, canvas, ui].map(name => [name, 'workspace:*'])),
+      '@xterm/addon-web-links': '0.12.0', '@xterm/addon-webgl': '0.19.0', '@xterm/xterm': '6.0.0',
+    },
+    devDependencies: { ...browserTests, '@types/pngjs': '6.0.5', pngjs: '7.0.0' },
+    imports: [contract, plugin, ui, '@xterm/addon-web-links', '@xterm/addon-webgl', '@xterm/xterm', '@xterm/xterm/css/xterm.css'],
+    types: [kernel, canvas],
+    tests: [...nodeTests, 'node:fs', 'node:http', 'node:module', 'node:os', 'node:path', 'node:url',
+      contract, plugin, ui, '@xterm/xterm', 'esbuild', 'playwright-core', 'pngjs'],
+    testTypes: [kernel, canvas],
+    // Tests serve the bundle through the web application's own static routes.
+    programs: { 'tests/browser.ts': 'pathToFileURL(entry).href' },
+    fixtures: ['claude-ask', 'claude-done', 'claude-work', 'dev', 'shell'].map(name => 'tests/fixtures/' + name + '.json'),
+    build: 'tsc -p tsconfig.json && node build.mjs',
+    test: 'node --test --test-concurrency=1 tests/model/*.test.ts tests/plugin/*.test.ts tests/views/*.test.ts',
+    exports: {
+      './manifest': { types: './lib/manifest.d.ts', default: './lib/manifest.js' },
+      './plugin': { types: './lib/client/plugin/index.d.ts', default: './lib/client/plugin/index.js' },
+    },
+  },
   [webDir]: {
     name: '@openatelier/web',
     dependencies: Object.fromEntries([bridge, layout, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat,
