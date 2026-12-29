@@ -84,6 +84,7 @@ const packages = {
     resolvers: [client, providerConfig, daemonControl],
     fixtures: ['tests/provider.mjs', 'tests/derived.mjs'],
     fileImports: {
+      'src/index.ts': [clientTypes],
       'src/providers.ts': ['@getpaseo/protocol/provider-manifest'],
       'src/worker.ts': ['@getpaseo/server', 'node:os'],
       'tests/derived.spec.ts': ['node:child_process'],

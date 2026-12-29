@@ -6,7 +6,7 @@
 
 The gateway supplies positional arguments for direct calls. The bridge uses the [capability table](../../contracts/backend/README.md) to select the native client method and returns its result unchanged. The caller supplies the creation intent, including provider, working directory and any retry identifiers. Paseo chooses defaults and decides whether a conversation can be resumed or a permission can be answered. Bootstrap returns the instance ID, status and default workspace; provider discovery is a separate request.
 
-The bridge never replays a call after losing its connection. A missing receipt does not establish whether the operation ran. Keep provider output and error details out of logs.
+On disconnect, submitted calls first surface the original native failure, including creation-specific errors. If the operation remains pending after the native promise handlers run, the connection failure ends the wait. Watches also end with the connection reason. The bridge never replays a call after losing its connection. A missing receipt does not establish whether the operation ran. Keep provider output and error details out of logs.
 
 ## Observations and shutdown
 

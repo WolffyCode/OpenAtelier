@@ -4,12 +4,16 @@ import type { PaseoConnection, PaseoRuntime } from '@openatelier/paseo-service-r
 export async function untilEnded<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
   signal.throwIfAborted()
   const ended = Promise.withResolvers<never>()
-  const abort = () => ended.reject(signal.reason)
+  // Paseo rejects submitted requests before reporting the disconnect, but the native
+  // promise chains still have to settle. Only an unanswered operation needs the fallback.
+  let fallback: ReturnType<typeof setImmediate> | undefined
+  const abort = () => { fallback = setImmediate(() => ended.reject(signal.reason)) }
   signal.addEventListener('abort', abort, { once: true })
   try {
     return await Promise.race([operation(), ended.promise])
   } finally {
     signal.removeEventListener('abort', abort)
+    if (fallback) clearImmediate(fallback)
   }
 }
 

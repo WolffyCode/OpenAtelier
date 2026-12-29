@@ -65,7 +65,7 @@ test('binding does not wait for startup, calls wait for a real connection and a 
   assert.equal(calls, 2)
 })
 
-test('a disconnected call settles even when the native operation never returns and is never replayed', async (t) => {
+test('a disconnected call settles even when the native operation never returns and is never replayed', { timeout: 2000 }, async (t) => {
   const life = new AbortController()
   const started = Promise.withResolvers<void>()
   let calls = 0
@@ -78,9 +78,15 @@ test('a disconnected call settles even when the native operation never returns a
   t.after(bridge.close)
   const pending = bridge.backend[methods.send]('id', 'text')
   await started.promise
-  const failure = Object.assign(new Error('connection lost'), { code: 'DAEMON_CONNECTION_LOST' })
+  const failure = Object.assign(new Error('connection lost'), { code: 'DAEMON_CONNECTION_LOST', serverId: 'local' })
   life.abort(failure)
-  await assert.rejects(pending, reason => reason === failure)
+  await assert.rejects(pending, (reason) => {
+    assert.equal(reason, failure)
+    assert.equal(reason.code, 'DAEMON_CONNECTION_LOST')
+    assert.equal(reason.message, 'connection lost')
+    assert.equal(reason.serverId, 'local')
+    return true
+  })
   assert.equal(calls, 1)
 })
 
