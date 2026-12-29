@@ -16,7 +16,7 @@ function block(rect: WorldRect, cls: string) {
   return svg('rect', { class: cls, x: rect.x, y: rect.y, width: rect.w, height: rect.h })
 }
 
-export function overlays(stage: HTMLElement, reveal: (id: string) => void) {
+export function overlays(stage: HTMLElement, reveal: (id: string) => void, follows: () => boolean) {
   const dots = element('div', 'edge-layer')
   const map = element('div', 'map-minimap')
   const plan = svg('svg', { class: 'map-map' })
@@ -59,6 +59,9 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void) {
       fade = window.setTimeout(() => map.remove(), 300)
     }, 1000)
   }
+  function follow(...moving: Parameters<typeof show>) {
+    if (follows()) show(...moving)
+  }
   function marks(canvas: CanvasRecord, geo: Geometry, area: AreaSize, labels: Map<string, TabLabel>) {
     const cards: MarkedCard[] = []
     if (!canvas.cards.some(card => card.maximized)) {
@@ -94,7 +97,7 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void) {
       return button
     }))
   }
-  return { show, marks, dispose() {
+  return { show, follow, marks, dispose() {
     clearTimeout(rest)
     clearTimeout(fade)
     popup?.()

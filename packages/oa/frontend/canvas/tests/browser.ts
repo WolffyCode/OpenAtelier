@@ -21,9 +21,10 @@ export interface Box extends Point { width: number; height: number }
 
 /**
  * Open an empty page with the canvas mounted in it.
+ * @param options.isMinimapFollowing - whether the shell wants the minimap during a drag.
  * @param options.hasManualClock - timers wait for `page.clock`; animations keep running.
  */
-export async function openCanvas({ hasManualClock = false } = {}) {
+export async function openCanvas({ isMinimapFollowing = false, hasManualClock = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const errors: Error[] = []
   page.on('pageerror', error => errors.push(error))
@@ -34,7 +35,7 @@ export async function openCanvas({ hasManualClock = false } = {}) {
   await page.route(ADDRESS, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><body>' }))
   await page.goto(ADDRESS)
   await page.addScriptTag({ content: script })
-  await page.evaluate(() => { window.openScene() })
+  await page.evaluate((follows) => { window.openScene(follows) }, isMinimapFollowing)
 
   const box = async (selector: string): Promise<Box> => {
     const found = await page.locator(selector).first().boundingBox()

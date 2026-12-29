@@ -1,6 +1,7 @@
 import { confirm, element as el, icon, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { inMode, type CanvasMode } from '@openatelier/frontend-canvas'
 import { active, factory, updateBoard, type Layout, type Board, type Design } from './layout.ts'
+import { CROSS_CUT_PX, SIDE_CUT_PX } from './bar-grid.ts'
 import { idsOn, type BarLayout } from './bar-layout.ts'
 import { button, square, type Panels } from './panel.ts'
 import { settingsNav, type SettingsHost } from './settings-nav.ts'
@@ -42,8 +43,8 @@ export async function changeMode(host: DesignHost, id: string | undefined, mode:
   const bars = appearance(item, doc)
   const shown = (edge: 'left' | 'right' | 'bottom') => !item.hidden && !!idsOn(bars[edge]).length
   const area = {
-    width: Math.max(1, innerWidth - (shown('left') ? 40 : 0) - (shown('right') ? 40 : 0)),
-    height: Math.max(1, innerHeight - 38 - (shown('bottom') ? 38 : 0)),
+    width: Math.max(1, innerWidth - (shown('left') ? SIDE_CUT_PX : 0) - (shown('right') ? SIDE_CUT_PX : 0)),
+    height: Math.max(1, innerHeight - CROSS_CUT_PX - (shown('bottom') ? CROSS_CUT_PX : 0)),
   }
   const next = inMode({ ...canvas, mode }, area)
   const displaced = canvas.cards.filter((card, i) => {
