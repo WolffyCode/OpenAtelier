@@ -12,6 +12,8 @@ interface Slot {
   session: Session
   saved: boolean
   timer?: NodeJS.Timeout
+  /** Runs until a viewer comes. Its tab may have been closed before the shell was up, and then nothing else ends it. */
+  unseen?: NodeJS.Timeout
   closing?: Promise<void>
 }
 
@@ -83,6 +85,18 @@ export class Registry {
     return slot.session
   }
 
+  /** The session, for a viewer that is about to attach. */
+  view(id: string) {
+    const session = this.get(id, true)
+    clearTimeout(this.slots.get(id)!.unseen)
+    return session
+  }
+
+  private abandon(id: string) {
+    // Without a known layout the tab may exist. A tab that cannot be saved is still seen by its page.
+    if (this.tabs && !this.slots.get(id)?.saved) this.finish(id)
+  }
+
   async create(options: TerminalCreate, full: boolean) {
     const { id } = options
     const prior = this.slots.get(id)
@@ -95,7 +109,7 @@ export class Registry {
         if (slot?.timer && slot.session.info.state !== 'running') return this.finish(id)
         this.changed(this.snapshot())
       })
-      this.slots.set(id, { session, saved: this.tabs?.has(id) ?? false })
+      this.slots.set(id, { session, saved: this.tabs?.has(id) ?? false, unseen: setTimeout(() => this.abandon(id), undoMs) })
       this.changed(this.snapshot())
     }
     const session = this.get(id, true)
@@ -127,6 +141,7 @@ export class Registry {
     const slot = this.slots.get(id)
     if (!slot) return
     if (slot.closing) return slot.closing
+    clearTimeout(slot.unseen)
     clearTimeout(slot.timer)
     delete slot.timer
     const shutdown = automatic ? this.retire(slot.session) : slot.session.close().catch((error) => {

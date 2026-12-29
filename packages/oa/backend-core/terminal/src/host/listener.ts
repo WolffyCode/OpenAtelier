@@ -99,7 +99,7 @@ class Peer {
       case 'rename': return this.registry.get(command.id).rename(command.title)
       case 'attach': {
         const { id } = command
-        const session = this.registry.get(id, true)
+        const session = this.registry.view(id)
         const attachment = await session.attach(message => this.send({ type: 'frame', stream: seq, message }))
         if (attachment) this.streams.set(seq, { session, attachment })
         if (this.socket.destroyed || session.info.state !== 'running') this.end(seq, session)
