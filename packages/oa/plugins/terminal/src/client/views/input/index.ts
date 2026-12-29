@@ -1,6 +1,7 @@
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { Terminal } from '@xterm/xterm'
 import type { TerminalScreen } from '../screen/index.ts'
+import { optionSequence } from './option.ts'
 import { observeImeCommits } from './ime.ts'
 
 interface InputCommands {
@@ -29,7 +30,15 @@ function keyboard(terminal: Terminal, commands: InputCommands, copy: () => void)
   }
   return (event: KeyboardEvent) => {
     if (event.metaKey && event.shiftKey) return false
-    if (event.type !== 'keydown' || event.isComposing || event.ctrlKey || event.altKey) return true
+    if (event.type !== 'keydown' || event.isComposing) return true
+    if (event.altKey && !event.metaKey) {
+      const sequence = optionSequence(event)
+      if (!sequence) return true
+      event.preventDefault()
+      terminal.input(sequence, true)
+      return false
+    }
+    if (event.ctrlKey || event.altKey) return true
     if (!event.metaKey) {
       if (!event.shiftKey || event.key !== 'Enter') return true
       event.preventDefault()
@@ -63,12 +72,12 @@ async function paste(terminal: Terminal, text: string, commands: InputCommands, 
  * @returns Subscriptions owned by the surface.
  */
 export function attachInput(view: TerminalScreen, commands: InputCommands) {
-  const { terminal, element } = view
+  const { terminal } = view
+  const element = terminal.element!
   const lifetime = new AbortController()
   const { signal } = lifetime
-  const ime = observeImeCommits(terminal, element)
+  const ime = observeImeCommits(terminal, signal)
   const bytes = terminal.onBinary(data => commands.onBytes(data))
-  terminal.options.macOptionIsMeta = true
   const links = new WebLinksAddon(openLink)
   terminal.loadAddon(links)
   terminal.options.linkHandler = { activate: openLink }
@@ -76,11 +85,18 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
     const text = terminal.getSelection()
     if (text) void navigator.clipboard.writeText(text).catch(() => commands.notify('没有复制成功'))
   }
-  const finishSelection = () => { if (commands.copyOnSelect()) copy() }
-  terminal.element!.addEventListener('mousedown', (event) => {
-    if (event.button === 0) window.addEventListener('mouseup', finishSelection, { once: true, signal })
+  let release: MouseEvent | undefined
+  const rememberRelease = (event: MouseEvent) => { release = event }
+  element.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return
+    document.addEventListener('mouseup', rememberRelease, { capture: true, once: true, signal })
   }, { capture: true, signal })
-  terminal.attachCustomKeyEventHandler(keyboard(terminal, commands, copy))
+  const selection = terminal.onSelectionChange(() => {
+    // xterm announces a completed mouse selection during mouseup. A later programmatic selection has no active event.
+    if (release?.eventPhase === Event.BUBBLING_PHASE && commands.copyOnSelect()) copy()
+  })
+  const handleKey = keyboard(terminal, commands, copy)
+  terminal.attachCustomKeyEventHandler(event => ime(event) && handleKey(event))
   element.addEventListener('paste', (event) => {
     const text = event.clipboardData?.getData('text/plain')
     if (!text) return
@@ -90,8 +106,9 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
   }, { capture: true, signal })
   return {
     dispose() {
+      terminal.blur()
       lifetime.abort()
-      ime.dispose()
+      selection.dispose()
       bytes.dispose()
       links.dispose()
       terminal.options.linkHandler = null

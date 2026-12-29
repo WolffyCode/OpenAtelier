@@ -70,24 +70,36 @@ test('IME preedit, commit and blur deliver only the text Chromium commits', asyn
   assert.deepEqual(await messages(page), ['你好', 'zhong'].map(text => ({ type: 'text', text })))
 })
 
-test('Shift+Enter is distinct from Return; Ctrl, Option and canvas keys stay independent', async (t) => {
+test('Shift+Enter, Return, Ctrl and terminal commands are distinct', async (t) => {
   const page = await setup(t)
-  for (const key of ['Shift+Enter', 'Enter', 'Control+c', 'Control+a', 'Alt+b', 'Alt+f', 'Meta+k', 'Meta+f']) {
-    await page.keyboard.press(key)
-  }
-  const result = await page.evaluate(() => {
-    const textarea = window.screenView.terminal.textarea!
-    const keys = ['KeyD', 'KeyT', 'KeyR', 'KeyW', 'KeyF', 'KeyK', 'KeyC', 'KeyV', 'Equal', 'Minus', 'Digit0', 'Enter']
-    const before = window.inputLog.sent.length
-    let bubbled = 0
-    document.addEventListener('keydown', (event) => { if (!event.defaultPrevented) bubbled++ })
-    for (const code of keys) {
-      textarea.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, metaKey: true, shiftKey: true, bubbles: true, cancelable: true }))
-    }
-    return { ...window.inputLog, before, bubbled }
+  for (const key of ['Shift+Enter', 'Enter', 'Control+c', 'Control+a', 'Meta+k', 'Meta+f']) await page.keyboard.press(key)
+  const result = await page.evaluate(() => window.inputLog)
+  assert.deepEqual(result.sent, ['\n', '\r', '\x03', '\x01'].map(text => ({ type: 'text', text })))
+  assert.deepEqual([result.clear, result.find], [1, 1])
+})
+
+test('real canvas shortcuts reach the document uncancelled, including Option and arrows', async (t) => {
+  const page = await setup(t)
+  const keys = ['KeyD', 'KeyT', 'KeyR', 'KeyW', 'KeyF', 'KeyK', 'KeyC', 'KeyV', 'Equal', 'Minus', 'Digit0', 'Enter',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Tab', 'Escape', 'Space']
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    document.addEventListener('keydown', (event) => {
+      if (event.isTrusted && event.metaKey && event.shiftKey && !event.defaultPrevented && !event.code.match(/Shift|Meta|Alt/)) {
+        seen.push((event.altKey ? 'Alt+' : '') + event.code)
+      }
+    })
   })
-  assert.deepEqual(result.sent, ['\n', '\r', '\x03', '\x01', '\x1bb', '\x1bf'].map(text => ({ type: 'text', text })))
-  assert.deepEqual([result.before, result.bubbled, result.clear, result.find, result.overrides.length], [6, 12, 1, 1, 0])
+  for (const code of [...keys, 'Alt+KeyW', 'Alt+KeyT']) {
+    await page.evaluate(() => window.screenView.terminal.focus())
+    await page.keyboard.press('Meta+Shift+' + code)
+  }
+  assert.deepEqual(await page.evaluate(() => Reflect.get(window, 'seen')), [...keys, 'Alt+KeyW', 'Alt+KeyT'])
+  const result = await page.evaluate(() => window.inputLog)
+  assert.deepEqual(result.sent, [])
+  assert.deepEqual(result.delegated, [])
+  assert.deepEqual([result.clear, result.find, result.overrides.length, result.copied.length], [0, 0, 0, 0])
 })
 
 test('copy on selection and explicit copy preserve Unicode text, paste arrives as one item', async (t) => {
@@ -186,7 +198,7 @@ test('font size 8 to 32 and back, boundaries and reset only affect the focused t
   assert.equal(await page.evaluate(() => window.inputLog.overrides.at(-1)), null)
 })
 
-for (const leaving of ['hidden tab', 'detached tab', 'other application', 'resume composition', 'cancel']) {
+for (const leaving of ['hidden tab', 'detached tab', 'cancel']) {
   test('IME: ' + leaving, async (t) => {
     const page = await setup(t)
     const session = await page.context().newCDPSession(page)
@@ -197,33 +209,20 @@ for (const leaving of ['hidden tab', 'detached tab', 'other application', 'resum
       await page.evaluate(() => { window.screenView.element.hidden = true })
     } else if (leaving === 'detached tab') {
       await page.evaluate(() => window.unmountInput())
-    } else if (leaving === 'other application') {
-      await page.evaluate(() => {
-        window.screenView.terminal.textarea!.dispatchEvent(new FocusEvent('blur'))
-        window.dispatchEvent(new FocusEvent('blur'))
-        window.dispatchEvent(new FocusEvent('focus'))
-      })
-    } else if (leaving === 'resume composition') {
-      await page.evaluate(() => {
-        window.dispatchEvent(new FocusEvent('blur'))
-        window.dispatchEvent(new FocusEvent('focus'))
-      })
-      await session.send('Input.insertText', { text: '拼' })
     } else {
       await compose('')
       await page.evaluate(() => window.screenView.terminal.blur())
     }
     await page.evaluate(async () => { await window.nextFrame(); await window.nextFrame() })
-    const expected = leaving === 'resume composition' ? '拼' : 'pin'
-    assert.deepEqual(await messages(page), leaving === 'cancel' ? [] : [{ type: 'text', text: expected }])
+    assert.deepEqual(await messages(page), leaving === 'cancel' ? [] : [{ type: 'text', text: 'pin' }])
   })
 }
 
 
 test('strip C0, DEL and C1 controls in both paste modes without stripping tabs or line breaks', async (t) => {
   const page = await setup(t)
-  const text = 'A\t中\x00\x03\x07\x1b[201~\nB\rC\x7f\x9b201~\x9f'
-  const clean = 'A\t中[201~\rB\rC201~'
+  const text = '👩🏽‍💻e\u0301A\t中\x00\x03\x07\x1b[201~\nB\rC\x7f\x9b201~\x9f'
+  const clean = '👩🏽‍💻e\u0301A\t中[201~\rB\rC201~'
   await page.evaluate(() => { window.inputLog.accept = true })
   await paste(page, text)
   await page.evaluate(() => window.screenView.output('\x1b[?2004h'))
@@ -257,3 +256,191 @@ test('clipboard failures report Chinese messages without raw exception text', as
   await paste(page, 'abc')
   assert.deepEqual(await page.evaluate(() => window.inputLog.alerts), ['没有复制成功', '没有粘贴成功'])
 })
+
+for (const mode of ['1000', '1002', '1003', '1000;1006']) {
+  test(`mode ${mode}: a click reports the mouse without copying a search result`, async (t) => {
+    const page = await setup(t, `hello world\x1b[?${mode}h`)
+    await page.keyboard.press('Meta+f')
+    await page.locator('[role=search] input').fill('hello')
+    assert.equal(await page.evaluate(() => window.screenView.terminal.getSelection()), 'hello')
+    await page.mouse.click(125, 10)
+    const log = await page.evaluate(() => window.inputLog)
+    assert.deepEqual(log.copied, [])
+    if (mode.includes('1006')) {
+      assert.deepEqual(log.sent, ['\x1b[<0;18;1M', '\x1b[<0;18;1m'].map(text => ({ type: 'text', text })))
+    } else {
+      assert.deepEqual(log.sent.slice(-2), ['\x1b[M 2!', '\x1b[M#2!'].map(bytes => ({ type: 'bytes', bytes })))
+    }
+  })
+}
+
+test('program selection during a press does not copy; double and triple clicks select word and line', async (t) => {
+  const page = await setup(t, 'hello world')
+  await page.mouse.move(125, 10)
+  await page.mouse.down()
+  await page.evaluate(() => window.screenView.terminal.select(0, 0, 5))
+  await page.mouse.up()
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), [])
+  await page.mouse.dblclick(60, 10)
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['world'])
+  await page.mouse.down({ clickCount: 3 })
+  await page.mouse.up({ clickCount: 3 })
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['world', 'hello world'])
+})
+
+test('pending paste cannot send before approval, after cancellation or after disposal', async (t) => {
+  const page = await setup(t)
+  await page.evaluate(() => { window.inputLog.defer = true })
+  await paste(page, 'a\nb')
+  assert.deepEqual(await messages(page), [])
+  await page.evaluate(() => window.pendingPaste!(false))
+  assert.deepEqual(await messages(page), [])
+  await paste(page, 'c\nd')
+  // Detach just the input binding so the channel can still expose a late write.
+  await page.evaluate(() => { window.detachInput(); window.pendingPaste!(true) })
+  assert.deepEqual(await messages(page), [])
+})
+
+test('exactly eight MiB is accepted, one byte extra is rejected', async (t) => {
+  const page = await setup(t)
+  const max = 'x'.repeat(8 * 1024 * 1024)
+  await paste(page, max)
+  await paste(page, max + 'x')
+  const sizes = await page.evaluate(() => window.inputLog.sent.map(item => item.type === 'text' ? item.text.length : 0))
+  assert.deepEqual(sizes, [max.length])
+  assert.deepEqual(await page.evaluate(() => window.inputLog.alerts), ['内容太大，没有粘贴'])
+})
+
+test('Option sends the native symbol on either side, including composed accents', async (t) => {
+  const page = await setup(t)
+  const session = await page.context().newCDPSession(page)
+  for (const side of ['AltLeft', 'AltRight']) {
+    await page.keyboard.down(side)
+    const key = { modifiers: 1, code: 'KeyB', key: '∫', windowsVirtualKeyCode: 66 }
+    await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '∫', unmodifiedText: 'b' })
+    await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+    await page.keyboard.up(side)
+  }
+  const expected = ['∫', '∫']
+  for (const [code, accent, text] of [['KeyE', '´', 'é'], ['KeyN', '˜', 'ñ']] as const) {
+    const key = { code, windowsVirtualKeyCode: 229 }
+    await session.send('Input.dispatchKeyEvent', { ...key, type: 'rawKeyDown', key: 'Dead', modifiers: 1 })
+    await session.send('Input.imeSetComposition', { text: accent, selectionStart: 1, selectionEnd: 1 })
+    await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp', key: 'Dead', modifiers: 1 })
+    assert.deepEqual(await messages(page), expected.map(text => ({ type: 'text', text })))
+    const letter = code.slice(-1).toLowerCase()
+    await session.send('Input.dispatchKeyEvent', { ...key, type: 'rawKeyDown', key: letter })
+    await session.send('Input.insertText', { text })
+    await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp', key: letter })
+    expected.push(text)
+    await page.waitForFunction(length => window.inputLog.sent.length >= length, expected.length, { timeout: 1500 })
+  }
+  await page.keyboard.press('b')
+  assert.deepEqual(await messages(page), [...expected, 'b'].map(text => ({ type: 'text', text })))
+})
+
+test('Option navigation and function keys use iTerm2 modifiers', async (t) => {
+  const page = await setup(t)
+  const expected: string[] = []
+  for (const [key, text] of Object.entries({ Backspace: '\x7f', Enter: '\r', Escape: '\x1b', Tab: '\t', 'Control+Backspace': '\x1b[3;7~' })) {
+    await page.keyboard.press('Alt+' + key)
+    expected.push(text)
+  }
+  const keys = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'Home', 'End', 'Delete', 'PageUp', 'PageDown',
+    'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12']
+  const templates = ['1;A', '1;B', '1;C', '1;D', '1;H', '1;F', '3;~', '5;~', '6;~', '1;P', '1;Q', '1;R', '1;S',
+    '15;~', '17;~', '18;~', '19;~', '20;~', '21;~', '23;~', '24;~']
+  for (const [prefix, mod] of [['Alt+', 9], ['Alt+Shift+', 10], ['Alt+Control+', 13], ['Alt+Shift+Control+', 14]] as const) {
+    for (const [i, key] of keys.entries()) {
+      await page.keyboard.press(prefix + key)
+      expected.push('\x1b[' + templates[i]!.replace(';', ';' + mod))
+    }
+  }
+  assert.deepEqual(await messages(page), expected.map(text => ({ type: 'text', text })))
+})
+
+async function period(page: Page, follow: 'enter' | 'dot' | 'unmount' | 'native' | 'search') {
+  const session = await page.context().newCDPSession(page)
+  const key = { key: 'Process', code: 'Period', windowsVirtualKeyCode: 229 }
+  await session.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+  // Exercise insertText arriving after xterm's keydown task has already inspected the textarea.
+  if (follow !== 'native') await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 20)))
+  const text = follow === 'dot' ? '.' : '。'
+  const next = follow === 'enter'
+    ? { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }
+    : { key: '.', code: 'Period', windowsVirtualKeyCode: 190, text: '.' }
+  const events = [session.send('Input.insertText', { text }), session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })]
+  if (follow === 'enter' || follow === 'dot') {
+    events.push(session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...next }),
+      session.send('Input.dispatchKeyEvent', { ...next, type: 'keyUp', text: undefined }))
+  }
+  await Promise.all(events)
+  await session.detach()
+  await page.evaluate(async () => { await window.nextFrame(); await window.nextFrame() })
+}
+
+for (const next of ['enter', 'dot', 'unmount', 'native'] as const) {
+  test('IME 229 punctuation before ' + next, async (t) => {
+    const page = await setup(t)
+    const expected = next === 'dot' ? ['.', '.'] : next === 'enter' ? ['。', '\r'] : ['。']
+    for (let repeat = 0; repeat < 12; repeat++) {
+      if (next === 'unmount') await page.evaluate(() => {
+        if (!window.screenView.element.isConnected) window.mountInput()
+        document.addEventListener('input', () => queueMicrotask(() => window.unmountInput()), { once: true, capture: true })
+      })
+      await period(page, next)
+      const got = await page.evaluate(() => window.inputLog.sent.splice(0))
+      assert.deepEqual(got, expected.map(text => ({ type: 'text', text })))
+    }
+  })
+}
+
+test('search input keeps native paste and punctuation away from the terminal', async (t) => {
+  const page = await setup(t, '\x1b[?2004h')
+  await page.keyboard.press('Meta+f')
+  const input = page.locator('[role=search] input')
+  const accepted = await input.evaluate((field) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', '查找\n文字')
+    return field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  assert.ok(accepted)
+  // Synthetic paste events do not perform the browser's default insertion.
+  await page.keyboard.insertText('查找\n文字')
+  await period(page, 'search')
+  assert.equal(await input.inputValue(), '查找 文字。')
+  assert.deepEqual(await messages(page), [])
+  assert.equal(await page.evaluate(() => window.inputLog.prompts), 0)
+})
+
+for (const committed of [true, false]) {
+  test(`window focus round trip with ${committed ? 'committed' : 'pending'} composition`, async (t) => {
+    const page = await setup(t)
+    const session = await page.context().newCDPSession(page)
+    await page.evaluate(() => {
+      const events: string[] = []
+      Object.assign(window, { events })
+      const textarea = window.screenView.terminal.textarea!
+      textarea.addEventListener('compositionend', event => events.push('end:' + event.data))
+      window.addEventListener('blur', () => events.push('away'))
+      window.addEventListener('focus', () => events.push('back'))
+    })
+    await session.send('Input.imeSetComposition', { text: 'pin', selectionStart: 3, selectionEnd: 3 })
+    if (committed) await session.send('Input.insertText', { text: '拼' })
+    // A headless browser cannot switch macOS applications. Reproduce the focus events with the same active element.
+    await page.evaluate(() => {
+      const textarea = window.screenView.terminal.textarea!
+      textarea.dispatchEvent(new FocusEvent('blur'))
+      window.dispatchEvent(new FocusEvent('blur'))
+      window.dispatchEvent(new FocusEvent('focus'))
+      textarea.dispatchEvent(new FocusEvent('focus'))
+    })
+    if (!committed) await session.send('Input.insertText', { text: '拼' })
+    await page.evaluate(() => window.nextFrame())
+    await page.keyboard.press('a')
+    await page.evaluate(() => window.nextFrame())
+    const expected = committed ? ['end:拼', 'away', 'back'] : ['away', 'back', 'end:拼']
+    assert.deepEqual(await page.evaluate(() => Reflect.get(window, 'events')), expected)
+    assert.deepEqual(await messages(page), [{ type: 'text', text: '拼' }, { type: 'text', text: 'a' }])
+  })
+}
