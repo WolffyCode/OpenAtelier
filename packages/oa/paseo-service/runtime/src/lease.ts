@@ -1,6 +1,6 @@
 /** Files owned by a single application launch. Only the private IPC channel shares their identities. */
 import {
-  closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, type BigIntStats,
+  closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, type BigIntStats,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PaseoRuntimeError } from './api.ts'
@@ -37,6 +37,58 @@ function identity(stats: BigIntStats | undefined, kind: 'file' | 'directory' | '
  */
 export function secure(path: string, kind: 'file' | 'directory' | 'socket') {
   return identity(lstatSync(path, { bigint: true, throwIfNoEntry: false }), kind)
+}
+
+// Darwin's open(2) acquires the file lock before it returns the descriptor.
+const O_EXLOCK = 0x20
+const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString()
+
+export function openLock(path: string) {
+  if (process.platform !== 'darwin') throw new PaseoRuntimeError('oa:runtime.configuration')
+  const flags = constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK | O_EXLOCK
+  const fd = openSync(path, flags, 0o600)
+  try {
+    identity(fstatSync(fd, { bigint: true }), 'file')
+    return fd
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+}
+
+function occupied(root: string, path: string) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    identity(fstatSync(fd, { bigint: true }), 'file')
+    const { pid, startedAt } = JSON.parse(readFileSync(fd, 'utf8'))
+    return new PaseoRuntimeError('oa:runtime.occupied', `${root} 已由进程 ${pid} 占用，启动时间 ${startedAt}`)
+  } finally { closeSync(fd) }
+}
+
+/** A backend holds this descriptor independently of every daemon launch. */
+export function lockBackend(root: string) {
+  const path = join(root, 'backend.lock')
+  let fd: number
+  try {
+    fd = openLock(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EAGAIN') throw occupied(root, path)
+    throw error
+  }
+  try {
+    const contents = JSON.stringify({ pid: process.pid, startedAt })
+    writeFileSync(fd, contents)
+    ftruncateSync(fd, Buffer.byteLength(contents))
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    closeSync(fd)
+  }
 }
 
 /** @param path Previously unoccupied path.

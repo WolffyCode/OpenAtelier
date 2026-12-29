@@ -56,23 +56,23 @@ export function readConfiguration(input: unknown) {
       if (root === workspacePath || workspacePath.startsWith(root + sep)) throw new BackendError('oa:error.forbidden')
       if (guarded) checkProfileSeparation(root)
     })
-    if (guarded) {
-      if (lstatSync(join(dataRoot, 'paseo.lock'), { throwIfNoEntry: false }) ||
-          lstatSync(join(dataRoot, 'paseo', 'paseo.pid'), { throwIfNoEntry: false })) {
-        throw new BackendError('oa:error.conflict')
-      }
-    }
     const executablePath = options.executablePath.split(delimiter).map(resolveDirectory).join(delimiter)
     const overrides = readOverrides(options.providerSource, providers, [workspacePath, dataRoot])
     const home = join(dataRoot, 'home')
-    mkdirSync(home, { mode: 0o700, recursive: true })
-    privateDirectory(home)
+    if (lstatSync(home, { throwIfNoEntry: false })) privateDirectory(home)
     const config = { dataRoot, workspacePath, providers, environment: { HOME: home, PATH: executablePath } }
     return { config, overrides }
   } catch (error) {
     if (error instanceof BackendError) throw error
     throw new BackendError('oa:error.invalid')
   }
+}
+
+/** Provision the private home only after the backend holds the data-root lock. */
+export function prepareHome(config: Configuration) {
+  const home = join(config.dataRoot, 'home')
+  mkdirSync(home, { mode: 0o700, recursive: true })
+  privateDirectory(home)
 }
 
 /** Values kept by the backend core for a single application lifetime. */
