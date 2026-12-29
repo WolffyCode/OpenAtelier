@@ -191,6 +191,15 @@ importers:
         specifier: workspace:*
         version: link:../../contracts/plugin
 
+  frontend/browser-test:
+    devDependencies:
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
+      playwright-core:
+        specifier: 1.65.2
+        version: 1.65.2
+
   frontend/canvas:
     dependencies:
       '@openatelier/contracts-backend':
@@ -203,12 +212,9 @@ importers:
         specifier: workspace:*
         version: link:../ui-base
     devDependencies:
-      esbuild:
-        specifier: 0.25.12
-        version: 0.25.12
-      playwright-core:
-        specifier: 1.65.2
-        version: 1.65.2
+      '@openatelier/frontend-browser-test':
+        specifier: workspace:*
+        version: link:../browser-test
 
   frontend/card:
     dependencies:
@@ -258,12 +264,9 @@ importers:
         specifier: 3.29.5
         version: 3.29.5
     devDependencies:
-      esbuild:
-        specifier: 0.25.12
-        version: 0.25.12
-      playwright-core:
-        specifier: 1.65.2
-        version: 1.65.2
+      '@openatelier/frontend-browser-test':
+        specifier: workspace:*
+        version: link:../browser-test
 
   frontend/ui-base:
     dependencies:

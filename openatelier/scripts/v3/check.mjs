@@ -27,7 +27,7 @@ const configuration = '@openatelier/backend-core-configuration'
 const backendClient = '@openatelier/frontend-backend-client'
 const test = 'node --test --test-concurrency=2 tests/*.test.ts'
 /** Views are tested in the headless Chromium of playwright-core. */
-const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
+const browserTest = '@openatelier/frontend-browser-test'
 const viewTest = 'node --test --test-concurrency=1 tests/views/*.test.ts'
 const chat = '@openatelier/plugin-chat'
 const model = chat + '/model'
@@ -153,12 +153,19 @@ const packages = {
     tests: [...nodeTests, contract, plugin],
     test,
   },
+  'frontend/browser-test': {
+    name: browserTest,
+    devDependencies: { esbuild: '0.25.12', 'playwright-core': '1.65.2' },
+    imports: ['node:test', 'esbuild', 'playwright-core'],
+    tests: nodeTests,
+    test,
+  },
   'frontend/ui-base': frontend(ui, [plugin]),
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': {
     ...frontend(canvas, [contract, ui, card], true),
-    devDependencies: browserTests,
-    tests: [contract, ui, card, ...nodeTests, 'vitest', ...Object.keys(browserTests)],
+    devDependencies: { [browserTest]: 'workspace:*' },
+    tests: [contract, ui, card, ...nodeTests, 'vitest', browserTest],
     test: 'vitest run --maxWorkers=2 && ' + viewTest,
   },
   'frontend/plugin-kernel': {
@@ -168,8 +175,8 @@ const packages = {
   },
   'frontend/shell': {
     ...frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
-    devDependencies: browserTests,
-    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, ...Object.keys(browserTests)],
+    devDependencies: { [browserTest]: 'workspace:*' },
+    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, browserTest],
     test: test + ' && ' + viewTest,
   },
   'plugins/chat': {

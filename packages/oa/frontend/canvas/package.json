@@ -21,7 +21,6 @@
     "@openatelier/frontend-card": "workspace:*"
   },
   "devDependencies": {
-    "esbuild": "0.25.12",
-    "playwright-core": "1.65.2"
+    "@openatelier/frontend-browser-test": "workspace:*"
   }
 }
