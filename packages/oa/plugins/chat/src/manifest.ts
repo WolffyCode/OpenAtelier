@@ -12,6 +12,7 @@ export const chatChildDeclaration = {
 /** Data-only entry consumed by both the composition root and the registered client. */
 export const chatManifest: PluginManifest = {
   id:'oa:chat', name:'对话', icon:chatIcon, version:'1.0.0', permissions:[], apis:[],
+  description: '在画布中新建对话、继续历史会话，也可打开关联的子对话。',
   contributes:[
     { kind:'model',id:points.chatModel,point:points.chatModel },
     { kind:'view',id:points.chatView,point:points.chatView },
