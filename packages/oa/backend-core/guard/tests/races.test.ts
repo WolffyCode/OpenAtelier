@@ -50,6 +50,16 @@ test('A 两个更新只问一次，提交后旧看守不再拥有任何进程', 
   await next.client.quit()
 })
 
+test('新后台一直不答，十秒后退回旧的，正在跑的进程不断', async (t) => {
+  const app = await scenario(t)
+  const release = app.hold('opened')
+  await assert.rejects(app.launch(app.next), /一直没有回答/)
+  release()
+  await until(() => app.events().some(row => row.event === 'rollback'))
+  assert.deepEqual(await app.client.get('host'), app.host)
+  assert.equal((await app.launch()).state, 'focused')
+})
+
 for (const updating of [false, true]) {
   test(`B 关掉启动窗口不影响${updating ? '交接' : '首次启动'}`, async (t) => {
     const app = await scenario(t)

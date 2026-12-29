@@ -34,6 +34,7 @@ export async function start({ args: [name], root, mode, input, onOpen, onUpdate,
   if (existsSync(join(root, 'fail'))) throw Object.assign(new Error(process.env.TEST_TOKEN), { code: 'oa:error.denied' })
   onOpen(async () => {
     record('opened')
+    await barrier(root, 'opened')
     if (existsSync(join(root, 'mute'))) throw Object.assign(new Error(process.env.TEST_TOKEN), { code: 'oa:error.mute' })
     return { backend: identity(process.pid), secret: 'reply-' + process.env.TEST_TOKEN }
   })

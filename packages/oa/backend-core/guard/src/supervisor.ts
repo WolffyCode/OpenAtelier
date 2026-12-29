@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { failure, GuardError } from './errors.ts'
 import { alive, type Identity } from './process.ts'
 import { Managed } from './managed.ts'
-import type { Address, Context, Decision, ExitObservation, Launch, Opening, Program } from './types.ts'
+import type { Address, Context, Decision, ExitObservation, Launch, Program } from './types.ts'
 
 const crashWindowMs = 60_000
 const crashLimit = 3
+const replyMs = 10_000
 
 export class Crashes {
   private times: number[] = []
@@ -111,17 +112,31 @@ export class Supervisor {
     }
   }
 
-  open() { return this.ask<unknown>({ type: 'opened' }) }
+  /** A backend that never answers must not hold up the launcher, or an update whose old version has stopped. */
+  async open() {
+    const backend = await this.backend()
+    const timeout = Promise.withResolvers<never>()
+    const timer = setTimeout(() => timeout.reject(new GuardError('后台一直没有回答')), replyMs)
+    try {
+      return await Promise.race([backend.request<unknown>({ type: 'opened' }), timeout.promise])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 
-  update(versions: Launch['versions']) { return this.ask<Decision>({ type: 'update', versions }) }
+  /** Has no deadline, because the answer may come from a person. */
+  async update(versions: Launch['versions']) {
+    const backend = await this.backend()
+    return backend.request<Decision>({ type: 'update', versions })
+  }
 
-  private async ask<T>(event: Opening): Promise<T> {
+  private async backend() {
     this.requireRunning()
     if (!this.get('backend')) {
       this.crashes.reset()
       await this.start('backend', this.config.backend, 'resume')
     }
-    return this.workers.get('backend')!.request<T>(event)
+    return this.workers.get('backend')!
   }
 
   stopNamed(name: string) {
