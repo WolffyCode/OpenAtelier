@@ -1,6 +1,6 @@
 import { newTab, withTabs, withoutTab, type CardAction, type CardRecord, type TabRecord } from '@openatelier/frontend-card'
 import { confirm, element, menu, toast, type MenuItem } from '@openatelier/frontend-ui-base'
-import { addCard, cardAt, closeCard, detach, focus, patchCard, patchTab, pin, reopen, type Geometry } from './model.ts'
+import { addCard, cardAt, closeCard, detach, focus, patchCard, patchTab, pin, reopen, tabAt, type Geometry } from './model.ts'
 import { worldPointAt } from './layout/world.ts'
 import type { CanvasOptions, CanvasRecord } from './types.ts'
 import type { Views } from './views.ts'
@@ -18,18 +18,45 @@ export interface Stage {
 export function cardActions(stage: Stage, links: (cardId: string, tabId?: string) => void,
   linked: (card: CardRecord, tabs: TabRecord[]) => boolean) {
   const { views, current, commit, reveal } = stage
+  const { shortcut } = stage.options
   let popup: (() => void) | undefined
   const undos = new Set<() => void>()
   function title(tab: TabRecord) { return views.labels.get(tab.id)?.title || tab.name || '新页签' }
   function cardName(card: CardRecord) {
     return card.name || title(card.tabs[0]!) + (card.tabs.length > 1 ? ' 等 ' + card.tabs.length + ' 个' : '')
   }
-  function undo(id?: string) {
+  function undo(id?: string, tabId?: string) {
     const next = reopen(current(), id)
     if (next !== current()) {
       commit(next)
-      if (next.focus) reveal(next.focus)
+      if (next.focus) reveal(next.focus, tabId)
     }
+  }
+  function restoreTab(cardId: string, tab: TabRecord, index: number) {
+    const canvas = current()
+    const archived = canvas.closed.find(item => item.tabs.some(entry => entry.id === tab.id))
+    if (archived) return undo(archived.id, tab.id)
+    const existing = tabAt(canvas, tab.id)
+    if (existing) return reveal(existing.card.id, tab.id)
+    const card = cardAt(canvas, cardId)
+    if (!card) {
+      const next = addCard(canvas, stage.geo(), tab)
+      commit(next)
+      if (next.focus) reveal(next.focus, tab.id)
+      return
+    }
+    const restored = withTabs(card, [tab], tab.id, card.tabs[index]?.id)
+    commit(patchCard(canvas, card.id, restored))
+    reveal(card.id, tab.id)
+  }
+  function closed(name: string, owner: string, restore: () => void) {
+    const duration = 6000
+    const remove = toast('已关闭「' + name + '」', { label: '撤销', run() {
+      if (current().id === owner) restore()
+    } }, duration)
+    undos.add(remove)
+    // The undo callback retains the removed tab's state only for the lifetime of the toast.
+    setTimeout(() => undos.delete(remove), duration)
   }
   function closeSelf(card: CardRecord, id: string) {
     const remaining = withoutTab(card, id)
@@ -55,14 +82,14 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     if (current().id !== owner || !latest || latest.tabs.map(tab => tab.id).join('/') !== tabIds) return
     if (full) {
       commit(closeCard(current(),latest))
-      const remove = toast('已关闭「' + name + '」', { label: '撤销', run: () => {
-        if (current().id === owner) undo(card.id)
-      } }, 6000)
-      undos.add(remove)
+      if (!cardAt(current(), latest.id)) closed(name, owner, () => undo(latest.id))
     } else if (others && tabId) {
       commit(patchCard(current(),latest.id, { tabs: latest.tabs.filter(tab => tab.id === tabId), selected: tabId, collapsed: false }))
     } else if (tabId) {
+      const index = latest.tabs.findIndex(tab => tab.id === tabId)
+      const tab = latest.tabs[index]!
       closeSelf(latest, tabId)
+      if (!tabAt(current(), tabId)) closed(name, owner, () => restoreTab(latest.id, tab, index))
     }
   }
 
@@ -143,7 +170,8 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
         { label:'拆成新卡', icon:'general/splitVertically', disabled:!multi || !!card.pinned,
           note:only ?? (card.pinned ? '已固定' : undefined),run:() => commit(detach(current(),stage.geo(),tab.id)) },
         null,
-        { label:'关闭页签', icon:'general/close', run:() => action(card.id,'closeTab',tab.id) },
+        { label:'关闭页签', icon:'general/close', shortcut: tab.id === card.selected ? shortcut('oa:tab.close') : undefined,
+          run:() => action(card.id,'closeTab',tab.id) },
         { label:'关闭其他页签', note:only,disabled:!multi,run:() => void close(card,tab.id,true) },null)
     }
     items.push({ label:'卡片公共',heading:true,icon:'oi/general/layers',tip:'跟着整张卡走，每个页签都一样' })
@@ -154,14 +182,15 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const badge = views.frames.get(card.id)?.head.querySelector('.link-count')?.textContent
     const reason = card.maximized ? '放大着' : card.pinned ? '已固定' : undefined
     items.push({ label:'卡片联动…', icon:'link-chain', note:badge ? '已联动 '+badge : undefined,run:run('link') },
-      { label:'新增页签', icon:'general/add', run:run('newTab') },
+      { label:'新增页签', icon:'general/add', shortcut: shortcut('oa:tab.new'), run:run('newTab') },
       { label:card.maximized ? '还原' : '放大',icon:card.maximized ? 'restore-arrows' : 'max-arrows',
         shortcut:tab ? undefined : '⇧⌘↩', run:run('maximize') },
       { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,shortcut:tab ? undefined : '⇧⌘2',
         run:() => reveal(card.id,undefined,true) })
     if (card.tabs.length > 1) items.push(null,{ label:card.collapsed ? '展开页签条' : '收起页签条', run:run('collapse') },
       { label:'重命名卡片…', icon:'general/edit',run:() => rename(card) })
-    if (!card.maximized) items.push(null,{ label:'关闭卡片',icon:'general/close', shortcut:tab ? undefined : '⌥⇧⌘W',run:run('closeCard') })
+    if (!card.maximized) items.push(null, { label:'关闭卡片', icon:'general/close',
+      shortcut: card.tabs.length === 1 ? shortcut('oa:tab.close') : undefined, run:run('closeCard') })
     return items
   }
 
@@ -177,7 +206,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const page = stage.element.getBoundingClientRect()
     const point = worldPointAt(stage.geo().camera,{ x: event.clientX-page.left, y: event.clientY-page.top })
     const items = card ? entries(card,card.tabs.find(tab => tab.id === tabId)) : [
-      { label: '新增卡片', icon: 'general/add', shortcut: '⇧⌘D',
+      { label: '新增卡片', icon: 'general/add', shortcut: shortcut('oa:card.new'),
         run: () => commit(addCard(current(),stage.geo(),newTab(),undefined,point)) },
       ...stage.options.extraMenu?.() ?? [],
     ]

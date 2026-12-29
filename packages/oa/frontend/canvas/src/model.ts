@@ -130,7 +130,9 @@ export function placeTab(canvas: CanvasRecord, area: AreaSize, tab: TabRecord, b
 export function closeCard(canvas: CanvasRecord, card: CardRecord): CanvasRecord {
   const cards = canvas.cards.filter(item => item.id !== card.id)
   const next = canvas.focus === card.id ? cards.toSorted((a,b) => b.z - a.z)[0]?.id : canvas.focus
-  return { ...canvas, focus: next, cards, closed: [...canvas.closed, { ...card, maximized: false }] }
+  const archived = { ...card }
+  delete archived.maximized
+  return { ...canvas, focus: next, cards, closed: [...canvas.closed, archived] }
 }
 
 export function reopen(canvas: CanvasRecord, id = canvas.closed.at(-1)?.id) {

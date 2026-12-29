@@ -166,3 +166,15 @@ it('a standalone canvas and its tabs share one id space', () => {
   expect(isCanvas({ ...a, id: first.id })).toBe(false)
   expect(isCanvas({ ...a, id: left.id })).toBe(false)
 })
+
+it('closing a card does not grow a full canvas by persisting an unnecessary maximize flag', () => {
+  for (const maximized of [undefined, false, true]) {
+    const card = { ...right, maximized }
+    const before = { ...b, cards: [left, card] }
+    const closed = closeCard(before, card)
+    expect(JSON.stringify(JSON.stringify(closed)).length).toBeLessThanOrEqual(JSON.stringify(JSON.stringify(before)).length)
+    expect(closed.closed[0]).not.toHaveProperty('maximized')
+    expect(card.maximized).toBe(maximized)
+    expect(reopen(closed).cards.map(item => item.id)).toEqual([left.id, right.id])
+  }
+})
