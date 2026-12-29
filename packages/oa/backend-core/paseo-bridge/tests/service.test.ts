@@ -334,11 +334,12 @@ test('each call uses the current client without querying unrelated workspaces or
     const messageId = randomUUID()
     assert.deepEqual(await backend[methods.send](agentId, '  unchanged  ', { messageId }), { deliveryStatus: 'queued' })
     assert.deepEqual(send.mock.calls.at(-1)?.arguments, [agentId, '  unchanged  ', { messageId }])
+    const originalFailure = new Error('private-data')
     send.mock.mockImplementation(async () => {
       await client.close()
-      throw new Error('private-data')
+      throw originalFailure
     })
-    await assert.rejects(backend[methods.send](agentId, 'lost', { messageId: randomUUID() }), reason => reason === connection.ended.reason)
+    await assert.rejects(backend[methods.send](agentId, 'lost', { messageId: randomUUID() }), reason => reason === originalFailure)
     assert.equal(send.mock.callCount(), 10)
   } finally {
     await bridge.close()
@@ -505,4 +506,84 @@ test('a resumed backend waits only for ownership before creating the home', asyn
       await assert.rejects(startPaseoBridge(options, 'fresh'), { code: 'oa:error.conflict' })
     } finally { await bridge.close() }
   } finally { release() }
+})
+
+test('loss of a real daemon preserves all nine native failures and ends the open watch without replay', { timeout: 45_000 }, async (t) => {
+  const { config } = readConfiguration(fixture(t))
+  prepareHome(config)
+  const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
+  const bridge = bind(config, runtime)
+  try {
+    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
+    const input = await setup(t, backend)
+    const { agentId, cwd } = input
+    await backend[methods.create](input)
+    await t.waitFor(async () => assert.equal((await backend[methods.get](agentId))?.agent.status, 'idle'))
+    const { client, serverId, ended } = await runtime.connect()
+    const stream = backend[methods.watch]([agentId])
+    const reader = await observe(stream)
+    const owner = JSON.parse(readFileSync(join(config.dataRoot, 'paseo', 'paseo.pid'), 'utf8'))
+    assert.equal(owner.serverId, serverId)
+    assert.ok(Number.isSafeInteger(owner.pid) && owner.pid > 1 && owner.pid !== process.pid)
+    const create = t.mock.method(client, 'createAgent')
+    const calls = [
+      [t.mock.method(client, 'fetchAgent'), () => backend[methods.get](agentId)],
+      [t.mock.method(client, 'fetchAgents'), () => backend[methods.list]()],
+      [t.mock.method(client, 'fetchAgentHistory'), () => backend[methods.history]()],
+      [t.mock.method(client, 'getProvidersSnapshot'), () => backend[methods.providers]({ cwd })],
+      [t.mock.method(client, 'sendAgentMessage'), () => backend[methods.send](agentId, 'pending', { messageId: randomUUID() })],
+      [t.mock.method(client, 'cancelAgent'), () => backend[methods.cancel](agentId)],
+      [t.mock.method(client, 'respondToPermissionAndWait'), () => backend[methods.respond](agentId, randomUUID(), { behavior: 'deny' })],
+      [t.mock.method(client, 'fetchAgentTimeline'), () => backend[methods.fetch](agentId, tail)],
+      [create, () => backend[methods.create]({ ...input, agentId: randomUUID(),
+        idempotencyKey: randomUUID(), clientMessageId: randomUUID() })],
+    ] as const
+    const watchFailure = (async () => {
+      while (!(await reader.next()).done) { /* Drain events sent before the process stopped. */ }
+      assert.fail('A disconnected watch must not end normally')
+    })().catch(error => error)
+    let settled = 0
+    let results: Promise<PromiseSettledResult<unknown>[]>
+    // Freeze only the verified child so no response can win the race with termination.
+    process.kill(owner.pid, 'SIGSTOP')
+    try {
+      const pending = calls.map(([, start]) => start().finally(() => { settled++ }))
+      results = Promise.allSettled(pending)
+      await t.waitFor(() => assert.deepEqual(calls.map(([call]) => call.mock.callCount()), Array(9).fill(1)))
+      assert.equal(settled, 0)
+    } finally { process.kill(owner.pid, 'SIGKILL') }
+    const native = await Promise.allSettled(calls.map(([call]) => call.mock.calls[0]!.result))
+    const surfaced = await results
+    for (const [index, original] of native.entries()) {
+      const actual = surfaced[index]!
+      assert.equal(original.status, 'rejected')
+      assert.equal(actual.status, 'rejected')
+      assert.equal(actual.reason, original.reason)
+      for (const key of ['name', 'code', 'serverId', 'outcome', 'message', 'cause']) {
+        assert.equal(actual.reason[key], original.reason[key])
+      }
+      if (calls[index]![0] === create) {
+        assert.equal(actual.reason.name, 'Error')
+        assert.equal(actual.reason.message, 'Daemon client closed')
+        assert.equal(actual.reason.code, undefined)
+        assert.equal(actual.reason.outcome, undefined)
+        assert.equal(actual.reason.serverId, undefined)
+      } else {
+        assert.equal(actual.reason.name, 'DaemonConnectionError')
+        assert.equal(actual.reason.code, 'DAEMON_CONNECTION_LOST')
+        assert.equal(actual.reason.serverId, serverId)
+        assert.equal(actual.reason.outcome, 'unknown')
+      }
+    }
+    const failure = await watchFailure
+    assert.equal(failure, ended.reason)
+    assert.equal(failure.name, 'DaemonConnectionError')
+    assert.equal(failure.code, 'DAEMON_CONNECTION_LOST')
+    assert.equal(failure.serverId, serverId)
+    const first = native[0]!
+    assert.equal(first.status, 'rejected')
+    assert.equal(failure.message, first.reason.message)
+    assert.deepEqual(calls.map(([call]) => call.mock.callCount()), Array(9).fill(1))
+    await stream.release()
+  } finally { await bridge.close() }
 })

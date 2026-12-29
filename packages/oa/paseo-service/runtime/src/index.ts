@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { createHostClient } from '@getpaseo/client/node'
+import { DaemonConnectionError } from '@getpaseo/client/internal/daemon-client'
 import { PaseoRuntimeError, type PaseoConnection, type PaseoRuntime, type PaseoRuntimeOptions } from './api.ts'
 import { release } from './installation.ts'
 import { launch } from './supervisor.ts'
@@ -114,8 +115,10 @@ export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
           unsubscribe()
           quit.signal.removeEventListener('abort', disconnect)
           active = undefined
+          const state = client.getConnectionState()
+          const reason = state.status === 'disconnected' ? state.reason ?? 'Connection lost' : 'Daemon client closed'
           draining = client.close().catch(() => { drainFailed = true })
-          lifetime.abort()
+          lifetime.abort(new DaemonConnectionError(reason, undefined, { serverId }))
         }
         quit.signal.addEventListener('abort', disconnect, { once: true })
         active = connection
