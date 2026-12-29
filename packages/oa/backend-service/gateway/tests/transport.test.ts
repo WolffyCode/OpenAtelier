@@ -243,17 +243,23 @@ test('layout and history use the authenticated workspace and never grant agent a
   await assert.rejects(backend[methods.loadLayout](), denied)
   await backend[methods.bootstrap]()
   const initial = await backend[methods.loadLayout]()
-  assert.deepEqual(initial, { instanceId: 'one', workspaceId: 'work', revision: 0, layout: null })
+  assert.deepEqual(initial, { revision: 0, layout: null })
   const save = { ...initial, layout: JSON.stringify({ active: 'home', draft: 'dsh:demo' }) }
   const write = t.mock.method(f.backend, methods.saveLayout)
-  await assert.rejects(backend[methods.saveLayout]({ ...save, workspaceId: 'another' }), denied)
-  await assert.rejects(backend[methods.saveLayout]({ ...save, instanceId: 'another' }), denied)
+  for (const extra of [{ workspaceId: 'another' }, { instanceId: 'another' }]) {
+    await assert.rejects(backend[methods.saveLayout]({ ...save, ...extra }), { code: 'oa:error.invalid' })
+  }
   assert.equal(write.mock.callCount(), 0)
   assert.deepEqual(await backend[methods.saveLayout](save), { ...save, revision: 1 })
   assert.deepEqual(await backend[methods.history](), { agents: [{ id: a, title: null, provider: 'codex' }] })
   await assert.rejects(backend[methods.cancel](a), denied)
+  const load = f.backend[methods.loadLayout]
   f.backend[methods.loadLayout] = async () => ({ ...initial, workspaceId: 'another' })
-  await assert.rejects(backend[methods.loadLayout](), denied)
+  await assert.rejects(backend[methods.loadLayout](), { code: 'oa:error.invalid' })
+  f.backend[methods.loadLayout] = load
+  f.backend[methods.bootstrap] = async () => { throw new Error('offline') }
+  assert.deepEqual(await backend[methods.loadLayout](), initial)
+  f.backend[methods.bootstrap] = async () => f.summary
   f.backend[methods.history] = async () => ({ agents: [{ id: a, title: null, provider: 'claude' }] })
   await assert.rejects(backend[methods.history](), denied)
 })

@@ -7,27 +7,22 @@ import type { PluginService } from './plugins.ts'
 
 export function pluginPeer(service: PluginService | undefined, emit: (reply: PluginReply) => void, signal: AbortSignal) {
   const streams = new Map<string, PluginStream<unknown>>()
-  let calls = 0
   async function receive(frame: PluginRequest) {
     const { key, type } = frame
     if (type === apiWire.release) {
       const stream = streams.get(key)
-      streams.delete(key)
-      await stream?.release()
+      if (stream && streams.delete(key)) {
+        try { await stream.release() } catch (error) { emit({ type: apiWire.end, key, error: publicError(error) }) }
+      }
       return
     }
     try {
       if (!service) throw new BackendError('oa:error.unsupported')
       if (frame.type === apiWire.list || frame.type === apiWire.invoke) {
-        if (calls >= 64) throw new BackendError('oa:error.overflow')
-        calls++
-        try {
-          const value = frame.type === apiWire.list ? await service.list() : await service.invoke(frame.id, frame.input)
-          emit({ type: apiWire.result, key, value })
-        } finally { calls-- }
+        const value = frame.type === apiWire.list ? await service.list() : await service.invoke(frame.id, frame.input, frame.pluginId)
+        emit({ type: apiWire.result, key, value })
       } else {
-        if (streams.size >= 32) throw new BackendError('oa:error.overflow')
-        const stream = frame.type === apiWire.changes ? service.changes() : service.subscribe(frame.id, frame.input as Json)
+        const stream = frame.type === apiWire.changes ? service.changes() : service.subscribe(frame.id, frame.input as Json, frame.pluginId)
         streams.set(key, stream)
         try {
           for await (const value of stream) {
@@ -36,8 +31,7 @@ export function pluginPeer(service: PluginService | undefined, emit: (reply: Plu
           }
           emit({ type: apiWire.end, key })
         } finally {
-          streams.delete(key)
-          await stream.release()
+          if (streams.delete(key)) await stream.release()
         }
       }
     } catch (error) {

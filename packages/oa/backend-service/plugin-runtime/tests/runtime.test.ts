@@ -10,7 +10,7 @@ function fixture(source: string): PluginLaunch {
     source,
     manifest: {
       id: 'oa:user.test', name: 'test', version: '1', permissions: [], contributes: [],
-      apis: [{ id, summary: 'test', permission: 'oa:user.test.read', input: { type: 'object' }, output: { type: 'string' } }],
+      apis: [{ id, type: 'call', summary: 'test', permission: 'oa:user.test.read', input: { type: 'object' }, output: { type: 'string' } }],
     },
     failed() {},
     service: {

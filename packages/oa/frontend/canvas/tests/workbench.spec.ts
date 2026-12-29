@@ -145,11 +145,24 @@ describe('component-owned merging', () => {
   })
 })
 
-it('retains inactive installed tab identities but never treats a user component as an agent', () => {
+it('retains user tabs with or without targets but rejects private point names', () => {
   const canvas = createCanvas('Board')
   const custom = { ...first, kind: 'oa:user.notes.editor' as const, target: undefined }
   const card = { id: 'a-card', x: 0, y: 0, w: 400, h: 280, z: 1, selected: custom.id, tabs: [custom] }
   expect(isCanvas({ ...canvas, cards: [card] })).toBe(true)
-  expect(isCanvas({ ...canvas, cards: [{ ...card, tabs: [{ ...custom, target }] }] })).toBe(false)
+  expect(isCanvas({ ...canvas, cards: [{ ...card, tabs: [{ ...custom, target }] }] })).toBe(true)
   expect(isCanvas({ ...canvas, cards: [{ ...card, tabs: [{ ...custom, kind: 'oa:core.private' }] }] })).toBe(false)
+})
+
+it('keeps uninstalled official tabs, targets and nested JSON but rejects non-JSON state', () => {
+  const sample = (state: unknown) => ({ ...a, cards: [{ ...left, tabs: [{ ...first, kind: 'oa:sample', state }] }] })
+  expect(isCanvas(sample({ data: [1, false, null, { text: 'ok' }] }))).toBe(true)
+  for (const value of [NaN, Infinity, new Date(), [undefined], { nested: () => true }]) {
+    expect(isCanvas(sample(value))).toBe(false)
+  }
+})
+
+it('a standalone canvas and its tabs share one id space', () => {
+  expect(isCanvas({ ...a, id: first.id })).toBe(false)
+  expect(isCanvas({ ...a, id: left.id })).toBe(false)
 })

@@ -1,10 +1,12 @@
 /** Local application composition. Credentials and provider configuration stay off the static routes. */
-import { constants, closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { startPaseoBridge, type LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
-import { startGateway } from '@openatelier/backend-service-gateway'
+import { startGateway, type Binding } from '@openatelier/backend-service-gateway'
 import { BackendError } from '@openatelier/contracts-backend'
-import { chatManifest } from '@openatelier/plugin-chat/manifest'
+import type { PluginManifest } from '@openatelier/contracts-plugin'
+import { official } from './official/backend.ts'
+import { capabilities } from './capabilities.ts'
 import { staticFiles } from './static.ts'
 
 function readPrivateFile(file: string): LocalConfiguration {
@@ -31,16 +33,24 @@ function readPrivateFile(file: string): LocalConfiguration {
  * @param file Absolute path to the local user's deployment settings.
  * @returns The only handle allowed to issue browser launches or stop this application.
  */
-export async function startWeb(file: string) {
+export async function startWeb(file: string, additional: { official?: PluginManifest[]; capabilities?: Binding[] } = {}) {
   const settings = readPrivateFile(file)
   const serve = staticFiles()
   const bridge = await startPaseoBridge(settings)
-  const gateway = await startGateway({
-    backend: bridge.backend, serve, dataRoot: realpathSync(settings.dataRoot), official: [chatManifest],
-  }).catch(async error => {
-    await bridge.close()
-    throw error
-  })
+  async function listen() {
+    try {
+      const assembled = capabilities(bridge)
+      return await startGateway({
+        backend: assembled.backend, serve, dataRoot: bridge.dataRoot,
+        official: [...official, ...additional.official ?? []],
+        capabilities: [...assembled.capabilities, ...additional.capabilities ?? []],
+      })
+    } catch (error) {
+      await bridge.close()
+      throw error
+    }
+  }
+  const gateway = await listen()
   let closing: Promise<void> | undefined
   async function shutdown() {
     try {

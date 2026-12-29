@@ -12,6 +12,7 @@ import { startGateway } from '../../../packages/oa/backend-service/gateway/lib/i
 import { chatManifest } from '../../../packages/oa/plugins/chat/lib/manifest.js'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-command-')))
+writeFileSync(join(root, 'oa-root.json'), JSON.stringify({ formatVersion: 2, channel: 'alpha', createdBy: 'fixture' }), { mode: 0o600 })
 const main = fileURLToPath(new URL('../../apps/cli/lib/main.js', import.meta.url))
 const environment = { HOME:root, OA_DATA_ROOT:root, PATH:'/usr/bin:/bin' }
 async function run(args, expected = 0) {
@@ -34,7 +35,7 @@ function stage(slug) {
   const folder = join(root,'plugins',slug)
   mkdirSync(folder,{recursive:true,mode:0o700})
   const api = {
-    id:id+'.echo',summary:'返回整数',command:[slug,'echo'],permission:id+'.read',
+    id:id+'.echo',type:'call',summary:'返回整数',command:[slug,'echo'],permission:id+'.read',
     input:{type:'object',properties:{x:{type:'integer'}},required:['x']},
     output:{type:'integer'},
   }

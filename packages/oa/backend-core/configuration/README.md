@@ -1,6 +1,8 @@
 # Local conversation settings
 
-The backend core reads a trusted startup object. Supply an existing owner-only `dataRoot`, an existing `workspacePath` outside that directory and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot contain the data root. The application creates a private `home` directory under the data root. Only this HOME and the explicit PATH enter the shared launch environment.
+The startup object needs an existing `workspacePath` and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot be the data root or a directory inside it. The application creates a private `home` directory under the data root. Only this HOME and the explicit PATH enter the shared launch environment.
+
+`openDataRoot()` selects `~/.oa/alpha/` unless `OA_DATA_ROOT` supplies an absolute path. Use the same setting for the application and CLI. Tests must set it to a private test directory. A new or empty directory receives an `oa-root.json` marker. Existing data must have a format 2 marker for the alpha channel. On a mismatch, select a separate empty directory instead of changing the marker.
 
 ## Provider selection
 

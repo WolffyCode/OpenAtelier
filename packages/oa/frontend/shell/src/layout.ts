@@ -1,5 +1,5 @@
-import { BackendError, methods, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
-import { createCanvas, isCanvas, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
+import { BackendError, fitsLayout, methods, validLayoutTabs, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
+import { createCanvas, validCanvasAppearance, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
 import { PROJECT_COLOR_NAMES } from '@openatelier/frontend-ui-base'
 import { DEFAULT_BAR_LAYOUT, layoutOf, type BarLayout } from './bar-layout.ts'
 
@@ -50,45 +50,31 @@ export function restoreBoard(doc: Layout, id: string): Layout {
   return { ...doc, boards, selected: id, deleted: doc.deleted.filter(entry => entry !== item) }
 }
 
-/** Do not attach a tab before validating the entire stored document and its instance/workspace scope. */
+/** Do not attach a tab before validating the entire stored document. */
 export function parseLayout(snapshot: LayoutSnapshot): Layout {
   if (snapshot.layout === null) return initial()
-  const invalid = () => new BackendError('oa:error.invalid')
   let doc: Layout
-  try { doc = JSON.parse(snapshot.layout) } catch { throw invalid() }
-  if (doc?.version !== 1 || !Array.isArray(doc.boards) || !Array.isArray(doc.deleted) || typeof doc.muted !== 'boolean') throw invalid()
+  try { doc = JSON.parse(snapshot.layout) } catch { throw new BackendError('oa:error.invalid') }
+  return validateLayout(doc)
+}
+
+export function validateLayout(doc: Layout): Layout {
+  const invalid = () => new BackendError('oa:error.invalid')
+  if (!validLayoutTabs(doc)) throw invalid()
   if (doc.defaults !== undefined && (!doc.defaults || !layoutOf(doc.defaults.bars) ||
       !['free', 'right', 'down', 'fixed'].includes(doc.defaults.mode))) throw invalid()
-  const ids = new Set<string>()
-  function unique(id: string) {
-    if (ids.has(id)) throw invalid()
-    ids.add(id)
-  }
-  function check(board: Board) {
-    if (!isCanvas(board?.canvas) || (board.bars !== undefined && !layoutOf(board.bars)) || typeof board.hidden !== 'boolean') throw invalid()
-    unique(board.canvas.id)
-    for (const card of [...board.canvas.cards, ...board.canvas.closed]) {
-      unique(card.id)
-      for (const tab of card.tabs) {
-        unique(tab.id)
-        if (tab.target && (tab.target.instanceId !== snapshot.instanceId || tab.target.workspaceId !== snapshot.workspaceId)) {
-          throw new BackendError('oa:error.forbidden')
-        }
-      }
-    }
+  function check({ canvas, bars }: Board) {
+    if (!validCanvasAppearance(canvas) || (bars !== undefined && !layoutOf(bars))) throw invalid()
   }
   for (const board of doc.boards) check(board)
-  if (!active(doc) || !doc.boards.some(board => board.canvas.id === doc.primary)) throw invalid()
-  for (const item of doc.deleted) {
-    if (!Number.isSafeInteger(item?.index) || item.index < 0 || !Number.isSafeInteger(item.time)) throw invalid()
-    check(item.board)
-  }
+  for (const item of doc.deleted) check(item.board)
   return doc
 }
 
-/** One native agent can have several views, including views on other canvases. */
-export function openTabs(doc: Layout) {
-  return doc.boards.flatMap(({ canvas }) => canvas.cards.flatMap(card => card.tabs))
+/** The size limit covers all boards and undo records, including the extra escaping on the wire. */
+export function layoutOverflow(doc: Layout) {
+  if (fitsLayout(JSON.stringify(doc))) return
+  return new BackendError('oa:error.overflow', '画布内容超过存档大小上限，未应用这次更改。')
 }
 
 export function patchTabs(doc: Layout, ids: ReadonlySet<string>, patch: Partial<TabRecord>): Layout {
@@ -146,9 +132,6 @@ export class LayoutWriter {
   }
 
   resume(backend: LayoutSink, fresh: LayoutSnapshot) {
-    if (fresh.instanceId !== this.current.instanceId || fresh.workspaceId !== this.current.workspaceId) {
-      throw new BackendError('oa:error.forbidden')
-    }
     if (fresh.revision < this.current.revision ||
       (fresh.revision === this.current.revision && fresh.layout !== this.current.layout)) throw new BackendError('oa:error.conflict')
     if (fresh.revision !== this.current.revision && this.dirty) {
@@ -178,11 +161,13 @@ export class LayoutWriter {
         const backend = this.backend
         const layout = JSON.stringify(doc)
         if (layout !== this.current.layout) {
-          this.attempt = { layout, revision: this.current.revision }
-          const saved = await backend[methods.saveLayout]({ ...this.current, layout })
+          const request = { revision: this.current.revision, layout }
+          // Validate exactly the bytes another window will read, before replacing the last good revision.
+          parseLayout(request)
+          this.attempt = request
+          const saved = await backend[methods.saveLayout](request)
           if (generation !== this.generation) return
-          if (saved.instanceId !== this.current.instanceId || saved.workspaceId !== this.current.workspaceId ||
-              saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
+          if (saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
           this.current = saved
           this.attempt = undefined
         }

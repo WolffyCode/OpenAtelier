@@ -25,7 +25,7 @@ function client() {
     [methods.create]: unexpected, [methods.send]: unexpected, [methods.cancel]: unexpected,
     [methods.respond]: unexpected,
   }
-  const plugins = { catalog: unexpected, changes: unexpected, subscribe: unexpected, invoke: unexpected }
+  const plugins = { catalog: unexpected, changes: unexpected, subscribe: unexpected, connect: unexpected, invoke: unexpected }
   return { backend, plugins, ended: lifetime.signal, close: () => lifetime.abort(), reads: () => reads }
 }
 
