@@ -1655,7 +1655,7 @@ html[data-fullscreen] .windowRow {
 
 .tabMark[data-oa-tab-mark='error'] { --oa-st: var(--oa-alias-state-error-primary); }
 .tabMark[data-oa-tab-mark='failed'] { --oa-st: var(--oa-alias-state-error-primary); }
-.tabMark[data-oa-tab-mark='approval'] { --oa-st: var(--oa-attention); }
+.tabMark:is([data-oa-tab-mark='approval'], [data-oa-tab-mark='calling']) { --oa-st: var(--oa-attention); }
 .tabMark[data-oa-tab-mark='replied'] { --oa-st: var(--oa-unread); }
 .tabMark[data-oa-tab-mark='running'],
 .tabMark[data-oa-tab-mark='creating'] { --oa-st: var(--oa-status-running); }

@@ -46,9 +46,15 @@ export function withTabs(card: CardRecord, incoming: TabRecord[], selected: stri
   return { ...card, tabs, selected }
 }
 
+/** Something in the tab asks for a look, as a terminal's bell does. It shows as a dot and is never written out. */
+const CALLING = '要你看'
+
+/** @returns What to write for a status. */
+export const statusWord = (status: string) => status === CALLING ? '' : status
+
 /** Card chrome and off-screen notices share severity. Ties keep tab order. */
 const priority = new Map([
-  ['出错',4], ['失败',4], ['等你批准',3], ['回了话',2], ['执行中',1], ['正在开',1], ['打不开',0], ['不在线',0], ['已归档',-1],
+  ['出错',5], ['失败',5], ['等你批准',4], [CALLING,3], ['回了话',2], ['执行中',1], ['正在开',1], ['打不开',0], ['不在线',0], ['已归档',-1],
 ])
 
 export function mostUrgent<T extends { status: string }>(labels: Array<T | undefined>): T | undefined {
