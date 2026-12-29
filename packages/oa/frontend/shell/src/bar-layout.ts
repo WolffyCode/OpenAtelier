@@ -10,6 +10,20 @@ export const BAR_BUTTON_IDS = {
   settings: 'oa:app.settings', notifications: 'oa:app.notifications', zoom: 'oa:canvas.zoom',
   sessions: points.history, search: 'oa:app.search', newSession: points.newChat, minimap: 'oa:canvas.minimap',
 } as const
+
+export type BarLabel = [name: string, glyph: string, color?: string]
+export const BUILTIN_BUTTONS = new Map<string, BarLabel>([
+  [BAR_BUTTON_IDS.canvas, ['画布', 'canvas-default']],
+  [BAR_BUTTON_IDS.settings, ['设置', 'general/settings']],
+  [BAR_BUTTON_IDS.notifications, ['通知中心', 'toolwindows/notifications']],
+  [BAR_BUTTON_IDS.sessions, ['会话', 'oi/toolwindows/agents']],
+  [BAR_BUTTON_IDS.newSession, ['新会话', 'session-new']],
+  [BAR_BUTTON_IDS.search, ['搜索', 'general/search']],
+  [BAR_BUTTON_IDS.zoom, ['缩放', 'image/fitContent']],
+  [BAR_BUTTON_IDS.minimap, ['小地图', 'general/layout']],
+])
+export const BAR_NAMES = { top: '顶栏', left: '左栏', right: '右栏', bottom: '底栏' }
+
 export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
 export type BarSegment = 'start' | 'end'
 export type BarRow = Readonly<Record<BarSegment, readonly string[]>>

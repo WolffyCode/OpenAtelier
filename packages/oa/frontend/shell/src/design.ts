@@ -24,7 +24,7 @@ export function arrange(doc: Layout, id: string | undefined, bars: BarLayout) {
   return updateBoard(doc, id, board => ({ ...board, bars: follows ? undefined : bars }))
 }
 
-type DesignHost = {
+export type DesignHost = {
   get(): Layout
   set(doc: Layout): void
   panels: Panels
