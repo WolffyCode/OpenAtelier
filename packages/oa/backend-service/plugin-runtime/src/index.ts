@@ -1,0 +1,205 @@
+/** One revocable, explicitly granted plugin backend per Node process. */
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import {
+  BackendError, PluginFeed, publicError, type PluginLaunch, type PluginProcess, type PluginStream,
+} from '@openatelier/contracts-backend'
+import type { Json } from '@openatelier/contracts-plugin'
+
+type Task = {
+  timer?: ReturnType<typeof setTimeout>
+  job?: PromiseWithResolvers<Json>
+  feed?: PluginFeed<Json>
+}
+type Fault = Parameters<PluginLaunch['failed']>[0]
+const deadline = 5000
+const maximum = 1024 * 1024
+
+/** @param options Approved bytes and grant-scoped gateway connection.
+ * @returns Only after the module declares every authorized handler and no other handler.
+ */
+export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess> {
+  const worker = fileURLToPath(new URL('../lib/worker.js', import.meta.url))
+  const child = spawn(process.execPath, [
+    '--permission', '--no-addons', '--disable-proto=throw', '--disallow-code-generation-from-strings',
+    '--max-old-space-size=64', '--experimental-vm-modules', worker,
+  ], { cwd: '/', env: {}, stdio: ['pipe', 'pipe', 'ignore'] })
+  const ready = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<void>()
+  const tasks = new Map<string, Task>()
+  const nested = new Map<string, { owner: string; stream: PluginStream<Json>; reader: AsyncIterator<Json> }>()
+  const active = new Set<string>()
+  let next = 0
+  let started = false
+  let closing = false
+  let ping = Date.now()
+  const timer = setTimeout(() => fail('timeout'), deadline)
+  const heartbeat = setInterval(() => {
+    if (Date.now() - ping > deadline) fail('timeout')
+    else if (started) write({ op: 'ping' })
+  }, 1000)
+
+  function release(key: string) {
+    const sub = nested.get(key)
+    nested.delete(key)
+    void sub?.stream.release().catch(() => {})
+  }
+
+  function finish(key: string, error?: BackendError) {
+    const task = tasks.get(key)
+    if (!task) return
+    tasks.delete(key)
+    clearTimeout(task.timer)
+    for (const [childKey, sub] of nested) if (sub.owner === key) release(childKey)
+    if (error) task.job?.reject(error)
+    task.feed?.end(error)
+  }
+
+  function stop(reason?: Fault) {
+    if (closing) return
+    closing = true
+    clearTimeout(timer)
+    clearInterval(heartbeat)
+    const error = new BackendError(reason === 'timeout' ? 'oa:error.timeout' : 'oa:error.unavailable')
+    ready.reject(error)
+    for (const key of tasks.keys()) finish(key, error)
+    for (const key of nested.keys()) release(key)
+    if (reason && started) options.failed(reason)
+  }
+
+  function fail(reason: Fault) {
+    if (closing) return
+    stop(reason)
+    child.kill('SIGKILL')
+  }
+
+  function write(payload: object) {
+    if (closing) return
+    const line = JSON.stringify(payload) + '\n'
+    if (child.stdin.writableLength > 4 * maximum || Buffer.byteLength(line) > maximum) return fail('invalid')
+    child.stdin.write(line)
+  }
+
+  async function callback(op: string, key: string, owner: string, id: string, input: Json) {
+    if (!tasks.has(owner)) return
+    if (active.has(key) || active.size >= 64 || nested.size >= 64 && op === 'subscribe') return fail('invalid')
+    active.add(key)
+    try {
+      let value: unknown
+      if (op === 'invoke') value = await options.service.invoke(id, input)
+      else {
+        if (op === 'subscribe') {
+          if (nested.has(key)) return fail('invalid')
+          const stream = options.service.subscribe(id, input)
+          nested.set(key, { owner, stream, reader: stream[Symbol.asyncIterator]() })
+        }
+        const childStream = nested.get(key)
+        if (!childStream || childStream.owner !== owner) return fail('invalid')
+        value = await childStream.reader.next()
+      }
+      if (tasks.has(owner)) write({ op: 'result', key, value })
+    } catch (error) {
+      if (tasks.has(owner)) write({ op: 'result', key, error: publicError(error).code })
+    } finally {
+      active.delete(key)
+    }
+  }
+
+  function receive(line: string) {
+    const message = JSON.parse(line)
+    const { op, key, owner, id, input, value } = message
+    if (closing) {
+      if (op === 'stopped') child.stdin.end()
+      return
+    }
+    if (!started) {
+      const expected = options.manifest.apis.map(api => api.id).sort()
+      if (op !== 'ready' || !Array.isArray(message.ids) || JSON.stringify(message.ids.sort()) !== JSON.stringify(expected)) {
+        return fail('invalid')
+      }
+      clearTimeout(timer)
+      ping = Date.now()
+      started = true
+      ready.resolve()
+      return
+    }
+    if (op === 'pong') { ping = Date.now(); return }
+    if (typeof key !== 'string') return fail('invalid')
+    if (op === 'invoke' || op === 'subscribe' || op === 'next') {
+      void callback(op, key, owner, id, input)
+      return
+    }
+    if (op === 'release') {
+      if (nested.get(key)?.owner === owner) release(key)
+      return
+    }
+    const task = tasks.get(key)
+    if (!task) return
+    if (op === 'error') return finish(key, new BackendError('oa:error.rejected'))
+    if (op === 'watching' && task.feed) return clearTimeout(task.timer)
+    if (op === 'end' && task.feed) return finish(key)
+    if (op === 'event' && task.feed) return task.feed.push(value)
+    if (op === 'value' && task.job) {
+      task.job.resolve(value)
+      return finish(key)
+    }
+    fail('invalid')
+  }
+
+  let buffer = ''
+  child.stdout.setEncoding('utf8')
+  child.stdout.on('data', (chunk: string) => {
+    buffer += chunk
+    try {
+      for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n')) {
+        if (end > maximum) return fail('invalid')
+        const line = buffer.slice(0, end)
+        buffer = buffer.slice(end + 1)
+        receive(line)
+      }
+      if (buffer.length > maximum) fail('invalid')
+    } catch { fail('invalid') }
+  })
+  child.stdin.on('error', () => fail('crash'))
+  child.stdout.on('error', () => fail('crash'))
+  child.on('error', () => fail('crash'))
+  child.once('close', () => { stop('crash'); exited.resolve() })
+  write({ source: options.source })
+  try { await ready.promise } catch (error) { await exited.promise; throw error }
+  if (closing) throw new BackendError('oa:error.unavailable')
+
+  function allocate() {
+    if (closing) throw new BackendError('oa:error.unavailable')
+    if (tasks.size >= 64) throw new BackendError('oa:error.overflow')
+    return String(++next)
+  }
+
+  return {
+    async invoke(id, input) {
+      const key = allocate()
+      const job = Promise.withResolvers<Json>()
+      tasks.set(key, { job, timer: setTimeout(() => fail('timeout'), deadline) })
+      write({ op: 'invoke', key, id, input })
+      return job.promise
+    },
+    subscribe(id, input) {
+      const key = allocate()
+      const feed = new PluginFeed<Json>(() => {
+        if (!tasks.has(key)) return
+        finish(key)
+        write({ op: 'cancel', key })
+      })
+      tasks.set(key, { feed, timer: setTimeout(() => fail('timeout'), deadline) })
+      write({ op: 'subscribe', key, id, input })
+      return feed
+    },
+    async close() {
+      if (!closing) {
+        write({ op: 'stop' })
+        stop()
+        const hard = setTimeout(() => child.kill('SIGKILL'), 500)
+        try { await exited.promise } finally { clearTimeout(hard) }
+      } else await exited.promise
+    },
+  }
+}
