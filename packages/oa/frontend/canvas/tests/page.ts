@@ -15,7 +15,7 @@ interface Scene {
   sync(change: Partial<CanvasRecord>): void
   maximize(id: string, isMaximized: boolean): void
 }
-declare global { interface Window { scene: Scene; openScene(): void } }
+declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean): void } }
 
 const tab = (id: string) => ({ id, kind: 'oa:sample' as const, name: id })
 
@@ -44,7 +44,7 @@ function content(id: string) {
   return box
 }
 
-window.openScene = () => {
+window.openScene = (isMinimapFollowing = false) => {
   installStyle(theme)
   const root = document.createElement('div')
   document.body.append(root)
@@ -61,6 +61,7 @@ window.openScene = () => {
     }
   })
   const controller = mountCanvas(root, {
+    minimapFollows: () => isMinimapFollowing,
     canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [], shortcut: () => '',
     change(next) { scene.saved = next; controller.sync(next) },
     mount(host, record) {

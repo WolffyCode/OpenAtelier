@@ -13,6 +13,8 @@ export const DRAG_MS = {
   /** Reveal the merge destination, or return to the original scroll position on cancellation. */
   reveal: 160,
   restoreStrip: 180,
+  /** A card held over a header this long shrinks to its chip. Passing over one changes nothing. */
+  dwell: 120,
   /** A card shrinks to its chip, or grows back. */
   shrink: 180,
   /** The chip flies into the header it merges into. */
@@ -25,14 +27,14 @@ export const DRAG_MS = {
   tabStagger: 30,
   /** The merge tint of the header merged into fades, after {@link DRAG_MS.tabInDelay}. */
   tint: 220,
-  /** The ghost at the place the card left fades. */
-  ghost: 180,
   /** A cancelled move flies back. */
   back: 220,
   /** A tab dragged out leaves its strip. */
   collapse: 180,
   /** The chip a tab is dragged out as opens into a card. */
   expand: 180,
+  /** A card grows to the whole window, or goes back to its place. */
+  maximize: 240,
 } as const
 
 /** The chip a card shrinks to over a header, grabbed 28 from its left and halfway down (卡片实现规格 11.1). */
@@ -110,6 +112,22 @@ function keepOnlyThePicture(part: Element): void {
   part.removeAttribute('name')
 }
 
+/** An embedded page loads again in every copy, sends its requests twice and can be heard twice. */
+const EMBEDDED_PAGES = 'iframe, embed, object'
+
+/**
+ * Leave the place of every embedded page in a copied element empty.
+ * @param copy - the copy, not in the page yet.
+ */
+function leaveOutEmbeddedPages(copy: HTMLElement): void {
+  for (const page of copy.querySelectorAll(EMBEDDED_PAGES)) {
+    const blank = copy.ownerDocument.createElement('div')
+    blank.className = page.className
+    blank.style.cssText = page.getAttribute('style') ?? ''
+    page.replaceWith(blank)
+  }
+}
+
 /** A copy flying over everything, and where to draw it over a box on the screen. */
 interface Flight {
   readonly copy: HTMLElement
@@ -137,6 +155,7 @@ function flyingCopyOf(element: HTMLElement): Flight {
     height: `${String(box.height / zoom)}px`,
   })
   const copy = element.cloneNode(true) as HTMLElement
+  leaveOutEmbeddedPages(copy)
   for (const part of [copy, ...copy.querySelectorAll('*')]) keepOnlyThePicture(part)
   Object.assign(copy.style, {
     position: 'fixed', left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(width)}px`,
@@ -443,21 +462,86 @@ export function closeTab(tab: HTMLElement): LeavingTab {
 
 /**
  * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」), by its width and
- * height, so its title and ring keep their own size all the way. Its header holds the title alone, and the picture under
- * it is laid out once at its full size and cut by the card's edge (showContentPicture): a frame lays out the card's box
- * and header and nothing more.
+ * height, so its title and ring keep their own size all the way. Its content is laid out once at its full size and cut
+ * by the card's edge: a frame lays out the card's box and header and nothing more.
  * @param card - the card, just drawn at its full size.
+ * @param body - the card's content.
  * @param chip - the chip's size, in the card's own (world) pixels.
  * @param chip.width - its width.
  * @param chip.height - its height.
  * @returns the animation while the card's size changes; undefined when it has its full size at once.
  */
-export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): Animation | undefined {
+export function openTabCard(
+  card: HTMLElement, body: HTMLElement, chip: { readonly width: number; readonly height: number },
+): Animation | undefined {
   if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
-  return card.animate([
+  const timing = { duration: DRAG_MS.expand, easing: DRAG_EASE }
+  const release = holdBody(card, body, '0px')
+  body.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  const opening = card.animate([
     { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
     { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
-  ], { duration: DRAG_MS.expand, easing: DRAG_EASE })
+  ], timing)
+  opening.addEventListener('finish', release)
+  opening.addEventListener('cancel', release)
+  return opening
+}
+
+/**
+ * A card grows to the whole window, or goes back to its place: its edge moves and its content, laid out once at the size
+ * it ends with, stays in the middle.
+ * @param card - the card, just drawn where it ends.
+ * @param parts - its header and its content.
+ * @param parts.head - the header, drawn anew for its new width.
+ * @param parts.body - the content.
+ * @param from - where the card was, in viewport pixels, and how round its corners were.
+ * @returns the animation and how to end it early; undefined with reduced motion.
+ */
+export function resizeCard(
+  card: HTMLElement, { head, body }: { readonly head: HTMLElement; readonly body: HTMLElement },
+  from: ScreenBox & { readonly radius: string },
+): { readonly animation: Animation; readonly stop: () => void } | undefined {
+  if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
+  const to = screenBoxOf(card)
+  const zoom = to.width / card.offsetWidth
+  const timing = { duration: DRAG_MS.maximize, easing: DRAG_EASE }
+  const release = holdBody(card, body, `calc(50% - ${String(body.offsetWidth / 2)}px)`)
+  card.dataset.resizing = ''
+  body.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  head.animate([{ opacity: 0.2 }, { opacity: 1 }], timing)
+  const animation = card.animate([
+    {
+      translate: `${String(from.left - to.left)}px ${String(from.top - to.top)}px`,
+      width: `${String(from.width / zoom)}px`, height: `${String(from.height / zoom)}px`, borderRadius: from.radius,
+    },
+    {
+      translate: '0px 0px', width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px`,
+      borderRadius: getComputedStyle(card).borderRadius,
+    },
+  ], timing)
+  const finish = (): void => { release(); delete card.dataset.resizing }
+  animation.addEventListener('finish', finish)
+  // The cancel event comes later, when the next resize may already hold the content.
+  return { animation, stop: () => { animation.cancel(); finish() } }
+}
+
+/**
+ * Keep a card's content at its present size while the card's own size is animated.
+ * @param card - the card, at the size it ends with.
+ * @param body - its content.
+ * @param left - where the content's left edge stays in the card.
+ * @returns gives the content back to the card's layout.
+ */
+function holdBody(card: HTMLElement, body: HTMLElement, left: string): () => void {
+  const { offsetWidth: width, offsetHeight: height } = body
+  Object.assign(body.style, {
+    flex: 'none', contain: 'strict', width: `${String(width)}px`, height: `${String(height)}px`, marginLeft: left,
+  })
+  card.style.overflow = 'clip'
+  return () => {
+    Object.assign(body.style, { flex: '', contain: '', width: '', height: '', marginLeft: '' })
+    card.style.overflow = ''
+  }
 }
 
 /**

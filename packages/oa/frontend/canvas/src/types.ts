@@ -76,6 +76,8 @@ export interface CanvasOptions {
   menu?(card: CardRecord, tab?: TabRecord): MenuItem[]
   extraMenu?(): (MenuItem | null)[]
   barsHidden?(): boolean
+  /** Whether the map also appears by itself while the canvas or a card moves. Its command shows it either way. */
+  minimapFollows?(): boolean
   links?(tab: TabRecord): LinkItem[]
   shortcut(id: `oa:${string}`): string | undefined
 }
