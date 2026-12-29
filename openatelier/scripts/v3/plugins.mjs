@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { apiIds, points } from '../../../packages/oa/contracts/plugin/lib/index.js'
+import { apiIds, points, publicManifest } from '../../../packages/oa/contracts/plugin/lib/index.js'
 import { startGateway } from '../../../packages/oa/backend-service/gateway/lib/index.js'
 import { chatManifest } from '../../../packages/oa/plugins/chat/lib/manifest.js'
 
@@ -53,6 +53,17 @@ try {
   gateway = await startGateway({dataRoot:root,official:[chatManifest],backend})
   assert.equal((await run(['status'])).workspace.id,'project')
   assert.equal((await run(['agents','history'])).agents.length,1)
+  await change('disable',publicManifest.id,{},3)
+  await change('prefer',publicManifest.id,{slot:points.newChat},3)
+  await change('prefer',chatManifest.id,{slot:points.chatModel},3)
+  await change('uninstall',chatManifest.id,{},3)
+  const official = async () => (await list()).plugins.find(entry => entry.manifest.id === chatManifest.id)
+  assert.equal((await official()).state,'active')
+  await change('disable',chatManifest.id)
+  assert.equal((await official()).state,'disabled')
+  assert.equal((await run(['status'])).workspace.id,'project')
+  await change('enable',chatManifest.id)
+  assert.equal((await official()).state,'active')
   const catalog = await list()
   for (const {id,api,grants} of [first,second]) {
     const available = catalog.plugins.find(plugin => plugin.manifest.id === id)
