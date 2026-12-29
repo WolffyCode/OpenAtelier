@@ -9,9 +9,6 @@ export const shellStyles = theme + popupStyle + `
 :root {
   color-scheme:dark; --oa-shell-font-size:13px; --oa-shell-font-delta:0px;
   --v-icon:var(--oa-fg-icon); --v-bar-icon:color-mix(in srgb,var(--v-icon) 78%,transparent);
-  --v-canvas-button-radius:8px;
-  --v-canvas-button-fill:color-mix(in srgb,var(--oa-alias-label-on-color) 5.5%,transparent);
-  --v-canvas-button-line:color-mix(in srgb,var(--oa-alias-label-on-color) 4%,transparent);
   --v-canvas-button-text:var(--oa-alias-label-primary); --v-canvas-button-arrow:var(--oa-alias-label-tertiary);
   --v-hover:var(--oa-alias-interactive-bg-hover); --v-hover-strong:var(--oa-alias-interactive-bg-active);
   --oa-bar-bottom:40px;

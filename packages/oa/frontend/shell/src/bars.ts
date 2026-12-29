@@ -3,7 +3,8 @@ import {
   BAR_BUTTON_IDS as ids, BAR_EDGES, BAR_SEGMENTS, idsOn, spotOf, withButtonAt, withoutButton,
   type BarEdge, type BarSpot,
 } from './bar-layout.ts'
-import { barGridVariables, COLUMN_MIDDLE_PX, CROSS_CUT_PX, SIDE_CUT_PX } from './bar-grid.ts'
+import { BAR_GAP_PX, barGridVariables, CROSS_CUT_PX, PLAIN_BUTTON_PX, SIDE_CUT_PX } from './bar-grid.ts'
+import { barDrag, isSide } from './bar-drag.ts'
 import { button, square } from './panel.ts'
 import { shownPercent } from './zoom-menu.ts'
 import type { Board, Layout } from './layout.ts'
@@ -11,17 +12,25 @@ import type { SettingsHost } from './settings-nav.ts'
 import { appearance, arrange, design, pictureContents } from './design.ts'
 
 const builtins = new Map<string, [string, string, string?]>([
+  [ids.canvas, ['画布', 'canvas-default']],
   [ids.settings, ['设置', 'general/settings']], [ids.notifications, ['通知中心', 'toolwindows/notifications']],
   [ids.sessions, ['会话', 'oi/toolwindows/agents']], [ids.newSession, ['新会话', 'session-new']],
   [ids.search, ['搜索', 'general/search']], [ids.zoom, ['缩放', 'image/fitContent']], [ids.minimap, ['小地图', 'general/layout']],
 ])
 const names = { top: '顶栏', left: '左栏', right: '右栏', bottom: '底栏' }
-const foldOrder: string[] = [ids.newSession, ids.settings, ids.sessions, ids.search, ids.minimap, ids.notifications, ids.zoom]
+const foldOrder: string[] = [ids.newSession, ids.settings, ids.sessions, ids.search, ids.minimap, ids.notifications, ids.zoom, ids.canvas]
 
-/** Folding affects only the visible projection. Hidden controls stay in the stored order. */
-export function folded(row: string[], room: number) {
+/**
+ * Folding affects only the visible projection. Hidden controls stay in the stored order.
+ * @param canvasWidth - the canvas button's, which shows a name on the top and bottom bars.
+ */
+export function folded(row: string[], room: number, canvasWidth = PLAIN_BUTTON_PX) {
   const more = new Set<string>()
-  const cost = () => row.reduce((n, id) => n + (more.has(id) ? 0 : 34), more.size ? 34 : 0)
+  const widthOf = (id: string) => (id === ids.canvas ? canvasWidth : PLAIN_BUTTON_PX) + BAR_GAP_PX
+  function cost() {
+    const shown = row.filter(id => !more.has(id)).reduce((total, id) => total + widthOf(id), 0)
+    return more.size ? shown + PLAIN_BUTTON_PX + BAR_GAP_PX : shown
+  }
   for (const id of [...row.filter(id => !builtins.has(id)).reverse(), ...foldOrder]) {
     if (cost() <= room + 6) break
     if (row.includes(id)) more.add(id)
@@ -66,7 +75,7 @@ export function bars(root: HTMLElement, host: BarHost) {
   function wheel(id: string) {
     const at = spotOf(layoutOf(board()), id)
     return BAR_EDGES.flatMap(edge => BAR_SEGMENTS.map((segment) => {
-      const vertical = edge === 'left' || edge === 'right'
+      const vertical = isSide(edge)
       const location = vertical ? ['靠上', '靠下'] : ['靠左', '靠右']
       const checked = at?.edge === edge && at.segment === segment
       return {
@@ -172,7 +181,7 @@ export function bars(root: HTMLElement, host: BarHost) {
           const place = (event: MouseEvent) => {
             event.preventDefault()
             if (!picked) return
-            const vertical = edge === 'left' || edge === 'right'
+            const vertical = isSide(edge)
             const other = [...target.querySelectorAll<HTMLElement>('[data-button]')].filter(n => n.dataset.button !== picked)
             const index = event.detail === 0 && event.type === 'click' ? other.length : other.filter((n) => {
               const r = n.getBoundingClientRect()
@@ -195,65 +204,34 @@ export function bars(root: HTMLElement, host: BarHost) {
       }
     })
   }
-  let drag: AbortController | undefined
-  function move(event: PointerEvent, node: HTMLElement, id: string) {
-    if (event.button !== 0 || drag) return
-    drag = new AbortController()
-    const { signal } = drag
-    let lifted: HTMLElement | undefined
-    let target: BarSpot | undefined
-    const marker = el('div', 'oa-bar-insertion')
-    function finish() {
-      drag?.abort()
-      drag = undefined
-    }
-    signal.addEventListener('abort', () => {
-      if (!lifted) return
-      lifted.remove()
-      marker.remove()
-      node.style.opacity = ''
-    })
-    window.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== event.pointerId) return
-      const { clientX: x, clientY: y } = e
-      if (!lifted) {
-        if (Math.hypot(x - event.clientX, y - event.clientY) < 4) return
-        lifted = el('div', 'oa-bar-lifted', icon(labels.get(id)![1]))
-        root.append(lifted, marker)
-        node.style.opacity = '.25'
-        node.addEventListener('click', (ev) => { ev.stopImmediatePropagation(); ev.preventDefault() }, { capture: true, once: true })
-      }
-      lifted.style.left = x + 'px'
-      lifted.style.top = y + 'px'
-      const edge = y < 46 ? 'top' : innerHeight - y < 46 ? 'bottom' : x < 50 ? 'left' : innerWidth - x < 50 ? 'right' : undefined
-      marker.hidden = !edge
-      if (!edge) { target = undefined; return }
-      const side = edge === 'left' || edge === 'right'
-      const point = side ? y : x
-      const segment = point < (side ? innerHeight : innerWidth) / 2 ? 'start' : 'end'
-      const neighbours = area.querySelectorAll<HTMLElement>('[data-bar="' + edge + '"] [data-segment="' + segment + '"] [data-id]')
-      let index = 0
-      for (const neighbour of neighbours) {
-        if (neighbour.dataset.id === id) continue
-        const rect = neighbour.getBoundingClientRect()
-        if (point > (side ? rect.y + rect.height / 2 : rect.x + rect.width / 2)) index++
-      }
-      target = { edge, segment, index }
-      marker.style.position = 'fixed'
-      marker.style.zIndex = '9981'
-      marker.dataset.edge = side ? 'side' : 'cross'
-      marker.style.left = (side ? edge === 'left' ? COLUMN_MIDDLE_PX : innerWidth - COLUMN_MIDDLE_PX : x) + 'px'
-      marker.style.top = (side ? y : edge === 'top' ? 20 : innerHeight - 20) + 'px'
-    }, { signal })
-    window.addEventListener('pointerup', (e) => {
-      if (e.pointerId !== event.pointerId) return
-      finish()
-      if (target) place(id, target)
-      else if (lifted) draw(true)
-    }, { signal })
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { finish(); draw(true) } }, { signal })
-    window.addEventListener('blur', finish, { signal })
-    window.addEventListener('pointercancel', finish, { signal })
+  /** A drop-down with the name on the top and bottom bars, a line icon like the others on the side bars. */
+  function canvasFace(edge: BarEdge): Node[] {
+    const { canvas } = board()
+    if (isSide(edge)) return [icon('canvas-default')]
+    return [square(canvas.color), el('span', 'oa-cv-name', canvas.name), icon('general/chevronDown', 12)]
+  }
+  const drag = barDrag(root, area, {
+    face: (id, edge) => id === ids.canvas ? canvasFace(edge) : [icon(labels.get(id)![1])],
+    glyph: id => labels.get(id)![1],
+    lifted: panels.close, place, released: () => draw(),
+  })
+  selector.dataset.id = ids.canvas
+  selector.oncontextmenu = event => context(event, ids.canvas)
+  selector.onpointerdown = event => drag.start(event, selector, ids.canvas)
+  function paintCanvas(edge: BarEdge) {
+    const { canvas } = board()
+    const side = isSide(edge)
+    selector.className = side ? '' : 'oa-cv-button'
+    selector.toggleAttribute('data-oa-bar-icon-button', side)
+    selector.title = '画布：' + canvas.name
+    selector.setAttribute('aria-label', '画布：' + canvas.name)
+    selector.style.setProperty('--oa-square-color', projectColorVar(projectColorOf(canvas.color)))
+    selector.replaceChildren(...canvasFace(edge))
+    const mark = host.mark()
+    if (!mark) return
+    const dot = el('i', 'oa-cv-buttonDot')
+    dot.dataset.oaCanvasMark = mark
+    selector.lastElementChild!.before(dot)
   }
   let zoomButton: HTMLElement | undefined
   /** The number changes many times in one zoom. The rest of the bars stays as it is. */
@@ -282,11 +260,15 @@ export function bars(root: HTMLElement, host: BarHost) {
     node.dataset.id = id
     node.dataset.oaBarIconButton = ''
     node.oncontextmenu = e => context(e, id)
-    node.onpointerdown = e => move(e, node, id)
+    node.onpointerdown = e => drag.start(e, node, id)
     return node
   }
   /** @param opened - the button whose menu or panel is open. It outlives a rebuild, or pressing it again would not close them. */
-  function control(id: string, opened: HTMLElement | undefined) {
+  function control(id: string, edge: BarEdge, opened: HTMLElement | undefined) {
+    if (id === ids.canvas) {
+      paintCanvas(edge)
+      return selector
+    }
     const node = opened?.dataset.id === id ? opened : newControl(id)
     if (id === ids.notifications) paintUnread(node)
     if (id === ids.zoom) {
@@ -298,6 +280,7 @@ export function bars(root: HTMLElement, host: BarHost) {
   let stamp = ''
   let wasMaximized = false
   function draw(force = false) {
+    if (drag.isLifted()) return
     const { canvas, hidden } = board()
     labels.clear()
     for (const [id, item] of builtins) if (host.available(id)) labels.set(id, item)
@@ -313,16 +296,8 @@ export function bars(root: HTMLElement, host: BarHost) {
     area.replaceChildren()
     area.toggleAttribute('data-returning', wasMaximized && !max)
     wasMaximized = max
-    selector.replaceChildren(square(canvas.color), el('span', 'oa-cv-name', canvas.name), icon('general/chevronDown', 14))
-    selector.style.setProperty('--oa-square-color', projectColorVar(projectColorOf(canvas.color)))
-    const mark = host.mark()
-    if (mark) {
-      const dot = el('i', 'oa-cv-buttonDot')
-      dot.dataset.oaCanvasMark = mark
-      selector.children[1]!.after(dot)
-    }
     for (const edge of BAR_EDGES) {
-      const side = edge === 'left' || edge === 'right'
+      const side = isSide(edge)
       const row = { start: visible(bars[edge].start), end: visible(bars[edge].end) }
       const displayed = !max && (edge === 'top' || (!hidden && idsOn(row).length > 0))
       css.setProperty('--oa-clip-' + edge, (displayed ? side ? SIDE_CUT_PX : CROSS_CUT_PX : 0) + 'px')
@@ -330,16 +305,21 @@ export function bars(root: HTMLElement, host: BarHost) {
       if (!displayed) continue
       const bar = el('div', edge === 'top' ? 'oa-bar-topRow' : 'oa-bar-bar oa-bar-' + edge)
       bar.dataset.bar = edge
-      if (edge === 'top') bar.append(selector)
       bar.oncontextmenu = event => context(event)
       area.append(bar)
       if (hidden) continue
-      const more = folded(idsOn(row), side ? innerHeight - 88 : bar.clientWidth - (edge === 'top' ? selector.offsetWidth + 34 : 0))
+      let canvasWidth: number | undefined
+      if (!side && idsOn(row).includes(ids.canvas)) {
+        paintCanvas(edge)
+        bar.append(selector)
+        canvasWidth = selector.offsetWidth
+        selector.remove()
+      }
+      const more = folded(idsOn(row), side ? innerHeight - 88 : bar.clientWidth, canvasWidth)
       for (const segment of BAR_SEGMENTS) {
         const group = el('div', 'oa-bar-segment oa-bar-' + segment)
         group.dataset.segment = segment
-        if (edge === 'top' && segment === 'start' && row.start.length) group.append(el('span', 'oa-bar-divider'))
-        for (const id of row[segment]) if (!more.has(id)) group.append(control(id, opened))
+        for (const id of row[segment]) if (!more.has(id)) group.append(control(id, edge, opened))
         if (segment === 'end' && more.size) {
           const overflow = button('更多', () => {
             const rect = overflow.getBoundingClientRect()
@@ -356,5 +336,10 @@ export function bars(root: HTMLElement, host: BarHost) {
   const resize = () => draw(true)
   window.addEventListener('resize', resize)
   draw()
-  return { draw, toggle, extra, edit, dispose() { window.removeEventListener('resize', resize); drag?.abort(); area.remove() } }
+  return {
+    draw, toggle, extra, edit,
+    /** @returns Whether the button is on a bar of the shown canvas. */
+    has: (id: string) => !!spotOf(layoutOf(board()), id),
+    dispose() { window.removeEventListener('resize', resize); drag.dispose(); area.remove() },
+  }
 }

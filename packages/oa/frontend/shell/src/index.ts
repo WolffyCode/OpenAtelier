@@ -155,7 +155,6 @@ export function mountShell(root: HTMLElement, options: Options) {
     else picker.list()
   }
   selector.onclick = select
-  selector.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); select() }
   function zoom(opener: HTMLElement) {
     openedZoom = zoomMenu(opener, {
       canvas, get: () => board().canvas,
@@ -209,6 +208,7 @@ export function mountShell(root: HTMLElement, options: Options) {
         return
       }
       switch (id) {
+        case ids.canvas: select(); break
         case ids.zoom: zoom(anchor); break
         case ids.minimap: canvas.command('minimap'); break
         case ids.notifications: center.show(anchor); break
@@ -278,6 +278,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     links: plugins.links,
     history: tab => find(tab),
     barsHidden: () => board().hidden,
+    minimapFollows: () => chrome.has(ids.minimap),
     menu: (card, tab) => plugins.menus(tab ? points.tabMenu : points.cardMenu,
       tab ?? card.tabs.find(item => item.id === card.selected)),
     extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],

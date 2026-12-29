@@ -6,6 +6,7 @@
 import { points } from '@openatelier/contracts-plugin'
 
 export const BAR_BUTTON_IDS = {
+  canvas: 'oa:canvas.list',
   settings: 'oa:app.settings', notifications: 'oa:app.notifications', zoom: 'oa:canvas.zoom',
   sessions: points.history, search: 'oa:app.search', newSession: points.newChat, minimap: 'oa:canvas.minimap',
 } as const
@@ -23,11 +24,11 @@ export const BAR_SEGMENTS: readonly BarSegment[] = ['start', 'end']
 export const EMPTY_ROW: BarRow = { start: [], end: [] }
 
 /**
- * What the software comes with (S11 1.1, 主人 12-18、12-19): settings then notifications at the top of the right bar, the zoom
- * last on the bottom bar's right; sessions, new session and the search on no bar.
+ * What the software comes with (S11 1.1): the canvas button at the left of the top bar, settings then notifications at the
+ * top of the right bar, the zoom last on the bottom bar's right; sessions, new session and the search on no bar.
  */
 export const DEFAULT_BAR_LAYOUT: BarLayout = {
-  top: EMPTY_ROW,
+  top: { ...EMPTY_ROW, start: [BAR_BUTTON_IDS.canvas] },
   left: EMPTY_ROW,
   right: { ...EMPTY_ROW, start: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications] },
   bottom: { ...EMPTY_ROW, end: [BAR_BUTTON_IDS.zoom] },
