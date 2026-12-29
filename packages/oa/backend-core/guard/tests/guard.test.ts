@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -19,6 +19,10 @@ test('同名只起一个，双击唤醒，退出先停服务再停后台', async
   const reply = { backend: app.backend, secret: 'reply-' + app.key }
   assert.deepEqual([app.reply, again.reply], [reply, reply])
   assert.equal(app.events().filter(row => row.event === 'start').length, 3)
+  const run = join(app.config.root, 'run', 'guard')
+  const sockets = readdirSync(run).filter(name => name.endsWith('.sock'))
+  assert.equal(sockets.length, 4)
+  for (const name of sockets) assert.equal(statSync(join(run, name)).mode & 0o777, 0o600)
   for (const target of [app.guard, app.backend, app.host, app.service]) {
     const cmd = execFileSync('/bin/ps', ['-ww', '-p', String(target.pid), '-o', 'command='], { encoding: 'utf8' })
     assert.ok(!cmd.includes(app.key) && !cmd.includes('bootstrap-'))

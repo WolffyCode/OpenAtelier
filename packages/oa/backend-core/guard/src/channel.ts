@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { chmodSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { readLines } from './lines.ts'
@@ -16,6 +17,7 @@ export function endpoint(root: string, directory: 'guard' | 'terminal' = 'guard'
 export async function listen(path: string, accept: (socket: Socket) => void) {
   const server = createServer(accept).listen(path)
   await once(server, 'listening')
+  chmodSync(path, 0o600)
   return server
 }
 

@@ -78,7 +78,9 @@ async function view({ plugins }: Connection, id: string) {
       const frame = value as unknown as TerminalDown
       if (frame.type === 'size') continue
       text += frame.text
-      port.send({ type: 'processed', sequence: frame.sequence })
+      try { port.send({ type: 'processed', sequence: frame.sequence }) } catch {
+        // The stream has already ended behind this frame. Its reason comes with the next step.
+      }
     }
   })().then(() => null, (error: { code: string }) => error.code)
   await port.opened.catch(() => {})
