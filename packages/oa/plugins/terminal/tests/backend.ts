@@ -48,7 +48,7 @@ export class FakeBackend {
     },
     connect: (id, input) => {
       this.check(id)
-      const feed = new PluginFeed<Json>(() => { attached.isReleased = true }, 'duplex')
+      const feed = new PluginFeed<Json>(() => { attached.isReleased = true }, 'ordered')
       const attached: Attached = {
         id: (input as { id: string }).id, sent: [], isReleased: false,
         push: frame => feed.push(frame),
