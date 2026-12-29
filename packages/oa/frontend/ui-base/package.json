@@ -15,5 +15,9 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
-  "dependencies": { "@openatelier/contracts-plugin": "workspace:*" }
+  "dependencies": { "@openatelier/contracts-plugin": "workspace:*" },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.65.2"
+  }
 }

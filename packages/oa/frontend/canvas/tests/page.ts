@@ -85,13 +85,25 @@ window.openScene = (isMinimapFollowing = false, focus) => {
         events.unavailable?.({ kind: 'failed' })
         waiting.push(() => { events.unavailable?.() })
       }
+      // One kind keeps nothing while it is hidden, and draws nothing new during a drag, as the terminal.
+      const isThrifty = record.kind === 'oa:thrifty'
+      const text = box.querySelector('textarea')!
+      let isShown = false
+      let isDragged = false
+      const drawThrifty = () => {
+        if (!isThrifty || isDragged) return
+        if (!isShown) text.remove()
+        else if (!text.isConnected) box.prepend(text)
+      }
       return {
         // One kind of tab has nothing that takes the caret.
-        ...(record.kind !== 'oa:still' && { focus: () => { box.querySelector('textarea')!.focus({ preventScroll: true }) } }),
-        onShow: () => { shows.push(record.id + ' show') },
-        onHide: () => { shows.push(record.id + ' hide') },
+        ...(record.kind !== 'oa:still' && { focus: () => { text.focus({ preventScroll: true }) } }),
+        onShow: () => { shows.push(record.id + ' show'); isShown = true; drawThrifty() },
+        onHide: () => { shows.push(record.id + ' hide'); isShown = false; drawThrifty() },
         onZoom: (zoom) => { shows.push(record.id + ' ' + String(zoom)) },
-        onDragStart: note('start'), onDragEnd: note('end'), dispose: () => { notices.push('dispose ' + record.id) },
+        onDragStart: () => { note('start')(); isDragged = true },
+        onDragEnd: () => { note('end')(); isDragged = false; drawThrifty() },
+        dispose: () => { notices.push('dispose ' + record.id) },
       }
     },
   })

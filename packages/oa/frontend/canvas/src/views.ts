@@ -72,6 +72,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     if (!drag || drag !== dragged) return
     dragged = undefined
     views.get(drag.tab)?.instance?.onDragEnd?.()
+    events.invalidate()
   }
   /** @returns Ends this drag only. A drop still settling must not end the drag that follows it. */
   function startDrag(tab: string) {
@@ -272,8 +273,12 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   function clearGrids() {
     for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
   }
-  /** @returns Moves the caret into a tab's content; undefined while the tab does not show any. */
+  /**
+   * @returns Moves the caret into a tab's content; undefined while the tab does not show any. A tab that was hidden may
+   * leave drawing its content until the drag that brings it out ends.
+   */
   function focusOf(id: string) {
+    if (dragged?.tab === id) return
     const view = views.get(id)
     const instance = view?.instance
     if (!view?.shown || view.problem || !instance) return
