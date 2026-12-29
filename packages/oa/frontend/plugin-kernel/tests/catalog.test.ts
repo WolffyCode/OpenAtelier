@@ -178,6 +178,20 @@ test('host tiles and search share the manifest icon even when a tab declares ano
   await trial.dispose()
 })
 
+test('menu items inherit their plugin icon unless they specify their own', async () => {
+  const trial = harness()
+  const plugin = record('notes', [
+    { kind: 'menu', id: 'oa:user.notes.open', point: points.canvasMenu, label: 'Open' },
+    { kind: 'menu', id: 'oa:user.notes.edit', point: points.canvasMenu, label: 'Edit', icon: 'general/edit' },
+  ], [points.canvasMenu])
+  plugin.manifest.icon = { glyph: 'stack-cards', color: 'sky' }
+  await trial.send([plugin])
+  const items = trial.host.menus(points.canvasMenu)
+  assert.equal(items.find(item => item.label === 'Open')?.icon, 'stack-cards')
+  assert.equal(items.find(item => item.label === 'Edit')?.icon, 'general/edit')
+  await trial.dispose()
+})
+
 test('nested command groups retain their receiver but cannot outlive their view', () => {
   const life = new AbortController()
   const counter = { value: 0, increment() { return ++this.value } }
@@ -203,7 +217,7 @@ test('a user view can change its snapshot copy without changing the model', () =
 test('a missing model warns about the saved contents without interpreting the plugin state', async () => {
   const trial = harness()
   const tab = { id: 'one', kind: 'oa:sample' } as const
-  const warning = ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
+  const warning = ['这个页签的插件没在运行，关闭会丢掉它存的内容。']
   assert.deepEqual(trial.host.unfinished(tab), [])
   assert.deepEqual(trial.host.unfinished({ ...tab, state: { text: 'unfinished' } }), warning)
   for (const state of [false, 0, '', null, { saved: true }]) {
@@ -321,7 +335,7 @@ test('a running view-only plugin needs no model to close, but disabling it prote
   await trial.send([plugin])
   assert.deepEqual(trial.host.unfinished(tab), [])
   await trial.send([{ ...plugin, enabled: false, state: 'disabled' }])
-  assert.deepEqual(trial.host.unfinished(tab), ['这个页签的插件没在运行，关掉会丢掉它存的内容。'])
+  assert.deepEqual(trial.host.unfinished(tab), ['这个页签的插件没在运行，关闭会丢掉它存的内容。'])
   await trial.send([plugin])
   assert.deepEqual(trial.host.unfinished(tab), [])
   assert.deepEqual(tab.state, { saved: true })
