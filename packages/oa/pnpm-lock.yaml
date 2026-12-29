@@ -124,6 +124,9 @@ importers:
         specifier: workspace:*
         version: link:../../paseo-service/runtime
     devDependencies:
+      '@openatelier/backend-core-guard':
+        specifier: workspace:*
+        version: link:../guard
       '@openatelier/backend-core-layout':
         specifier: workspace:*
         version: link:../layout

@@ -531,19 +531,19 @@ test('backend death frees its own lock even while the old worker still holds the
   const path = join(options.dataRoot, 'backend.lock')
   const backend = JSON.parse(readFileSync(path, 'utf8'))
   expect(backend.pid).toBe(host.pid)
-  expect(() => lockBackend(options.dataRoot)).toThrow('已由进程 ' + host.pid)
+  await expect(lockBackend(options.dataRoot)).rejects.toThrow('已由进程 ' + host.pid)
   const worker = owner.pid
   process.kill(worker, 'SIGSTOP')
   const draining = killParent()
   try {
     await vi.waitFor(() => expect(stopped(backend.pid)).toBe(true))
-    const release = lockBackend(options.dataRoot)
+    const release = await lockBackend(options.dataRoot)
     context.onTestFinished(release)
     expect(JSON.parse(readFileSync(path, 'utf8')).pid).toBe(process.pid)
     const next = runtime({ timeoutMs: 200 })
     await expect(next.connect()).rejects.toMatchObject({ code: 'oa:runtime.timeout' })
     expect((await readDaemonInstance(join(options.dataRoot, 'paseo')))?.pid).toBe(worker)
-    expect(() => lockBackend(options.dataRoot)).toThrow('已由进程 ' + process.pid)
+    await expect(lockBackend(options.dataRoot)).rejects.toThrow('已由进程 ' + process.pid)
   } finally {
     process.kill(worker, 'SIGCONT')
     await draining
@@ -552,3 +552,56 @@ test('backend death frees its own lock even while the old worker still holds the
   expect(reopened.serverId).toBe(first.serverId)
   expect(reopened.workspaceId).toBe(first.workspaceId)
 }, 45_000)
+
+async function competingBackend(context: TestContext) {
+  const { options } = fixture(context)
+  const root = options.dataRoot
+  const child = fork(join(import.meta.dirname, 'lock-owner.ts'), {
+    env: { HOME: options.environment.HOME, OA_DATA_ROOT: root, PATH: options.environment.PATH },
+    execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  })
+  const exited = new Promise<void>((resolve) => { child.once('exit', () => resolve()) })
+  function close() {
+    if (child.connected) child.disconnect()
+    return exited
+  }
+  context.onTestFinished(close)
+  await new Promise<void>((resolve, reject) => {
+    child.once('message', () => resolve())
+    child.once('error', reject)
+    child.once('exit', () => reject(Error('Lock holder exited before startup')))
+  })
+  const path = join(root, 'backend.lock')
+  const original = readFileSync(path, 'utf8')
+  const { pid, startedAt } = JSON.parse(original)
+  expect(pid).toBe(child.pid)
+  const message = `${root} 已由进程 ${pid} 占用，启动时间 ${startedAt}`
+  return { root, close, path, original, message }
+}
+
+test.concurrent('resume can take the lock three seconds later but fresh never waits for release', async (context) => {
+  const { root, close, message } = await competingBackend(context)
+  const start = performance.now()
+  await expect(lockBackend(root)).rejects.toMatchObject({ code: 'oa:runtime.occupied', message })
+  expect(performance.now() - start).toBeLessThan(1000)
+  const timer = setTimeout(close, 3000)
+  try {
+    const release = await lockBackend(root, true)
+    try {
+      expect(performance.now() - start).toBeGreaterThanOrEqual(2990)
+      expect(performance.now() - start).toBeLessThan(5000)
+    } finally { release() }
+  } finally { clearTimeout(timer) }
+}, 16_000)
+
+test.concurrent('resume times out after ten seconds with the same owner diagnostic and no writes', async (context) => {
+  const { root, path, original, message } = await competingBackend(context)
+  const previous = lstatSync(path)
+  const start = performance.now()
+  await expect(lockBackend(root, true)).rejects.toMatchObject({ code: 'oa:runtime.occupied', message })
+  const elapsed = performance.now() - start
+  expect(elapsed).toBeGreaterThanOrEqual(9990)
+  expect(elapsed).toBeLessThan(11_000)
+  expect(readFileSync(path, 'utf8')).toBe(original)
+  expect(lstatSync(path).mtimeMs).toBe(previous.mtimeMs)
+}, 16_000)

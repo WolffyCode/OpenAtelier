@@ -3,6 +3,7 @@ import {
   closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, rmSync, writeFileSync, writeSync, type BigIntStats,
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import { PaseoRuntimeError } from './api.ts'
 
 /** A path alone cannot distinguish a replacement, even when its contents match. */
@@ -74,7 +75,8 @@ function occupied(root: string, path: string) {
 }
 
 /** A backend holds this descriptor independently of every daemon launch. */
-export function lockBackend(root: string) {
+export async function lockBackend(root: string, resume = false) {
+  const deadline = performance.now() + (resume ? 10_000 : 0)
   const path = join(root, 'backend.lock')
   const contents = JSON.stringify({ pid: process.pid, startedAt })
   let fd: number
@@ -84,9 +86,16 @@ export function lockBackend(root: string) {
       break
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error
+      const remaining = deadline - performance.now()
+      if (remaining > 0) {
+        await delay(Math.min(50, remaining))
+        continue
+      }
       const conflict = occupied(root, path)
       if (conflict) throw conflict
-      // The winner has not published yet. Reacquire if it died in that window.
+      // A simultaneous winner may still be publishing. Never spin if the other process is suspended.
+      await nextTurn()
+      throw occupied(root, path) ?? new PaseoRuntimeError('oa:runtime.occupied', `${root} 已被占用，进程信息尚未写入`)
     }
   }
   try {

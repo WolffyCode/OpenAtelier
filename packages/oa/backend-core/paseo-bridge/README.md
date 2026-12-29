@@ -1,6 +1,6 @@
 # Private conversation bridge
 
-`startPaseoBridge` validates the [local configuration](../configuration/README.md) and acquires the backend lock before preparing its home. It starts the [Paseo runtime](../../paseo-service/runtime/README.md) in the background. The gateway can listen and serve the layout while the first connection is pending. A failed connection rejects the waiting calls with the original error; the next call can try again.
+`startPaseoBridge` validates the [local configuration](../configuration/README.md) and acquires the backend lock before preparing its home. Fresh starts reject competing owners immediately. Pass the guard's `resume` mode during handoff to wait up to ten seconds for that lock only; other errors are not retried. It starts the [Paseo runtime](../../paseo-service/runtime/README.md) in the background. The gateway can listen and serve the layout while the first connection is pending. A failed connection rejects the waiting calls with the original error; the next call can try again.
 
 ## Requests
 
