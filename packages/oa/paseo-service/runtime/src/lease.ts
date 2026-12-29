@@ -1,8 +1,9 @@
-/** Files owned by a single application launch. Only the private IPC channel shares their identities. */
+/** The worker and its parent verify the original private file identities before cleanup. */
 import {
-  closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, type BigIntStats,
+  closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, rmSync, writeFileSync, writeSync, type BigIntStats,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import { PaseoRuntimeError } from './api.ts'
 
 /** A path alone cannot distinguish a replacement, even when its contents match. */
@@ -15,7 +16,7 @@ export interface FileClaim {
 export interface Lease {
   root: string
   rootIdentity: string
-  lock: FileClaim
+  lock: string
   stage?: { directory: string; identity: string; ownerEndpoint: string }
   listeners?: { main: string; owner: string; parent: string }
 }
@@ -37,6 +38,78 @@ function identity(stats: BigIntStats | undefined, kind: 'file' | 'directory' | '
  */
 export function secure(path: string, kind: 'file' | 'directory' | 'socket') {
   return identity(lstatSync(path, { bigint: true, throwIfNoEntry: false }), kind)
+}
+
+// Darwin's open(2) acquires the file lock before it returns the descriptor.
+const O_EXLOCK = 0x20
+const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString()
+
+export function openLock(path: string, disposition: 'recover' | 'replace-record') {
+  if (process.platform !== 'darwin') throw new PaseoRuntimeError('oa:runtime.configuration')
+  const flags = constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK | O_EXLOCK
+  // On Darwin O_TRUNC takes effect only after O_EXLOCK succeeds. A loser must never see the previous PID.
+  const truncate = disposition === 'replace-record'
+  if (truncate) {
+    const current = lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    if (current) identity(current, 'file')
+  }
+  const fd = openSync(path, truncate ? flags | constants.O_TRUNC : flags, 0o600)
+  try {
+    identity(fstatSync(fd, { bigint: true }), 'file')
+    return fd
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+}
+
+function occupied(root: string, path: string) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    identity(fstatSync(fd, { bigint: true }), 'file')
+    const contents = readFileSync(fd, 'utf8')
+    if (!contents) return
+    const { pid, startedAt } = JSON.parse(contents)
+    return new PaseoRuntimeError('oa:runtime.occupied', `${root} 已由进程 ${pid} 占用，启动时间 ${startedAt}`)
+  } finally { closeSync(fd) }
+}
+
+/** A backend holds this descriptor independently of every daemon launch. */
+export async function lockBackend(root: string, waitForLock = false) {
+  const deadline = performance.now() + (waitForLock ? 10_000 : 0)
+  const path = join(root, 'backend.lock')
+  const contents = JSON.stringify({ pid: process.pid, startedAt })
+  let fd: number
+  for (;;) {
+    try {
+      fd = openLock(path, 'replace-record')
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error
+      const remaining = deadline - performance.now()
+      if (remaining > 0) {
+        await delay(Math.min(50, remaining))
+        continue
+      }
+      const conflict = occupied(root, path)
+      if (conflict) throw conflict
+      // A simultaneous winner may still be publishing. Never spin if the other process is suspended.
+      await nextTurn()
+      throw occupied(root, path) ?? new PaseoRuntimeError('oa:runtime.occupied', `${root} 已被占用，进程信息尚未写入`)
+    }
+  }
+  try {
+    writeFileSync(fd, contents)
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    closeSync(fd)
+  }
 }
 
 /** @param path Previously unoccupied path.
@@ -69,10 +142,10 @@ export function verifyFile(path: string, claim: FileClaim) {
   }
 }
 
-/** @param lease Original ownership evidence, never reconstructed from stale files. */
+/** Verify both persistent identities before touching any launch artifacts. */
 export function verifyLease(lease: Lease) {
   if (secure(lease.root, 'directory') !== lease.rootIdentity) throw new PaseoRuntimeError('oa:runtime.identity')
-  verifyFile(join(lease.root, 'paseo.lock'), lease.lock)
+  if (secure(join(lease.root, 'paseo.lock'), 'file') !== lease.lock) throw new PaseoRuntimeError('oa:runtime.identity')
 }
 
 function stageOf(lease: Lease) {
@@ -115,14 +188,59 @@ export function verifyListeners(lease: Lease, closed: boolean) {
   }
 }
 
-/** @param lease Release the lock last so the next launch cannot overlap teardown. */
+/** Cleanup cannot release either system lock or unlink a replacement. */
 export function releaseLease(lease: Lease) {
-  const { root, stage } = lease
   verifyLease(lease)
-  if (stage) {
-    verifyListeners(lease, true)
-    rmSync(stage.directory, { recursive: true })
-    verifyLease(lease)
+  if (!lease.stage || !lstatSync(lease.stage.directory, { throwIfNoEntry: false })) return
+  verifyListeners(lease, true)
+  rmSync(lease.stage.directory, { recursive: true })
+}
+
+/** The worker inherits the open file description, not a path to reopen after a gap. */
+export const workerLockFd = 4
+
+export function publishLease(fd: number, lease: Lease) {
+  if (identity(fstatSync(fd, { bigint: true }), 'file') !== lease.lock) throw new PaseoRuntimeError('oa:runtime.identity')
+  const line = Buffer.from(JSON.stringify({ pid: process.pid, startedAt, ...lease }) + '\n')
+  if (writeSync(fd, line, 0, line.length, 0) !== line.length) throw new PaseoRuntimeError('oa:runtime.configuration')
+  ftruncateSync(fd, line.length)
+}
+
+function previousRecord(fd: number): { lock: string; stage: { directory: string; identity: string } } | undefined {
+  const contents = readFileSync(fd, 'utf8')
+  if (!contents) return
+  try {
+    const record = JSON.parse(contents)
+    if (typeof record?.lock === 'string' && typeof record.stage?.directory === 'string' &&
+        typeof record.stage.identity === 'string') return record
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
   }
-  unlinkSync(join(root, 'paseo.lock'))
+  // JSON diagnostics can contain fragments of the private record.
+  console.warn('无法解析上次的 Paseo 锁记录，保留原临时目录。')
+}
+
+function removePreviousStage(fd: number, lock: string) {
+  const previous = previousRecord(fd)
+  if (previous?.lock !== lock) return
+  const { directory, identity } = previous.stage
+  const name = basename(directory)
+  if (!name.startsWith('oa-paseo-') || directory !== join('/tmp', name)) return
+  if (!lstatSync(directory, { throwIfNoEntry: false }) || secure(directory, 'directory') !== identity) return
+  // The kernel lock proves the worker is gone, even if it died before publishing the bound sockets.
+  rmSync(directory, { recursive: true })
+}
+
+/** Only the lock holder can recover the private stage left by a killed worker. */
+export function recoverLease(root: string, fd: number): Lease {
+  const lock = identity(fstatSync(fd, { bigint: true }), 'file')
+  const rootIdentity = secure(root, 'directory')
+  const lease = { root, rootIdentity, lock }
+  verifyLease(lease)
+  try {
+    removePreviousStage(fd, lock)
+  } catch {
+    console.warn('无法确认或清理上次的 Paseo 临时目录，跳过清理。')
+  }
+  return lease
 }

@@ -170,7 +170,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
           const live = cardAt(current(),card.id)
           const source = live?.tabs.find(t => t.id === tab.id)
           if (!live || !source) return
-          const copy = newTab({ ...structuredClone(source), pendingMessageId: undefined })
+          const copy = newTab(structuredClone(source))
           const before = live.tabs[live.tabs.indexOf(source) + 1]?.id
           commit(patchCard(current(),card.id,{ ...withTabs(live,[copy],copy.id,before), collapsed: false }))
         } },

@@ -39,8 +39,8 @@ type Code = 'oa:runtime.configuration' | 'oa:runtime.occupied' | 'oa:runtime.ver
 /** Only the failure category crosses the package boundary. Supervisor errors can contain raw logs. */
 export class PaseoRuntimeError extends Error {
   readonly code: Code
-  constructor(code: Code) {
-    super(code)
+  constructor(code: Code, message: string = code) {
+    super(message)
     this.code = code
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
-import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
+import { chatApis, points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentView } from '@openatelier/frontend-canvas'
 import { createPluginHost, type Builtin } from '../src/index.ts'
 import { RegistrationScope } from '../src/registration.ts'
@@ -14,7 +14,7 @@ function record(name: string, contributions: Contribution[], permissions: string
   }
 }
 
-function harness(builtins: Builtin[] = []) {
+function harness(builtins: Builtin[] = [], apis: PluginCatalog['apis'] = []) {
   const messages: string[] = []
   const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, builtins, m => messages.push(m))
   host.attach({
@@ -30,9 +30,9 @@ function harness(builtins: Builtin[] = []) {
   const live = host.connect(client)
   let revision = 0
   return {
-    host, messages,
+    host, messages, client,
     async send(plugins: PluginRecord[], preferences: Record<string, string> = {}) {
-      feed.push({ revision: revision++, plugins, apis: [], preferences })
+      feed.push({ revision: revision++, plugins, apis, preferences })
       await new Promise(resolve => setImmediate(resolve))
     },
     async dispose() { host.dispose(); await live },
@@ -178,6 +178,20 @@ test('host tiles and search share the manifest icon even when a tab declares ano
   await trial.dispose()
 })
 
+test('menu items inherit their plugin icon unless they specify their own', async () => {
+  const trial = harness()
+  const plugin = record('notes', [
+    { kind: 'menu', id: 'oa:user.notes.open', point: points.canvasMenu, label: 'Open' },
+    { kind: 'menu', id: 'oa:user.notes.edit', point: points.canvasMenu, label: 'Edit', icon: 'general/edit' },
+  ], [points.canvasMenu])
+  plugin.manifest.icon = { glyph: 'stack-cards', color: 'sky' }
+  await trial.send([plugin])
+  const items = trial.host.menus(points.canvasMenu)
+  assert.equal(items.find(item => item.label === 'Open')?.icon, 'stack-cards')
+  assert.equal(items.find(item => item.label === 'Edit')?.icon, 'general/edit')
+  await trial.dispose()
+})
+
 test('nested command groups retain their receiver but cannot outlive their view', () => {
   const life = new AbortController()
   const counter = { value: 0, increment() { return ++this.value } }
@@ -203,9 +217,9 @@ test('a user view can change its snapshot copy without changing the model', () =
 test('a missing model warns about the saved contents without interpreting the plugin state', async () => {
   const trial = harness()
   const tab = { id: 'one', kind: 'oa:sample' } as const
-  const warning = ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
+  const warning = ['这个页签的插件没在运行，关闭会丢掉它存的内容。']
   assert.deepEqual(trial.host.unfinished(tab), [])
-  assert.deepEqual(trial.host.unfinished({ ...tab, draft: 'unfinished' }), warning)
+  assert.deepEqual(trial.host.unfinished({ ...tab, state: { text: 'unfinished' } }), warning)
   for (const state of [false, 0, '', null, { saved: true }]) {
     assert.deepEqual(trial.host.unfinished({ ...tab, state }), warning)
   }
@@ -333,11 +347,36 @@ test('a running view-only plugin needs no model to close, but disabling it prote
   await trial.send([plugin])
   assert.deepEqual(trial.host.unfinished(tab), [])
   await trial.send([{ ...plugin, enabled: false, state: 'disabled' }])
-  assert.deepEqual(trial.host.unfinished(tab), ['这个页签的插件没在运行，关掉会丢掉它存的内容。'])
+  assert.deepEqual(trial.host.unfinished(tab), ['这个页签的插件没在运行，关闭会丢掉它存的内容。'])
   await trial.send([plugin])
   assert.deepEqual(trial.host.unfinished(tab), [])
   assert.deepEqual(tab.state, { saved: true })
   await trial.dispose()
+})
+
+test('history keeps native entries and cursors, bootstrap runs only on demand', async () => {
+  const calls: unknown[][] = []
+  const changes = new PluginFeed<PluginCatalog>(() => {})
+  const history = { requestId: 'r', entries: [{ agent: { id: 'chat', workspaceId: 'other' }, project: null }],
+    pageInfo: { hasMore: true, nextCursor: 'next', prevCursor: null } }
+  const client: PluginClient = {
+    changes: () => changes, async catalog() { throw new Error() },
+    connect() { throw new Error() }, subscribe() { throw new Error() },
+    async invoke(...args) {
+      calls.push(args)
+      if (args[0] === 'oa:agents.history') return history
+      return { instanceId: 'local', workspace: { id: 'default', cwd: '/project' }, status: 'oa:ready' }
+    },
+  }
+  const host = createPluginHost({ add: () => assert.fail(), reconnect: assert.fail }, [], assert.fail)
+  const live = host.connect(client)
+  const options = { search: 'branch', page: { limit: 200, cursor: 'second' } }
+  assert.equal(await host.history(options), history)
+  assert.deepEqual(calls, [['oa:agents.history', [options]]])
+  assert.equal(await host.instanceId(), 'local')
+  assert.deepEqual(calls[1], ['oa:app.bootstrap', {}])
+  host.dispose()
+  await live
 })
 
 for (const kind of ['official', 'user'] as const) {
@@ -369,21 +408,22 @@ for (const kind of ['official', 'user'] as const) {
   })
 }
 
-test('clicking a declared button with no payload sends an empty object', async (t) => {
-  const button = { append() {}, onclick: () => assert.fail('missing click handler') }
-  const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
-  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
-  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
-  const trial = harness()
-  t.after(() => trial.dispose())
-  const api = 'oa:agents.history'
-  const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api }], [points.tiles, 'oa:agents.read'])
-  await trial.send([plugin])
-  const item = trial.host.at(points.tiles)[0]!
-  const calls: unknown[][] = []
-  t.mock.method(item.plugin, 'api', () => ({ async invoke(...args: unknown[]) { calls.push(args) } }))
-  const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
-  button.onclick()
-  assert.deepEqual(calls, [[api, {}]])
-  mounted.dispose()
-})
+for (const [api, expected] of [[chatApis.history, []], [chatApis.bootstrap, {}]] as const) {
+  test(`clicking a declared button with no payload uses the default for ${api.id}`, async (t) => {
+    const button = { append() {}, onclick: () => assert.fail('missing click handler') }
+    const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
+    Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+    t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+    const trial = harness([], [api])
+    t.after(() => trial.dispose())
+    const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api: api.id }], [points.tiles, api.permission])
+    await trial.send([plugin])
+    const item = trial.host.at(points.tiles)[0]!
+    const calls: unknown[][] = []
+    t.mock.method(trial.client, 'invoke', async (...args: unknown[]) => { calls.push(args) })
+    const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
+    button.onclick()
+    assert.deepEqual(calls, [[api.id, expected, plugin.manifest.id]])
+    mounted.dispose()
+  })
+}

@@ -62,7 +62,7 @@ function opened(id: string, layout: Layout) {
   return { id, layout }
 }
 
-type Request = OpenRequest & Pick<TabRecord, 'target' | 'pendingMessageId'>
+type Request = OpenRequest & Pick<TabRecord, 'target'>
 
 /** Publish extraction and placement together so no saved revision loses or duplicates an id. */
 export function openTab(doc: Layout, request: Request, area: AreaSize, destination?: string) {

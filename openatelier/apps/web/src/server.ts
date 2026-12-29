@@ -34,10 +34,12 @@ function readPrivateFile(file: string): LocalConfiguration {
  * @param additional Plugins and capabilities beside the built-in ones, and the address of the guard that runs this process.
  * @returns The only handle allowed to issue browser launches or stop this application.
  */
-export async function startWeb(file: string, additional: { official?: PluginManifest[]; capabilities?: Binding[]; guard?: string } = {}) {
+export async function startWeb(file: string, additional: {
+  official?: PluginManifest[]; capabilities?: Binding[]; guard?: string
+} = {}) {
   const settings = readPrivateFile(file)
   const serve = staticFiles()
-  const bridge = await startPaseoBridge(settings)
+  const bridge = await startPaseoBridge(settings, Boolean(additional.guard))
   async function listen() {
     let assembled: ReturnType<typeof capabilities> | undefined
     try {

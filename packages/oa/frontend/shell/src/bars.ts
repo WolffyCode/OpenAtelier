@@ -40,7 +40,6 @@ type BarHost = BarEditorHost & {
   invoke(id: string, anchor: HTMLElement): void
   selector: HTMLElement
   mark(): 'action' | 'info' | undefined
-  unread(): { count: number; attention: boolean }
 }
 
 export function bars(root: HTMLElement, host: BarHost) {
@@ -134,14 +133,6 @@ export function bars(root: HTMLElement, host: BarHost) {
     zoomButton.setAttribute('aria-label', '缩放 ' + percent + '%')
     zoomButton.replaceChildren(el('span', 'oa-zoom-number', String(percent)))
   }
-  function paintUnread(bell: HTMLElement) {
-    const unread = host.unread()
-    bell.querySelector('.oa-bell-badge')?.remove()
-    if (!unread.count) return
-    const badge = el('span', 'oa-bell-badge', unread.count > 99 ? '99+' : String(unread.count))
-    badge.dataset.level = unread.attention ? 'action' : 'info'
-    bell.append(badge)
-  }
   function newControl(id: string) {
     const [name, glyph, color] = labels.get(id)!
     const node = button(name, () => host.invoke(id, node), glyph)
@@ -159,7 +150,6 @@ export function bars(root: HTMLElement, host: BarHost) {
       return selector
     }
     const node = opened?.dataset.id === id ? opened : newControl(id)
-    if (id === ids.notifications) paintUnread(node)
     if (id === ids.zoom) {
       zoomButton = node
       paintZoom()
@@ -180,7 +170,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
     const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode,
-      hidden, bars, max, [...labels.keys()], host.unread(), host.mark(), innerWidth, innerHeight])
+      hidden, bars, max, [...labels.keys()], host.mark(), innerWidth, innerHeight])
     if (!force && next === stamp) return paintZoom()
     stamp = next
     area.toggleAttribute('data-returning', wasMaximized && !max)

@@ -68,8 +68,9 @@ const packages = {
   'contracts/backend': {
     name: contract,
     exports: { ...entry, './arguments': { types: './lib/arguments/index.d.ts', default: './lib/arguments/index.js' } },
-    dependencies: { zod: '4.6.7', [plugin]: 'workspace:*' },
-    devDependencies: official,
+    dependencies: { zod: '4.6.7', [plugin]: 'workspace:*', '@getpaseo/protocol': official['@getpaseo/protocol'] },
+    devDependencies: { '@getpaseo/client': official['@getpaseo/client'] },
+    fileImports: { 'src/index.ts': ['@getpaseo/protocol/agent-labels'] },
     imports: ['zod',plugin],
     types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
     tests: [...nodeTests,plugin],
@@ -84,6 +85,7 @@ const packages = {
     resolvers: [client, providerConfig, daemonControl],
     fixtures: ['tests/provider.mjs', 'tests/derived.mjs'],
     fileImports: {
+      'src/index.ts': [clientTypes],
       'src/providers.ts': ['@getpaseo/protocol/provider-manifest'],
       'src/worker.ts': ['@getpaseo/server', 'node:os'],
       'tests/derived.spec.ts': ['node:child_process'],
@@ -102,7 +104,7 @@ const packages = {
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
     imports: ['node:fs', 'node:path', contract, 'zod'],
-    tests: [...nodeTests, 'node:fs', 'node:path'],
+    tests: [...nodeTests, 'node:fs', 'node:path', contract],
     test,
   },
   'backend-core/layout': {
@@ -114,9 +116,7 @@ const packages = {
   },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*',
-      '@getpaseo/protocol': official['@getpaseo/protocol'] },
-    fileImports: { 'src/history.ts': ['@getpaseo/protocol/agent-labels'] },
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
     devDependencies: { [layout]: 'workspace:*' },
     imports: [contract, runtime, configuration],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout],

@@ -1,8 +1,8 @@
-import { visibleCommand } from '../../src/client/views/feedback.ts'
+import { visibleCommand } from '../../src/client/views/requests/index.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submits } from '../../src/client/views/composer.ts'
-import { currentActivity, describeTool } from '../../src/client/views/transcript.ts'
+import { submits } from '../../src/client/views/composer/index.ts'
+import { currentActivity, describeTool } from '../../src/client/views/thread/transcript.ts'
 import { createChatModel } from '../../src/client/model/index.ts'
 
 test('Enter is a submit gesture only outside IME composition and key repeat', () => {
@@ -26,16 +26,18 @@ test('tool status comes from the native item without exposing file content or un
 
 test('connection loss, approvals and stopping take precedence over a running indicator', () => {
   const model = createChatModel()
-  const active = { ...model.getSnapshot(), connection: 'oa:ready', running: true } as const
+  const initial = model.getSnapshot()
+  const active = { ...initial, session: { ...initial.session, connection: 'oa:ready' },
+    timeline: { ...initial.timeline, running: true } } as const
   assert.equal(currentActivity(active), '工作中 ···')
-  assert.equal(currentActivity({ ...active, stopping: true }), '正在停止…')
-  assert.equal(currentActivity({ ...active, connection: 'oa:offline' }), '')
-  assert.equal(currentActivity({ ...active, permissions: [{
-    supported: false, responding: false, request: { id: 'r', name: 'Ask', provider: 'claude', kind: 'question' },
-  }] }), '等你在下面处理')
-  assert.equal(currentActivity({ ...active, running: false, turn: {
+  assert.equal(currentActivity({ ...active, composer: { ...active.composer, stopping: true } }), '正在停止…')
+  assert.equal(currentActivity({ ...active, session: { ...active.session, connection: 'oa:offline' } }), '')
+  assert.equal(currentActivity({ ...active, requests: { ...active.requests, pending: [
+    { id: 'r', name: 'Ask', provider: 'claude', kind: 'question' },
+  ] } }), '等你在下面处理')
+  assert.equal(currentActivity({ ...active, timeline: { ...active.timeline, running: false, turn: {
     type: 'turn_canceled', provider: 'claude', reason: 'user',
-  } }), '已停止')
+  } } }), '已停止')
 })
 
 test('permission prompts make invisible controls visible without losing spaces and newlines', () => {

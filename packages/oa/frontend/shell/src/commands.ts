@@ -76,5 +76,6 @@ export function commands(host: Commands) {
   registry.register({ id: 'oa:canvas.keypadIn', key: shift('NumpadAdd'), run: command('zoomIn'), editing: true })
   registry.register({ id: 'oa:canvas.keypadOut', key: shift('NumpadSubtract'), run: command('zoomOut'), editing: true })
   registry.register({ id: 'oa:canvas.escape', key: { code: 'Escape', primary: false }, run: command('escape') })
-  return { actions, registry, dispose: registry.listen() }
+  const shortcut = (id: Action['id']) => actions.find(item => item.id === id)?.hint
+  return { actions, registry, shortcut, dispose: registry.listen() }
 }

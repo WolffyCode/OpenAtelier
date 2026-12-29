@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import {
-  apiIds, apiWire, publicManifest, type ApiDeclaration, type Json, type PluginCatalog,
+  apiIds, apiWire, chatApis, publicManifest, type ApiDeclaration, type Json, type PluginCatalog,
 } from '@openatelier/contracts-plugin'
 import { execute, runCommand } from '../src/index.ts'
 import { CommandError, type Request } from '../src/transport.ts'
@@ -16,7 +16,7 @@ const echo: ApiDeclaration = {
     x:{type:'integer',description:'整数'},label:{type:'string'},active:{type:'boolean'},
   },required:['x']},output:{type:'integer'},permission:'oa:user.demo.read',summary:'返回整数',command:['demo','echo'],
 }
-const snapshot: PluginCatalog = {revision:3,plugins:[],apis:publicManifest.apis,preferences:{}}
+const snapshot: PluginCatalog = {revision:3,plugins:[],apis:[...Object.values(chatApis),...publicManifest.apis],preferences:{}}
 
 test('the active catalog alone drives commands, help and removal', async () => {
   const requests: Request[] = []
@@ -153,4 +153,21 @@ test('oa reports a bad root without a stack trace and keeps CLI exit codes', t =
     assert.doesNotMatch(result.stderr, /    at /u)
     assert.ok(result.stderr.includes(path) && result.stderr.includes(reason) && result.stderr.includes('OA_DATA_ROOT'))
   }
+})
+
+test('direct commands show their native method and pass no arguments or result schema', async () => {
+  const calls: Request[] = []
+  const history = { entries: [{ agent: { id: 'native', provider: 'claude', constructor: 'value' } }], more: 1 }
+  const run = (args: string[]) => execute(args, async request => {
+    if (request.method === apiWire.list) return snapshot
+    calls.push(request)
+    return history
+  })
+  for (const command of [['--help'], ['agents', 'history', '--help']]) {
+    assert.match((await run(command)).stdout, /fetchAgentHistory/)
+  }
+  assert.equal((await run(['agents', 'history', '--input', '{}'])).code, 2)
+  const result = await run(['agents', 'history', '--json'])
+  assert.deepEqual(result, { code: 0, stdout: JSON.stringify(history) + '\n', stderr: '' })
+  assert.deepEqual(calls, [{ method: apiWire.invoke, id: apiIds.history, input: [] }])
 })

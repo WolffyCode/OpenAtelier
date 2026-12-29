@@ -31,7 +31,7 @@ const OWN = {
   layout: ['selected'], board: ['hidden'], canvas: ['camera', 'focus'], card: ['selected', 'maximized', 'z'], tab: ['scroll'],
 }
 /** The settings of a document before it is stored for the first time. */
-const UNSTORED = { muted: false, defaults: undefined }
+const UNSTORED = { defaults: undefined }
 /** Fields that only make sense together. */
 const TOGETHER = [['x', 'y', 'w', 'h'], ['mode', 'extent']]
 

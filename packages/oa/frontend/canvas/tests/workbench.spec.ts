@@ -14,7 +14,7 @@ const initial = createCanvas('画布')
 const target = { instanceId: 'test', workspaceId: 'workspace', agentId: 'one' }
 const first = newTab({ kind:'oa:chat',target })
 const a = addCard(initial,geometry(initial,area),first,undefined,{ x:300,y:120 })
-const second = newTab({ kind:'oa:chat',draft:'草稿',target:{ ...target,agentId:'two' } })
+const second = newTab({ kind:'oa:chat',state:'草稿',target:{ ...target,agentId:'two' } })
 const b = addCard(a,geometry(a,area),second,a.cards[0])
 const left = b.cards[0]!
 const right = b.cards[1]!
@@ -27,13 +27,13 @@ describe('canvas lifecycle', () => {
     expect(isCanvas(b)).toBe(true)
   })
   it('preserves the latest draft and target when merging, reordering and splitting', () => {
-    const latest = patchTab(b,second.id,{ draft:'修改后的草稿' })
+    const latest = patchTab(b,second.id,{ state:'修改后的草稿' })
     const merged = transfer(latest,right.id,left.id)
     expect(merged.cards).toHaveLength(1)
     const reordered = transfer(merged,left.id,left.id,second.id,first.id)
     expect(reordered.cards[0]?.tabs.map(t => t.id)).toEqual([second.id,first.id])
     const split = detach(reordered,geometry(reordered,area),second.id)
-    expect(split.cards[1]?.tabs[0]).toMatchObject({ draft:'修改后的草稿',target:second.target,id:second.id })
+    expect(split.cards[1]?.tabs[0]).toMatchObject({ state:'修改后的草稿',target:second.target,id:second.id })
     expect(split.cards[1]?.z).toBeGreaterThan(split.cards[0]!.z)
     expect(split.closed).toEqual([])
     expect(isCanvas(split)).toBe(true)
@@ -41,7 +41,7 @@ describe('canvas lifecycle', () => {
   it('keeps the selected view on close and undo, even after a JSON round-trip', () => {
     const closed = closeCard(b,right)
     expect(closed.focus).toBe(left.id)
-    expect(closed.closed[0]?.tabs[0]?.draft).toBe('草稿')
+    expect(closed.closed[0]?.tabs[0]?.state).toBe('草稿')
     const restored = reopen(JSON.parse(JSON.stringify(closed)))
     expect(restored.focus).toBe(right.id)
     expect(restored.cards[1]?.tabs[0]).toEqual(second)
@@ -112,7 +112,7 @@ describe('component-owned merging', () => {
     kind:'oa:chat',label:'对话',glyph:'g-chat',color:'sky',
     same: (present,incoming) => !!present.target && present.target.agentId === incoming.target?.agentId,
   }
-  const duplicate = newTab({ ...first, name:'另一个视图', draft:'不替换已有的' })
+  const duplicate = newTab({ ...first, name:'另一个视图', state:'不替换已有的' })
   const twin = addCard(a,geometry(a,area),duplicate,left)
   const from = twin.cards[1]!.id
   it('keeps the resident view of the same agent on both a whole-card and a single-tab merge', () => {

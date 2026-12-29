@@ -10,6 +10,7 @@ type Options = {
   get(): Layout
   set(doc: Layout): void
   tone(color: string): void
+  shortcut(id: `oa:${string}`): string | undefined
   mark(id: string): 'action' | 'info' | undefined
   selector: HTMLElement
   panels: Panels
@@ -17,7 +18,21 @@ type Options = {
 
 const colors = ['紫', '蓝', '青', '绿', '橙', '玫红', '金', '湖蓝', '橄榄']
 
-export function boardPicker({ get, set, tone, panels, selector, mark, unfinished }: Options) {
+export function boardMark(boards: readonly Board[], states: ReadonlyMap<string, string>) {
+  let error = false
+  for (const board of boards) {
+    for (const card of board.canvas.cards) {
+      for (const tab of card.tabs) {
+        const status = states.get(tab.id)
+        if (status === '等你批准') return 'action'
+        if (status === '出错') error = true
+      }
+    }
+  }
+  return error ? 'info' : undefined
+}
+
+export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, unfinished }: Options) {
   function finish(doc: Layout) {
     panels.close()
     set(doc)
@@ -104,17 +119,19 @@ export function boardPicker({ get, set, tone, panels, selector, mark, unfinished
     panels.open('oa:canvas.remove', box)
   }
 
+  let refreshMarks: (() => void) | undefined
   function list(trash = false, highlighted = get().selected) {
     const doc = get()
     const group = el('div', 'oa-cv-list')
     const head = trash ? button('最近删除的画布', () => list(), undefined, 'oa-cv-back')
-      : el('div', 'oa-cv-head', '画布', el('span', 'oa-cv-headKeys', '切换画布 ⇧⌘J'))
+      : el('div', 'oa-cv-head', '画布', el('span', 'oa-cv-headKeys', '切换画布 ' + shortcut('oa:canvas.switch')))
     if (trash) head.prepend(icon('general/chevronLeft'))
     const page = el('div', 'oa-cv-page', head, group)
     const box = el('section', 'oa-cv-menu', page)
     const choices = trash ? doc.deleted.map(item => item.board) : doc.boards
     let selected = Math.max(0, choices.findIndex(item => item.canvas.id === highlighted))
     const rows: HTMLElement[] = []
+    const dots = new Map<string, HTMLElement>()
     function highlight(index: number) {
       selected = (index + rows.length) % rows.length
       rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === selected)))
@@ -140,12 +157,7 @@ export function boardPicker({ get, set, tone, panels, selector, mark, unfinished
       const title = el('div', 'oa-cv-rowName', el('span', 'oa-cv-rowTitle', name))
       if (id === doc.primary) title.append(el('span', 'oa-cv-defaultTag', '默认'))
       const right = el('div', 'oa-cv-rowEnd')
-      const dot = mark(id)
-      if (dot) {
-        const markDot = el('i', 'oa-cv-rowDot')
-        markDot.dataset.oaCanvasMark = dot
-        right.append(markDot)
-      }
+      if (!trash) dots.set(id, right)
       const tail = trash ? ' · ' + new Date(doc.deleted[index]!.time).toLocaleDateString() + ' 删除' : ''
       const detail = el('small', '', cards.length + ' 张卡' + tail)
       const row = el('div', 'oa-cv-row', square(color, 24), el('div', 'oa-cv-rowText', title, detail), right)
@@ -214,12 +226,23 @@ export function boardPicker({ get, set, tone, panels, selector, mark, unfinished
       } else return
       event.preventDefault()
     }
-    const signal = panels.open('oa:canvas.list', box, selector)
+    const signal = panels.open('oa:canvas.list', box, selector, () => { refreshMarks = undefined })
+    refreshMarks = () => {
+      for (const [id, right] of dots) {
+        const status = mark(id)
+        const dot = right.querySelector<HTMLElement>('.oa-cv-rowDot')
+        if (!status) { dot?.remove(); continue }
+        const node = dot ?? el('i', 'oa-cv-rowDot')
+        node.dataset.oaCanvasMark = status
+        if (!dot) right.prepend(node)
+      }
+    }
+    refreshMarks()
     const place = () => placeInward(box, selector)
     place()
     window.addEventListener('resize', place, { signal })
     highlight(selected)
   }
 
-  return { list, create, edit, remove }
+  return { list, create, edit, remove, refreshMarks: () => refreshMarks?.() }
 }

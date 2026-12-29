@@ -2,18 +2,18 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { BackendError, methods, type Open } from '@openatelier/contracts-backend'
-import { publicManifest, type Json } from '@openatelier/contracts-plugin'
+import { type Json } from '@openatelier/contracts-plugin'
 import type { Binding } from '../src/index.ts'
 import { WebSocket, WebSocketServer } from 'ws'
 import { startGateway } from '../src/index.ts'
-import { a, fake, setup } from './fixture.ts'
+import { a, fake, first, setup } from './fixture.ts'
 
 const schema = { permission: 'oa:agents.read', summary: 'test', input: { type: 'object' }, output: { type: 'integer' } } as const
 const feed = 'oa:sample.feed'
 const duplex = 'oa:sample.duplex'
 const call = 'oa:sample.call'
 
-async function fixture(t: TestContext, declared = false) {
+async function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-stream-'))
   t.after(() => rmSync(root, { force: true, recursive: true }))
   const error = new BackendError('oa:error.rejected', 'source failed')
@@ -22,8 +22,8 @@ async function fixture(t: TestContext, declared = false) {
     received: [] as Json[], output: undefined as Parameters<Open<Json, Json, Json>>[1] | undefined,
   }
   const bindings: Binding[] = [
-    { api: { ...schema, id: call, type: 'call' }, kind: 'own', call: () => state.version },
-    { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', source: () => ({
+    { api: { ...schema, id: call, type: 'call' }, kind: 'own', handle: () => state.version },
+    { api: { ...schema, id: feed, type: 'subscribe' }, kind: 'feed', handle: () => ({
       getSnapshot() { state.reads++; return state.version },
       subscribe(changed, failed) {
         state.fail = () => failed(error)
@@ -33,7 +33,7 @@ async function fixture(t: TestContext, declared = false) {
         return () => { state.cancelled++ }
       },
     }) },
-    { api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex', open(_, out) {
+    { api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex', handle(_, out) {
       state.output = out
       return {
         receive(value) { state.received.push(value); out.send(value) },
@@ -41,11 +41,6 @@ async function fixture(t: TestContext, declared = false) {
       }
     } },
   ]
-  if (declared) {
-    const saved = publicManifest.apis
-    publicManifest.apis = [...saved, ...bindings.map(row => row.api)]
-    t.after(() => { publicManifest.apis = saved })
-  }
   const f = await setup(t, root, bindings)
   const client = await f.connect()
   return { ...f, client, state, error }
@@ -112,19 +107,22 @@ test('duplex is ordered and writable only between opened and end, each side can 
 test('only declared capabilities are callable by a plugin and invalid input does not retire the peer', async (t) => {
   const { client, summary, sockets } = await fixture(t)
   const { backend, plugins } = client
+  const ids = (await plugins.catalog()).apis.map(api => api.id)
   for (const method of Object.values(methods)) {
-    if (method === methods.history || method === methods.bootstrap) continue
-    await assert.rejects(plugins.invoke(method, {}), { code: 'oa:error.not-found' })
+    if (method === methods.loadLayout || method === methods.saveLayout) {
+      await assert.rejects(plugins.invoke(method, {}), { code: 'oa:error.not-found' })
+      assert.equal(ids.includes(method), false)
+    } else assert.equal(ids.filter(id => id === method).length, 1)
   }
   await assert.rejects(plugins.invoke(call, { forbidden: true }), { code: 'oa:error.invalid' })
   await assert.rejects(plugins.subscribe(feed, { invalid: true })[Symbol.asyncIterator]().next(), { code: 'oa:error.invalid' })
   await assert.rejects(plugins.connect(duplex, { invalid: true }).opened, { code: 'oa:error.invalid' })
-  await assert.rejects(backend[methods.send]('invalid', ' ', { messageId: '' }), { code: 'oa:error.invalid' })
+  assert.deepEqual(await backend[methods.send]('invalid', ' ', { messageId: '' }), { deliveryStatus: 'queued', messageId: '' })
   assert.deepEqual(await backend[methods.bootstrap](), summary)
   assert.equal(sockets.length, 1)
 })
 
-test('only watch uses the 4 MiB limit, the 64 MiB connection limit includes the next frame', async (t) => {
+test('all streams share the 64 MiB connection limit including the next frame', async (t) => {
   const { client, sockets, state } = await fixture(t)
   const { backend, plugins } = client
   await backend[methods.bootstrap]()
@@ -134,7 +132,7 @@ test('only watch uses the 4 MiB limit, the 64 MiB connection limit includes the 
     return sockets.includes(this) ? 0 : buffered
   })
   const watch = backend[methods.watch]([a])
-  await assert.rejects(watch[Symbol.asyncIterator]().next(), { code: 'oa:error.overflow' })
+  assert.deepEqual(await watch[Symbol.asyncIterator]().next(), { done: false, value: first(a) })
   const source = plugins.subscribe(feed)
   assert.equal((await source[Symbol.asyncIterator]().next()).value, 1)
   const port = plugins.connect(duplex)
@@ -146,14 +144,14 @@ test('only watch uses the 4 MiB limit, the 64 MiB connection limit includes the 
   assert.equal(client.ended.aborted, false)
   buffered = 64 * 1024 * 1024 - 1
   port.send(8)
-  await assert.rejects(reader.next(), { code: 'oa:error.offline' })
+  await assert.rejects(reader.next(), { code: 'oa:error.disconnected', outcome: 'unknown' })
   assert.equal(client.ended.aborted, true)
   assert.equal(state.closed, 1)
   assert.equal(state.cancelled, 1)
 })
 
 test('the three built-in declarations and their bindings share one entry each', async (t) => {
-  const { client: { plugins } } = await fixture(t, true)
+  const { client: { plugins } } = await fixture(t)
   const catalog = await plugins.catalog()
   for (const entries of [catalog.apis, catalog.plugins.find(item => item.kind === 'public')!.manifest.apis]) {
     for (const id of [call, feed, duplex]) assert.equal(entries.filter(api => api.id === id).length, 1)
@@ -172,7 +170,7 @@ test('the three built-in declarations and their bindings share one entry each', 
 test('startup reports the conflicting identifier for duplicate implementations or declarations', async (t) => {
   const dataRoot = realpathSync(mkdtempSync('/tmp/oa-binding-'))
   t.after(() => rmSync(dataRoot, { force: true, recursive: true }))
-  const binding = (id: string): Binding => ({ api: { ...schema, id, type: 'call' }, kind: 'own', call: () => 42 })
+  const binding = (id: string): Binding => ({ api: { ...schema, id, type: 'call' }, kind: 'own', handle: () => 42 })
   for (const entries of [[binding(call), binding(call)], [binding(methods.saveLayout)], [binding('oa:plugins.list')]]) {
     const id = entries[0]!.api.id
     await assert.rejects(async () => {
@@ -227,7 +225,7 @@ test('a paste just under 8 MiB survives JSON escaping on the shared 101 MiB sock
   t.after(() => rmSync(root, { force: true, recursive: true }))
   const f = await setup(t, root, [{
     api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex',
-    open: (_, out) => ({ receive(value) { out.send(typeof value === 'string' ? value.length : 0) }, closed() {} }),
+    handle: (_, out) => ({ receive(value) { out.send(typeof value === 'string' ? value.length : 0) }, closed() {} }),
   }])
   const client = await f.connect()
   const socket = f.sockets[0]!

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
 import { expect, test, vi, type TestContext } from 'vitest'
-import { createPaseoRuntime, type PaseoRuntimeOptions } from '../src/index.ts'
+import { createPaseoRuntime, lockBackend, type PaseoRuntimeOptions } from '../src/index.ts'
 import { claimFile, releaseLease, secure } from '../src/lease.ts'
 
 function fixture(context: TestContext) {
@@ -83,8 +83,8 @@ test('one private service, one workspace and one first prompt survive a client r
   expect((await client.fetchWorkspace(workspaceId))?.workspaceDirectory).toBe(workspacePath)
   expect((await client.fetchAgents()).entries).toHaveLength(0)
   expect((await client.getProvidersSnapshot({ cwd: workspacePath })).entries.map(item => item.provider)).toContain('sample')
-  const competitor = runtime()
-  await expect(competitor.connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+  const competitor = runtime({ timeoutMs: 200 })
+  await expect(competitor.connect()).rejects.toMatchObject({ code: 'oa:runtime.timeout' })
   await competitor.close()
   expect((await readDaemonInstance(home))?.pid).toBe(lock?.pid)
   const agentId = randomUUID()
@@ -312,17 +312,18 @@ async function application(context: TestContext, active = false) {
     }, { timeout: 15_000 })
     expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
   }
-  return { first, owner, stage, lease, killParent: finish, runtime, host }
+  return { first, owner, stage, lease, killParent: finish, runtime, host, options }
 }
 
-test('after SIGKILL of the application the surviving daemon retires its lease and temporary directory', async (context) => {
+test('after SIGKILL of the backend the worker releases its lock without removing the file', async (context) => {
   const { first, owner, stage, lease, killParent, runtime } = await application(context)
-  const competitor = runtime()
-  await expect(competitor.connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+  const competitor = runtime({ timeoutMs: 200 })
+  await expect(competitor.connect()).rejects.toMatchObject({ code: 'oa:runtime.timeout' })
   await competitor.close()
   expect(stopped(owner.pid)).toBe(false)
   await killParent()
-  expect(existsSync(lease)).toBe(false)
+  expect(existsSync(lease)).toBe(true)
+  expect(JSON.parse(readFileSync(lease, 'utf8')).pid).toBe(owner.pid)
   expect(existsSync(stage)).toBe(false)
   const reopened = await runtime().connect()
   expect(reopened.serverId).toBe(first.serverId)
@@ -331,14 +332,32 @@ test('after SIGKILL of the application the surviving daemon retires its lease an
 }, 45_000)
 
 test('after parent loss a replaced lease with identical contents survives', async (context) => {
-  const { lease, killParent, runtime } = await application(context)
+  const { lease, killParent, runtime, stage, first } = await application(context)
   const contents = readFileSync(lease)
   renameSync(lease, lease + '.original')
   writeFileSync(lease, contents, { mode: 0o600, flag: 'wx' })
   await killParent()
   expect(readFileSync(lease).equals(contents)).toBe(true)
-  await expect(runtime().connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+  const saved = lstatSync(stage, { bigint: true })
+  const next = await runtime().connect()
+  expect(next.serverId).toBe(first.serverId)
+  expect((await next.client.fetchAgent(first.agentId))?.agent.id).toBe(first.agentId)
+  expect(lstatSync(stage, { bigint: true }).ino).toBe(saved.ino)
 }, 45_000)
+
+test.for(['legacy', 'truncated'] as const)('a %s lock record cannot prevent startup or leak its contents', { timeout: 30_000 }, async (kind, context) => {
+  const { runtime, options } = fixture(context)
+  const lock = join(options.dataRoot, 'paseo.lock')
+  writeFileSync(lock, kind === 'legacy' ? randomUUID() : '{"private":"' + randomUUID(), { mode: 0o600 })
+  const inode = lstatSync(lock).ino
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const { client } = await runtime().connect()
+    expect((await client.fetchAgents()).entries).toEqual([])
+    expect(lstatSync(lock).ino).toBe(inode)
+    expect(warning.mock.calls).toEqual([['无法解析上次的 Paseo 锁记录，保留原临时目录。']])
+  } finally { warning.mockRestore() }
+})
 
 test('SIGKILL of only the daemon permits its owning parent to reconnect without adopting another process', async (context) => {
   const { runtime, home } = fixture(context)
@@ -381,8 +400,9 @@ test('a replaced temporary directory prevents lease release and keeps its conten
   const { root } = fixture(context)
   const directory = mkdtempSync(join(root, 'stage-'))
   const lock = join(root, 'paseo.lock')
+  const claim = claimFile(lock, randomUUID())
   const lease = {
-    root, rootIdentity: secure(root, 'directory'), lock: claimFile(lock, randomUUID()),
+    root, rootIdentity: secure(root, 'directory'), lock: claim.identity,
     stage: { directory, identity: secure(directory, 'directory'), ownerEndpoint: join(directory, 'paseo/owner.sock') },
   }
   renameSync(directory, directory + '.original')
@@ -391,7 +411,7 @@ test('a replaced temporary directory prevents lease release and keeps its conten
   writeFileSync(marker, 'preserve')
   expect(() => releaseLease(lease)).toThrow('oa:runtime.identity')
   expect(readFileSync(marker, 'utf8')).toBe('preserve')
-  expect(readFileSync(lock, 'utf8')).toBe(lease.lock.contents)
+  expect(readFileSync(lock, 'utf8')).toBe(claim.contents)
 })
 
 async function peerAt(path: string) {
@@ -463,3 +483,150 @@ test('after daemon death the parent leaves a new same-name file untouched', asyn
   expect(readFileSync(owner.listen, 'utf8')).toBe('preserve')
   expect(existsSync(join(options.dataRoot, 'paseo.lock'))).toBe(true)
 }, 30_000)
+
+test('a waiting launch takes the same persistent lock after the previous worker has stopped', async (context) => {
+  const { options, home, runtime } = fixture(context)
+  const lock = join(options.dataRoot, 'paseo.lock')
+  const old = runtime()
+  const first = await old.connect()
+  const owner = (await readDaemonInstance(home))!
+  const inode = lstatSync(lock).ino
+  const next = runtime()
+  const waiting = next.connect()
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(next.status).toBe('connecting')
+  expect((await readDaemonInstance(home))?.pid).toBe(owner.pid)
+  await old.close()
+  const current = await waiting
+  expect(current.serverId).toBe(first.serverId)
+  const successor = (await readDaemonInstance(home))!
+  expect(successor.pid).not.toBe(owner.pid)
+  expect(stopped(owner.pid)).toBe(true)
+  expect(lstatSync(lock).ino).toBe(inode)
+  expect(JSON.parse(readFileSync(lock, 'utf8')).pid).toBe(successor.pid)
+  await next.close()
+  expect(lstatSync(lock).ino).toBe(inode)
+}, 45_000)
+
+test.for(['published', 'unpublished'] as const)('a new backend can reclaim both killed owners with %s listeners without adopting a stale PID', { timeout: 45_000 }, async (state, context) => {
+  const { root, options, home, runtime } = fixture(context)
+  const host = fork(join(import.meta.dirname, 'application.ts'), {
+    cwd: root, env: { HOME: root, OA_DATA_ROOT: options.dataRoot, TMPDIR: root, PATH: options.environment.PATH },
+    execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  })
+  const exit = new Promise<void>((resolve) => { host.once('close', () => resolve()) })
+  context.onTestFinished(async () => { if (host.connected) host.disconnect(); await exit })
+  const ready = new Promise<{ serverId: string }>((resolve, reject) => {
+    host.once('message', resolve)
+    host.once('error', reject)
+    host.once('exit', () => reject(new Error('backend stopped before startup')))
+  })
+  host.send(options)
+  const first = await ready
+  const owner = await readDaemonInstance(home)
+  if (!owner?.listen || owner.serverId !== first.serverId) throw new Error('Missing fixture daemon')
+  const stage = dirname(owner.listen)
+  retireTestStage(context, stage, owner.pid)
+  const path = join(options.dataRoot, 'paseo.lock')
+  const inode = lstatSync(path).ino
+  process.kill(owner.pid, 'SIGKILL')
+  host.kill('SIGKILL')
+  await exit
+  await vi.waitFor(() => expect(stopped(owner.pid)).toBe(true))
+  if (state === 'unpublished') {
+    // Reproduce the disk state between bind and the worker's second publication.
+    expect(lstatSync(owner.listen).isSocket()).toBe(true)
+    const lease = JSON.parse(readFileSync(path, 'utf8'))
+    delete lease.listeners
+    writeFileSync(path, JSON.stringify(lease))
+  }
+  const record = join(home, 'paseo.pid')
+  expect(existsSync(record)).toBe(true)
+  const replacement = runtime()
+  const current = await replacement.connect()
+  expect(current.serverId).toBe(first.serverId)
+  expect((await readDaemonInstance(home))?.pid).not.toBe(owner.pid)
+  expect(existsSync(stage)).toBe(false)
+  expect(lstatSync(path).ino).toBe(inode)
+  await replacement.close()
+})
+
+test('backend death frees its own lock even while the old worker still holds the daemon lock', async (context) => {
+  const { first, owner, host, options, killParent, runtime } = await application(context)
+  const path = join(options.dataRoot, 'backend.lock')
+  const backend = JSON.parse(readFileSync(path, 'utf8'))
+  expect(backend.pid).toBe(host.pid)
+  await expect(lockBackend(options.dataRoot)).rejects.toThrow('已由进程 ' + host.pid)
+  const worker = owner.pid
+  process.kill(worker, 'SIGSTOP')
+  const draining = killParent()
+  try {
+    await vi.waitFor(() => expect(stopped(backend.pid)).toBe(true))
+    const release = await lockBackend(options.dataRoot)
+    context.onTestFinished(release)
+    expect(JSON.parse(readFileSync(path, 'utf8')).pid).toBe(process.pid)
+    const next = runtime({ timeoutMs: 200 })
+    await expect(next.connect()).rejects.toMatchObject({ code: 'oa:runtime.timeout' })
+    expect((await readDaemonInstance(join(options.dataRoot, 'paseo')))?.pid).toBe(worker)
+    await expect(lockBackend(options.dataRoot)).rejects.toThrow('已由进程 ' + process.pid)
+  } finally {
+    process.kill(worker, 'SIGCONT')
+    await draining
+  }
+  const reopened = await runtime().connect()
+  expect(reopened.serverId).toBe(first.serverId)
+  expect(reopened.workspaceId).toBe(first.workspaceId)
+}, 45_000)
+
+async function competingBackend(context: TestContext) {
+  const { options } = fixture(context)
+  const root = options.dataRoot
+  const child = fork(join(import.meta.dirname, 'lock-owner.ts'), {
+    env: { HOME: options.environment.HOME, OA_DATA_ROOT: root, PATH: options.environment.PATH },
+    execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  })
+  const exited = new Promise<void>((resolve) => { child.once('exit', () => resolve()) })
+  function close() {
+    if (child.connected) child.disconnect()
+    return exited
+  }
+  context.onTestFinished(close)
+  await new Promise<void>((resolve, reject) => {
+    child.once('message', () => resolve())
+    child.once('error', reject)
+    child.once('exit', () => reject(Error('Lock holder exited before startup')))
+  })
+  const path = join(root, 'backend.lock')
+  const original = readFileSync(path, 'utf8')
+  const { pid, startedAt } = JSON.parse(original)
+  expect(pid).toBe(child.pid)
+  const message = `${root} 已由进程 ${pid} 占用，启动时间 ${startedAt}`
+  return { root, close, path, original, message }
+}
+
+test.concurrent('guarded starts can take the lock three seconds later but direct starts never wait for release', async (context) => {
+  const { root, close, message } = await competingBackend(context)
+  const start = performance.now()
+  await expect(lockBackend(root)).rejects.toMatchObject({ code: 'oa:runtime.occupied', message })
+  expect(performance.now() - start).toBeLessThan(1000)
+  const timer = setTimeout(close, 3000)
+  try {
+    const release = await lockBackend(root, true)
+    try {
+      expect(performance.now() - start).toBeGreaterThanOrEqual(2990)
+      expect(performance.now() - start).toBeLessThan(5000)
+    } finally { release() }
+  } finally { clearTimeout(timer) }
+}, 16_000)
+
+test.concurrent('a guarded start times out after ten seconds with the same owner diagnostic and no writes', async (context) => {
+  const { root, path, original, message } = await competingBackend(context)
+  const previous = lstatSync(path)
+  const start = performance.now()
+  await expect(lockBackend(root, true)).rejects.toMatchObject({ code: 'oa:runtime.occupied', message })
+  const elapsed = performance.now() - start
+  expect(elapsed).toBeGreaterThanOrEqual(9990)
+  expect(elapsed).toBeLessThan(11_000)
+  expect(readFileSync(path, 'utf8')).toBe(original)
+  expect(lstatSync(path).mtimeMs).toBe(previous.mtimeMs)
+}, 16_000)

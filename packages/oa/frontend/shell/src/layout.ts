@@ -14,7 +14,6 @@ export type Layout = {
   defaults?: Design
   boards: Board[]
   deleted: Deleted[]
-  muted: boolean
 }
 export function freshBoard(boards: Board[], name?: string, color?: string): Board {
   const used = new Set(boards.map(item => item.canvas.name))
@@ -26,7 +25,7 @@ export function freshBoard(boards: Board[], name?: string, color?: string): Boar
 }
 function initial(): Layout {
   const board = freshBoard([])
-  return { version: 1, selected: board.canvas.id, primary: board.canvas.id, boards: [board], deleted: [], muted: false }
+  return { version: 1, selected: board.canvas.id, primary: board.canvas.id, boards: [board], deleted: [] }
 }
 export function active(doc: Layout): Board {
   return doc.boards.find(board => board.canvas.id === doc.selected)!

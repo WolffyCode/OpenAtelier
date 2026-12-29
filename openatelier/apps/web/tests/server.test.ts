@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 /** Deployment and authentication checks with a disposable private instance and no real provider. */
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { startWeb } from '../src/server.ts'
 import { deployment } from './deployment.ts'
@@ -96,7 +96,10 @@ test('loopback serves only the page, bundle, fonts and licenses and consumes eac
     await Promise.all([app.close(), app.close()])
   }
   assert.throws(() => app.issueLaunchUrl(), { code: 'oa:error.offline' })
-  assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo.lock'))
+  const lock = process.env.OA_DATA_ROOT! + '/paseo.lock'
+  assert.ok(existsSync(lock))
+  const exclusive = 0x20 // Darwin O_EXLOCK is not exposed by node:fs.
+  closeSync(openSync(lock, constants.O_RDONLY | exclusive | constants.O_NONBLOCK))
   assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo/paseo.pid'))
   await assert.rejects(fetch(origin))
 })

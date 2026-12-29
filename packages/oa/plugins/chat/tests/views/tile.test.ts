@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chatTile, childLink } from '../../src/client/views/index.ts'
 
-test('only a native target in the same workspace of the same instance is mergeable', () => {
+test('only the same agent in the same instance is mergeable, even after a workspace move', () => {
   const target = { instanceId: 'i', workspaceId: 'w', agentId: 'a' }
   assert.equal(chatTile.same({ target }, { target: { ...target } }), true)
   assert.equal(chatTile.same({}, {}), false)
-  for (const key of Object.keys(target)) {
+  assert.equal(chatTile.same({ target }, { target: { ...target, workspaceId: 'different' } }), true)
+  for (const key of ['agentId', 'instanceId']) {
     assert.equal(chatTile.same({ target }, { target: { ...target, [key]: 'different' } }), false)
   }
   assert.equal(childLink.rule, 'pin')

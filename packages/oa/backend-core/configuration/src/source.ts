@@ -1,7 +1,8 @@
 /** Read only explicitly selected native definitions from an administrator-specified file. */
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { sep } from 'node:path'
-import { BackendError, type ProviderSelection } from '@openatelier/contracts-backend'
+import { BackendError } from '@openatelier/contracts-backend'
+import type { ProviderSelection } from './providers.ts'
 import { z } from 'zod'
 
 const nonempty = z.string().refine(value => !!value.trim() && !/\p{Cc}/u.test(value))

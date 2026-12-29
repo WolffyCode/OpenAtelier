@@ -1,5 +1,5 @@
 import { element as el, icon, menu, type Key } from '@openatelier/frontend-ui-base'
-import type { AgentHistory } from '@openatelier/contracts-backend'
+import type { AgentHistory, Args, methods } from '@openatelier/contracts-backend'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import { button, type Panels } from './panel.ts'
 import { matchItems, type SearchItem } from './matching.ts'
@@ -24,12 +24,12 @@ type SearchHost = {
   memory: { group: number; query: string }
   panels: Panels
   board(): Board
-  history?: () => Promise<AgentHistory>
+  history?: (options: Args<typeof methods.history>[0]) => Promise<AgentHistory>
   actions: Action[]
   extensions: SearchGroup[]
   glyph(kind: string): string
   title(tab: TabRecord): string
-  open(agent: AgentHistory['agents'][number], tab?: TabRecord, separate?: boolean): void
+  open(agent: AgentHistory['entries'][number]['agent'], tab?: TabRecord, separate?: boolean): void
   reveal(cardId: string, tabId?: string): void
 }
 
@@ -57,7 +57,11 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   const hint = el('span', 'oa-find-fieldHint', el('kbd', 'oa-find-key', 'Tab'), '切换页签')
   const field = el('div', 'oa-find-field', icon('general/search'), input, hint)
   const footer = el('footer', 'oa-find-footer', el('span', 'oa-find-footerKeys', '↑↓ 选择　↩ 打开　Esc 关闭'))
-  const box = el('section', anchor ? 'oa-panel' : 'oa-find-panel', field, tabs, results, footer)
+  const retry = button('重试', () => { void readPage() }, undefined, 'oa-retry')
+  const message = el('span')
+  const failure = el('div', 'oa-find-failure', message, retry)
+  failure.setAttribute('role', 'alert')
+  const box = el('section', anchor ? 'oa-panel' : 'oa-find-panel', field, tabs, results, failure, footer)
   box.dataset.oaSearch = ''
   if (anchor) {
     tabs.hidden = true
@@ -98,19 +102,22 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   let cursor = 0
   let rows: HTMLElement[] = []
   let loading = '正在读取对话…'
+  let failed = false
   function select(index: number) {
     if (!rows.length) return
     cursor = (index + rows.length) % rows.length
     rows.forEach((row, i) => row.toggleAttribute('data-selected', i === cursor))
     rows[cursor]?.scrollIntoView({ block: 'nearest' })
   }
-  function render() {
+  function render(append = false) {
     if (!anchor && !destination) {
       host.memory.query = input.value
       host.memory.group = group
     }
     const source = groups[group]!
-    const matches = matchItems(source.items(), input.value)
+    const matches = group === 0 && host.history
+      ? entries.map(item => ({ item, title: [], subtitle: [] })) : matchItems(source.items(), input.value)
+    const top = results.scrollTop
     results.replaceChildren()
     rows = matches.map(({ item, title, subtitle }, index) => {
       const row = el('div', item.child ? 'oa-find-childRow' : 'oa-find-row', el('span', 'oa-find-rowIcon', icon(item.glyph)),
@@ -122,9 +129,15 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
       row.setAttribute('role', 'option')
       return row
     })
-    if (!rows.length) results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
+    failure.hidden = !failed || group !== 0
+    if (!rows.length && failure.hidden) {
+      results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
+    }
     results.append(...rows)
-    select(0)
+    if (append) {
+      results.scrollTop = top
+      rows[cursor]?.toggleAttribute('data-selected', true)
+    } else select(0)
   }
   function change(index: number) {
     group = (index + groups.length) % groups.length
@@ -138,9 +151,9 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     input.focus()
     render()
   }
-  input.oninput = render
+  input.oninput = refresh
   box.onkeydown = (event) => {
-    if (event.isComposing) return
+    if (event.isComposing || event.target === retry) return
     if (event.code === 'KeyF' && event.shiftKey && (event.metaKey || event.ctrlKey)) panels.close()
     else if (event.key === 'ArrowDown') select(cursor + 1)
     else if (event.key === 'ArrowUp') select(cursor - 1)
@@ -149,12 +162,21 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     else return
     event.preventDefault()
   }
-  change(first)
-  input.select()
-  void host.history?.().then(({ agents }) => {
-    if (signal.aborted) return
-    loading = agents.length ? '' : '还没有对话'
-    for (const agent of agents) {
+  let generation = 0
+  let next: string | null = null
+  let reading = false
+  function refresh() {
+    generation++
+    next = null
+    entries.length = 0
+    reading = false
+    failed = false
+    loading = '正在读取对话…'
+    render()
+    void readPage()
+  }
+  function add(history: AgentHistory) {
+    for (const { agent } of history.entries) {
       const places = host.board().canvas.cards.flatMap(card => card.tabs.filter(tab => tab.target?.agentId === agent.id)
         .map(tab => ({ card, tab })))
       const open = (separate = false) => { panels.close(); host.open(agent, destination, separate) }
@@ -174,10 +196,34 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
         },
       })
     }
-    if (group === 0) render()
-  }, () => {
-    if (signal.aborted) return
-    loading = '无法读取对话，请检查连接'
-    if (group === 0) render()
-  })
+  }
+  async function readPage() {
+    if (!host.history || reading || signal.aborted) return
+    const owner = generation
+    const search = input.value
+    const page = next ? { limit: 200, cursor: next } : { limit: 200 }
+    reading = true
+    retry.disabled = true
+    try {
+      const result = await host.history({ ...(search && { search }), page })
+      if (owner !== generation || signal.aborted) return
+      failed = false
+      next = result.pageInfo.hasMore ? result.pageInfo.nextCursor : null
+      add(result)
+      loading = entries.length ? '' : search ? '没有找到匹配项' : '还没有对话'
+    } catch (error) {
+      if (signal.aborted || owner !== generation) return
+      failed = true
+      message.textContent = error instanceof Error ? error.message : String(error)
+    }
+    reading = false
+    retry.disabled = false
+    if (group === 0) render(!!page.cursor)
+  }
+  results.onscroll = () => {
+    if (group === 0 && next && !failed && Math.ceil(results.scrollTop + results.clientHeight) >= results.scrollHeight) void readPage()
+  }
+  change(first)
+  input.select()
+  void readPage()
 }

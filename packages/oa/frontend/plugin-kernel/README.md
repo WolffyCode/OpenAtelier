@@ -75,7 +75,7 @@ oa plugins enable --id oa:user.notes
 
 可选的 `unfinished(tab)` 返回尚未完成的事项，每项一句话，没有则返回空数组。用户关闭页签、卡片或删除画布时，宿主向模型池收集这些事项，只确认一次。卡片在视野外也会询问。
 
-官方插件的界面扩展点是 `<kind>.view`。例如替换 `oa:chat.view` 的界面可以使用原对话的 `getSnapshot()`、`subscribe(fn)`、`setProvider(id)`、`setDraft(text)`、`send()`、`stop()`、`respond(id, decision)` 和 `refresh()`。发送或停止前读取当前快照的 `canSend` 和 `canStop`。
+官方插件的界面扩展点是 `<kind>.view`。替换 `oa:chat.view` 的界面用 `model.getSnapshot()` 读取 `session`、`timeline`、`requests`、`composer`、`choices`，用 `model.subscribe(fn)` 跟踪变化。对话操作由 `model.commands` 提供，如 `composer.setText(text)`、`composer.send()`、`composer.stop()`、`choices.setProvider(id)`、`requests.respond(id, response)` 和 `session.refresh()`。
 
 ## 调用已授权的接口
 
@@ -87,13 +87,12 @@ oa plugins enable --id oa:user.notes
 | `subscribe` | `api.subscribe(id, input)` | 订阅流，用 `for await` 读取 |
 | `duplex` | `api.connect(id, input)` | 双向流，先 `await port.opened`，再 `port.send(value)`，用 `for await` 接收 |
 
-参数放在一个对象中。订阅或双向连接没有参数时可省略 `input`。停止使用时调用 `await port.release()`。界面卸载时，通过该界面的 `api` 打开的流立即释放；插件停用时，它的流全部释放。关闭后不能再写入。接口声明和授权方式见[插件作者指南](../../contracts/plugin/README.md)。
+带 `method` 的直通接口使用位置参数数组，例如 `api.invoke('oa:agents.history', [{ search: '修复' }])`；其他接口使用对象。省略 `input` 时分别传 `[]` 和 `{}`。停止使用时调用 `await port.release()`。界面卸载时，通过该界面的 `api` 打开的流立即释放；插件停用时，它的流全部释放。关闭后不能再写入。接口声明和授权方式见[插件作者指南](../../contracts/plugin/README.md)。
 
 ## 贡献
 
 - `oa:canvas.tiles` 的 `tab` 项可在宫格中打开自己的页签，标识须以插件自己的命名空间开头。直接用同一个标识注册视图，或声明同名的视图扩展点。未启用时保留页签记录。
 - `oa:canvas.menu`、`oa:card.menu`、`oa:tab.menu` 使用 `menu` 项。`oa:app.bars` 使用 `bar` 或 `button` 项。`oa:app.dialog` 使用 `panel` 项，由插件自己的操作引用。
 - `oa:app.settings` 使用 `settings` 页面。`oa:app.search` 使用 `search` 项。`oa:app.commands` 使用 `command` 项。`oa:app.shortcuts` 的 `shortcut` 应给出形如 `Primary+Shift+KeyY` 的物理按键。冲突时保留已有快捷键。
-- `oa:app.notifications` 的 `notification` 可以接收已授权的订阅。只发布准备展示给用户的内容。不要发送凭据。
 - `oa:tab.links` 的 `link` 项由来源声明，`context.link(id,options)` 提供目标判断和默认行为。视图调用 `openLinked(point,kind)` 打开自己的目标。
 - 无需运行代码时，可使用 `text`、`action`、`api` 和 `payload` 提供文字、动作和调用结果。使用已授权的 API，不运行从结果取得的脚本。

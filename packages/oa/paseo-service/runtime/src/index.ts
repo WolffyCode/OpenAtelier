@@ -3,10 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { createHostClient } from '@getpaseo/client/node'
+import { DaemonConnectionError } from '@getpaseo/client/internal/daemon-client'
 import { PaseoRuntimeError, type PaseoConnection, type PaseoRuntime, type PaseoRuntimeOptions } from './api.ts'
 import { release } from './installation.ts'
 import { launch } from './supervisor.ts'
 
+export { lockBackend } from './lease.ts'
 export { PaseoRuntimeError, type PaseoConnection, type PaseoRuntime, type PaseoRuntimeOptions } from './api.ts'
 
 async function wait<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -46,7 +48,7 @@ async function workspace(client: PaseoConnection['client'], path: string) {
 export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
   const timeoutMs = options.timeoutMs ?? 30_000
   const quit = new AbortController()
-  let supervisor: ReturnType<typeof launch> | undefined
+  let supervisor: Awaited<ReturnType<typeof launch>> | undefined
   let opening: Promise<PaseoConnection> | undefined
   let active: PaseoConnection | undefined
   let closing: Promise<void> | undefined
@@ -82,7 +84,7 @@ export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
       if (supervisor?.exited) await stop()
       signal.throwIfAborted()
       if (!supervisor) {
-        supervisor = launch(options)
+        supervisor = await launch(options, signal)
         started = true
       }
       failure = 'oa:runtime.connection'
@@ -113,8 +115,10 @@ export function createPaseoRuntime(options: PaseoRuntimeOptions): PaseoRuntime {
           unsubscribe()
           quit.signal.removeEventListener('abort', disconnect)
           active = undefined
+          const state = client.getConnectionState()
+          const reason = state.status === 'disconnected' ? state.reason ?? 'Connection lost' : 'Daemon client closed'
           draining = client.close().catch(() => { drainFailed = true })
-          lifetime.abort()
+          lifetime.abort(new DaemonConnectionError(reason, undefined, { serverId }))
         }
         quit.signal.addEventListener('abort', disconnect, { once: true })
         active = connection

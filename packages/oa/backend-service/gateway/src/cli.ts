@@ -5,7 +5,7 @@ import {
 } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
-import { BackendError, publicError } from '@openatelier/contracts-backend'
+import { BackendError, remoteError } from '@openatelier/contracts-backend'
 import { apiWire, apiIds } from '@openatelier/contracts-plugin'
 
 /** Publish discovery only once the owner is listening. Never remove a replaced discovery file. */
@@ -36,7 +36,7 @@ export async function commandSocket(root: string, invoke: (id: string, input: un
     return invoke(frame.id, frame.input)
   }
   const server = createServer({ allowHalfOpen: true }, (peer) => {
-    if (closing || peers.size >= 32) return peer.destroy()
+    if (closing) return peer.destroy()
     peers.add(peer)
     peer.once('close', () => peers.delete(peer))
     peer.on('error', () => peer.destroy())
@@ -54,7 +54,7 @@ export async function commandSocket(root: string, invoke: (id: string, input: un
       void handle(buffer).then((value) => {
         peer.end(JSON.stringify({ ok: true, value }) + '\n')
       }, (error) => {
-        peer.end(JSON.stringify({ ok: false, error: publicError(error) }) + '\n')
+        peer.end(JSON.stringify({ ok: false, error: remoteError(error) }) + '\n')
       })
     })
   })

@@ -7,13 +7,13 @@ export const points = Object.freeze({
   ...chatPoints, tiles:'oa:canvas.tiles',
   tabMenu:'oa:tab.menu', cardMenu:'oa:card.menu', canvasMenu:'oa:canvas.menu',
   settings:'oa:app.settings', search:'oa:app.search', shortcuts:'oa:app.shortcuts', bars:'oa:app.bars',
-  notifications:'oa:app.notifications', links:'oa:tab.links', commands:'oa:app.commands', dialog:'oa:app.dialog',
+  links:'oa:tab.links', commands:'oa:app.commands', dialog:'oa:app.dialog',
 })
 
 const contributions = new Map<string,readonly Contribution['kind'][]>([
   [points.tiles, ['tab','tile']],
   [points.links, ['link']], [points.shortcuts, ['shortcut']], [points.commands, ['command']],
-  [points.dialog, ['panel','slot']], [points.search, ['search','slot']], [points.notifications, ['notification']],
+  [points.dialog, ['panel','slot']], [points.search, ['search','slot']],
   [points.settings, ['settings','panel']], [points.bars, ['bar','button']],
   [points.canvasMenu, ['menu']], [points.tabMenu, ['menu']], [points.cardMenu, ['menu']],
 ])
@@ -40,6 +40,6 @@ export function isOpenPoint(id: string, providers: readonly PluginManifest[] = [
 }
 
 export const apiWire = Object.freeze({ list:'oa:api.list', invoke:'oa:api.invoke',
-  changes:'oa:api.changes',subscribe:'oa:api.subscribe',release:'oa:api.release',
+  changes:'oa:api.changes',release:'oa:api.release',
   result:'oa:api.result',event:'oa:api.event',end:'oa:api.end',
 })

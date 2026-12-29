@@ -1,5 +1,5 @@
 import { lifecycleApis, terminalApis, type Backend, type OpenTabs, type Source } from '@openatelier/contracts-backend'
-import type { ApiDeclaration, Json } from '@openatelier/contracts-plugin'
+import type { LocalApi, Json } from '@openatelier/contracts-plugin'
 import { getLoginEnvironment } from '@openatelier/backend-core-configuration'
 import { guardClient } from '@openatelier/backend-core-guard'
 import type { PaseoBridge } from '@openatelier/backend-core-paseo-bridge'
@@ -17,8 +17,8 @@ interface Application {
 type Domain = (application: Application) => { bindings: Binding[]; close?(): void }
 
 /** The gateway checks arguments against the declaration before they get here. */
-function own<Input, Output>(api: ApiDeclaration & { type: 'call' }, call: (input: Input) => Output): Binding {
-  return { api, kind: 'own', call: call as unknown as (input: Json) => Json }
+function own<Input, Output>(api: LocalApi & { type: 'call' }, handle: (input: Input) => Output): Binding {
+  return { api, kind: 'own', handle: handle as unknown as (input: Json) => Json }
 }
 
 function terminals({ dataRoot, layout, guard }: Application): ReturnType<Domain> {
@@ -32,8 +32,8 @@ function terminals({ dataRoot, layout, guard }: Application): ReturnType<Domain>
     close: terminal.close,
     bindings: [
       own(terminalApis.create, terminal.create),
-      { api: terminalApis.changes, kind: 'feed', source: () => terminal.changes as unknown as Source<Json> },
-      { api: terminalApis.attach, kind: 'duplex', open: terminal.attach as unknown as (Binding & { kind: 'duplex' })['open'] },
+      { api: terminalApis.changes, kind: 'feed', handle: () => terminal.changes as unknown as Source<Json> },
+      { api: terminalApis.attach, kind: 'duplex', handle: terminal.attach as unknown as (Binding & { kind: 'duplex' })['handle'] },
       own(terminalApis.rename, terminal.rename),
       own(lifecycleApis.interrupted, () => ({ terminals: terminal.interrupted() })),
       own(lifecycleApis.quit, async () => {

@@ -114,9 +114,6 @@ importers:
 
   backend-core/paseo-bridge:
     dependencies:
-      '@getpaseo/protocol':
-        specifier: 0.22.4
-        version: 0.22.4
       '@openatelier/backend-core-configuration':
         specifier: workspace:*
         version: link:../configuration
@@ -198,6 +195,9 @@ importers:
 
   contracts/backend:
     dependencies:
+      '@getpaseo/protocol':
+        specifier: 0.22.4
+        version: 0.22.4
       '@openatelier/contracts-plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -206,9 +206,6 @@ importers:
         version: 4.6.7
     devDependencies:
       '@getpaseo/client':
-        specifier: 0.22.4
-        version: 0.22.4
-      '@getpaseo/protocol':
         specifier: 0.22.4
         version: 0.22.4
 

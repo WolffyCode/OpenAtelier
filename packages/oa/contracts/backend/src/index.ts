@@ -1,6 +1,7 @@
 /** OpenAtelier backend protocol. Native payloads are type-only imports. */
-export { BackendError, publicError } from './errors.ts'
-export type { ErrorCode, PublicError } from './errors.ts'
+export { directArguments, wireArguments } from './parameters.ts'
+export { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
+export { BackendError, publicError, remoteError, restoreError, type ErrorCode, type RemoteError } from './errors.ts'
 export {
   openTabs, validLayoutTabs, validCanvasTabs, validTab, tabKind, layoutId, type OpenTabs, type TabRecord, type LinkRule,
 } from './layout.ts'
@@ -9,9 +10,7 @@ export * from './capabilities/terminal.ts'
 export * from './capabilities/lifecycle.ts'
 export { fitsLayout } from './document.ts'
 export { methods, protocol } from './methods.ts'
-export { isWrite, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, parseClientFrame, targetAgent } from './validation.ts'
-export { matchesProvider, supportsPermission, parseProviderSelections } from './providers.ts'
-export { timelineFrame } from './timeline.ts'
+export { parseLayoutSnapshot, parseBootstrap, parseClientFrame } from './validation.ts'
 export type * from './types.ts'
 export type {
   AgentMessageReceipt, FetchAgentResult, FetchAgentTimelineCursor, FetchAgentTimelinePayload,

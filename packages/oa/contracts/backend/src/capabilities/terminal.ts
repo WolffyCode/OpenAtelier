@@ -1,4 +1,4 @@
-import type { ApiDeclaration, Schema } from '@openatelier/contracts-plugin'
+import type { LocalApi, Schema } from '@openatelier/contracts-plugin'
 
 export interface TerminalInfo {
   id: string
@@ -84,14 +84,14 @@ export const terminalInfo = object({
   attention: { type: 'boolean' }, cols: integer, rows: integer, startedAt: text,
 })
 
-function declare<Type extends ApiDeclaration['type']>(
+function declare<Type extends LocalApi['type']>(
   type: Type, id: string, summary: string, access: 'read' | 'write', input: Schema, output: Schema,
-): ApiDeclaration & { type: Type } {
+): LocalApi & { type: Type } {
   return { type, id, summary, permission: 'oa:terminal.' + access, input, output }
 }
 
 /**
- * Error codes, besides `invalid` for malformed arguments and `offline` for a lost page connection:
+ * Error codes, besides `invalid` for malformed arguments and `disconnected` for a lost page connection:
  * - `not-found`: no such terminal. It was closed, or its process is gone.
  * - `unavailable`: the terminal process cannot be reached. Try again a little later.
  *

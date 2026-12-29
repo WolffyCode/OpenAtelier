@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import {
-  methods, type AgentSnapshotPayload, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
+  capabilities, methods, type CapabilityTable, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
 } from '@openatelier/contracts-backend'
+import { snapshot } from './snapshot.ts'
+export { snapshot } from './snapshot.ts'
 import { connectBackend } from '@openatelier/frontend-backend-client'
 import { startGateway, type Gateway } from '../src/index.ts'
 
@@ -13,25 +15,13 @@ export const b = '28be9050-6553-4747-a8a9-5f49dbdcb1e4'
 export const text = '  dsh:demo 和 oa:demo\n'
 export const page = { limit: 40, projection: 'projected', wholeTurns: true, direction: 'tail' } as const
 
-export function snapshot(id: string): AgentSnapshotPayload {
-  return {
-    id, provider: 'codex', cwd: '/example', workspaceId: 'work', model: null, status: 'idle',
-    createdAt: '2026-01-01', updatedAt: '2026-01-01', lastUserMessageAt: null,
-    capabilities: {
-      supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: false,
-      supportsMcpServers: false, supportsReasoningStream: false, supportsToolInvocations: false,
-    },
-    currentModeId: null, availableModes: [], pendingPermissions: [], persistence: null, title: null, labels: {},
-  }
-}
-
 export function first(agentId: string): TimelineItem {
-  return { kind: 'oa:snapshot', value: { requestId: 'ready', subscriptionId: 'native', agentIds: [agentId] } }
+  return { kind: 'snapshot', value: { requestId: 'ready', subscriptionId: 'native', agentIds: [agentId] } }
 }
 
 export function update(agentId: string): TimelineItem {
   return {
-    kind: 'oa:update',
+    kind: 'update',
     value: {
       type: 'agent_stream',
       payload: {
@@ -58,23 +48,35 @@ export function observation(items: TimelineItem[]) {
   return { watch, released: released.promise, count: () => count }
 }
 
+type TestBackend = { -readonly [K in keyof Backend]: Backend[K] }
+
 export function fake() {
   const summary: Bootstrap = {
     instanceId: 'one', status: 'oa:ready', workspace: { id: 'work', cwd: '/example' },
-    providers: [{ id: 'codex', family: 'codex', model: null, available: true }],
   }
   const calls: unknown[][] = []
   const watches: ReturnType<typeof observation>[] = []
-  const backend: Backend = {
+  const history = {
+    requestId: 'history', entries: [{ agent: snapshot(a), project: null }],
+    pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
+  }
+  const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
+  const backend: TestBackend = {
+    ...defaults,
     [methods.bootstrap]: async () => summary,
     [methods.loadLayout]: async () => ({ revision: 0, layout: null }),
     [methods.saveLayout]: async input => ({ ...input, revision: input.revision + 1 }),
-    [methods.history]: async () => ({ agents: [{ id: a, title: null, provider: 'codex' }] }),
+    [methods.history]: async () => history,
+    [methods.list]: async () => ({ ...history, requestId: 'list' }),
+    [methods.providers]: async () => ({ requestId: 'providers', generatedAt: '2026-01-01T00:00:00Z',
+      entries: [{ provider: 'codex', enabled: true, status: 'ready' }] }),
     [methods.create]: async (input) => {
       calls.push([methods.create, input])
-      return snapshot(input.agentId)
+      return snapshot(input.agentId ?? a)
     },
-    [methods.get]: async ({ agentId }) => ({ agent: snapshot(agentId), project: null }),
+    [methods.get]: async input => ({ agent: snapshot(typeof input === 'string' ? input : input.agentId), project: null }),
     [methods.send]: async (agentId, body, options) => {
       calls.push([methods.send, agentId, body, options])
       return { deliveryStatus: 'queued', ...options }
@@ -87,18 +89,18 @@ export function fake() {
       return { agentId, requestId, resolution }
     },
     [methods.fetch]: async (agentId, options) => ({
-      requestId: 'page', agentId, agent: snapshot(agentId), direction: options.direction, projection: options.projection,
+      requestId: 'page', agentId, agent: snapshot(agentId), direction: options?.direction ?? 'tail', projection: options?.projection ?? 'projected',
       epoch: 'epoch', reset: false, staleCursor: false, gap: false, window: { minSeq: 0, maxSeq: 0, nextSeq: 1 },
       startCursor: null, endCursor: null, hasOlder: false, hasNewer: false, entries: [], error: null,
     }),
-    [methods.watch]: ([agentId], options) => {
+    [methods.watch]: ([agentId = a], options) => {
       calls.push([methods.watch, agentId, options])
       const source = observation([first(agentId), update(agentId)])
       watches.push(source)
       return source.watch
     },
   }
-  return { summary, calls, watches, backend }
+  return { summary, calls, watches, backend, history }
 }
 
 export function endpoint(gateway: Gateway) {
@@ -108,9 +110,10 @@ export function endpoint(gateway: Gateway) {
 const http = globalThis.fetch
 
 /** Let the actual client use loopback HTTP and ws with browser-managed headers in Node. */
-export async function setup(t: TestContext, dataRoot?: string, capabilities?: Parameters<typeof startGateway>[0]['capabilities']) {
+export async function setup(t: TestContext, dataRoot?: string, capabilities?: Parameters<typeof startGateway>[0]['capabilities'],
+  official?: Parameters<typeof startGateway>[0]['official']) {
   const fixture = fake()
-  const gateway = await startGateway({ backend: fixture.backend, dataRoot, capabilities })
+  const gateway = await startGateway({ backend: fixture.backend, dataRoot, capabilities, official })
   t.after(() => gateway.close())
   let cookie = ''
   const sockets: WebSocket[] = []
@@ -131,13 +134,13 @@ export async function setup(t: TestContext, dataRoot?: string, capabilities?: Pa
     if (value) cookie = value.split(';')[0]!
     return res
   }
-  async function connect(url = gateway.issueLaunchUrl()) {
+  async function connect(url = gateway.issueLaunchUrl(), table?: CapabilityTable) {
     const location = new URL(url)
     const history = { replaceState: (_state: null, _title: string, path: string) => {
       location.href = new URL(path, location).href
     } }
     Object.assign(globalThis, { location, history, WebSocket: BrowserSocket, fetch: post })
-    const result = await connectBackend()
+    const result = await connectBackend(table)
     assert.equal(location.hash, '')
     return result
   }

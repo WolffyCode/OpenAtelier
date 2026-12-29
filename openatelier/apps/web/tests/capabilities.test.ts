@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
-import { methods, type OpenTabs, type Source } from '@openatelier/contracts-backend'
+import { capabilities as table, methods, type Backend, type OpenTabs, type Source } from '@openatelier/contracts-backend'
 import { parseLayout } from '@openatelier/frontend-shell'
 import { capabilities } from '../src/capabilities.ts'
 
@@ -9,13 +9,10 @@ test('domains observe the same saved tabs as the page and never treat unreadable
   const dataRoot = realpathSync(mkdtempSync('/tmp/oa-domains-'))
   t.after(() => rmSync(dataRoot, { recursive: true }))
   const unused = (): never => assert.fail('No conversation service needed')
-  const bridge = {
-    dataRoot, close: unused,
-    backend: {
-      [methods.bootstrap]: unused, [methods.history]: unused, [methods.get]: unused, [methods.create]: unused,
-      [methods.send]: unused, [methods.cancel]: unused, [methods.watch]: unused, [methods.fetch]: unused, [methods.respond]: unused,
-    },
-  }
+  const defaults = Object.fromEntries(Object.keys(table).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
+  const bridge = { dataRoot, close: unused, backend: defaults }
   function start() {
     const sources: Source<OpenTabs | null>[] = []
     const assembled = capabilities(bridge, undefined, [({ layout }) => {
@@ -24,7 +21,7 @@ test('domains observe the same saved tabs as the page and never treat unreadable
       return { bindings: [{ kind: 'feed', api: {
         id: 'oa:sample.tabs', type: 'subscribe', permission: 'oa:agents.read', summary: 'test',
         input: { type: 'object' }, output: { type: 'integer' },
-      }, source: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }] }
+      }, handle: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }] }
     }])
     assert.deepEqual(assembled.capabilities.map(row => row.api.id), ['oa:sample.tabs'])
     const source = sources[0]!
@@ -37,7 +34,7 @@ test('domains observe the same saved tabs as the page and never treat unreadable
     cards: [{ id: id + '-card', x: 0, y: 0, w: 800, h: 600, z: 1, selected: id + '-tab',
       tabs: [{ id: id + '-tab', kind: 'oa:sample', state: 'STATE' }] }],
   } })
-  const doc = { version: 1, primary: 'a', selected: 'a', muted: false, deleted: [], boards: [board('a', false), board('b', true)] }
+  const doc = { version: 1, primary: 'a', selected: 'a', deleted: [], boards: [board('a', false), board('b', true)] }
   const layout = JSON.stringify(doc)
   const first = await backend[methods.saveLayout]({ revision: 0, layout })
   assert.equal(parseLayout(first).boards.length, 2)

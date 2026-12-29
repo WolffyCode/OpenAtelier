@@ -1,5 +1,5 @@
 import {
-  apiWire, parseCatalog, PluginContractError, validateValue, type ApiDeclaration, type Json, type Schema,
+  apiWire, parseCatalog, PluginContractError, validateValue, type ApiDeclaration, type Schema,
 } from '@openatelier/contracts-plugin'
 import { CommandError, exchange, type Request } from './transport.ts'
 
@@ -19,6 +19,10 @@ function scalar(type: Schema, text: string) {
 }
 
 function argumentsOf(api: ApiDeclaration, words: string[]) {
+  if ('method' in api) {
+    if (words.length) throw syntax('这条命令不接受参数')
+    return []
+  }
   if (words[0] === '--input' && words.length === 2) return validateValue(api.input,parse(words[1]!))
   const input: Record<string,unknown> = {}
   for (let index=0; index<words.length; index+=2) {
@@ -46,8 +50,10 @@ function help(apis: ApiDeclaration[], exact: boolean) {
   for (const api of apis) {
     const path = api.command!.join(' ')
     lines.push('  oa '+path+'    '+api.summary)
+    if ('method' in api) lines.push('  Paseo　'+api.method)
     if (!exact) continue
     lines.push('  接口　'+api.id,'  权限　'+api.permission)
+    if ('method' in api) continue
     for (const [key,type] of Object.entries(api.input.properties ?? {})) {
       const required = api.input.required?.includes(key) ? '必填' : '选填'
       lines.push('    --'+key+' <'+describe(type)+'>  '+required+'  '+(type.description ?? ''))
@@ -99,7 +105,8 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
     }
     if (!exact) throw notFound()
     const input = argumentsOf(exact,dash < 0 ? [] : words.slice(dash))
-    const value: Json = validateValue(exact.output,await send({method:apiWire.invoke,id:exact.id,input}))
+    const result = await send({method:apiWire.invoke,id:exact.id,input})
+    const value = 'method' in exact ? result : validateValue(exact.output,result)
     const display = json ? JSON.stringify(value) : JSON.stringify(value,null,2)
     return {code:0,stdout:display+'\n',stderr:''}
   } catch (error) {
@@ -111,7 +118,8 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
 
 export function commandFailure(failure: { code: string; message: string }, json: boolean): CommandResult {
   const message = safe(failure.message).replace(/\n/gu, ' ')
-  const output = json ? JSON.stringify({ok:false,error:{code:failure.code,message}}) : failure.code+'　'+message
+  const error = failure instanceof CommandError && failure.remote ? failure.remote : {code:failure.code,message}
+  const output = json ? JSON.stringify({ok:false,error}) : failure.code+'　'+message
   return {code:exitCode(failure.code),stdout:'',stderr:output+'\n'}
 }
 

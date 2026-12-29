@@ -46,7 +46,7 @@ async function loadPackage(dir, name, { runtime, modules = [], builtins = false 
 const plugin = '@openatelier/contracts-plugin'
 const declarations = await loadPackage('contracts/plugin', plugin)
 assert.equal(declarations.parseManifest(declarations.publicManifest).id, 'oa:core')
-const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend', { modules: ['zod', plugin] })
+const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend', { modules: ['zod', plugin, '@getpaseo/protocol'] })
 const hello = { type: 'oa:hello', protocol: 'oa:1' }
 assert.deepEqual(api.parseClientFrame(hello), hello)
 assert.throws(() => api.parseClientFrame({ ...hello, protocol: 'legacy' }), api.BackendError)
@@ -87,7 +87,7 @@ const layout = '@openatelier/backend-core-layout'
 const storage = await loadPackage('backend-core/layout', layout, { modules: [contract], builtins: true })
 assert.equal(typeof storage.openLayout, 'function')
 const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/backend-core-paseo-bridge', {
-  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime', '@getpaseo/protocol'],
+  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime'],
 })
 await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')
@@ -105,12 +105,13 @@ console.log('Checked built OpenAtelier gateway and browser client')
 const chat = await loadPackage('plugins/chat', '@openatelier/plugin-chat/model', { modules: [contract] })
 const model = chat.createChatModel()
 try {
-  assert.equal(model.getSnapshot().target, null)
-  assert.equal(model.getSnapshot().canSend, false)
-  model.setDraft('  fixture  ')
-  model.reportConnectionFailure({ code: 'oa:error.unauthorized', message: 'Authentication required' })
-  assert.equal(model.getSnapshot().error?.code, 'oa:error.unauthorized')
-  assert.equal(model.getSnapshot().draft, '  fixture  ')
+  assert.equal(model.getSnapshot().session.target, null)
+  assert.equal(chat.canSend(model.getSnapshot()), false)
+  model.commands.composer.setText('  fixture  ')
+  const failure = { name: 'Error', code: 'oa:error.unauthorized', message: 'Authentication required' }
+  model.reportConnectionFailure(failure)
+  assert.deepEqual(model.getSnapshot().session.error, failure)
+  assert.equal(model.getSnapshot().composer.text, '  fixture  ')
 } finally {
   await model.dispose()
 }

@@ -7,9 +7,8 @@ import type { PluginManifest } from '@openatelier/contracts-plugin'
 import { managementAccess } from './management.ts'
 import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
 import { pluginService } from './plugins.ts'
-import type { Binding } from './streams.ts'
-export type { Binding } from './streams.ts'
-import { Access } from './access.ts'
+import { Access, type Binding } from './access.ts'
+export type { Binding } from './access.ts'
 import { servePeer } from './peer.ts'
 
 /** One local listener. Only the launcher receives bearer URLs. */
@@ -152,7 +151,7 @@ export async function startGateway(options: {
     const current = session(req)
     const controls = plugins && req.url === path + '/management'
     if (!local(req, true) || !current || (req.url !== path && !controls)
-      || req.headersDistinct['sec-websocket-protocol'] || req.headersDistinct.authorization || peers.size >= 64) {
+      || req.headersDistinct['sec-websocket-protocol'] || req.headersDistinct.authorization) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }

@@ -1,7 +1,8 @@
-import type { ChatRow, ChatState } from '../model/index.ts'
+import { displayRows, type ChatRow } from './rows.ts'
+import type { ChatState } from '../../model/index.ts'
 import type { ToolCallTimelineItem } from '@openatelier/contracts-backend'
-import { button, copy, element } from './elements.ts'
-import { icon } from './icons.ts'
+import { button, copy, element } from '../elements.ts'
+import { icon } from '../icons.ts'
 import { markdown } from './markdown.ts'
 
 const verbs = { read: '读取', edit: '编辑', write: '写入', shell: '运行命令', search: '搜索' }
@@ -56,8 +57,8 @@ export function transcript() {
   const column = element('div', 'column')
   const root = element('main', 'transcript', column)
   const nodes = new Map<string, { row: ChatRow; node: HTMLElement }>()
-  let rows: ChatState['rows'] | undefined
-  let turn: ChatState['turn'] | undefined
+  let rows: readonly ChatRow[] | undefined
+  let turn: ChatState['timeline']['turn'] | undefined
   let running = false
   const summary = element('div', 'summary')
   const activity = element('div', 'activity')
@@ -76,10 +77,11 @@ export function transcript() {
   }
 
   function update(state: ChatState, pinned: boolean) {
-    const completed = state.turn?.type === 'turn_completed' && !state.running
+    const current = displayRows(state.timeline.pages, state.timeline.live)
+    const completed = state.timeline.turn?.type === 'turn_completed' && !state.timeline.running
     let anchor: ReturnType<typeof readingAnchor>
-    if (rows !== state.rows || turn !== state.turn || running !== state.running) {
-      const live = new Set(state.rows.map(row => row.id))
+    if (rows !== current || turn !== state.timeline.turn || running !== state.timeline.running) {
+      const live = new Set(current.map(row => row.id))
       if (!pinned) anchor = readingAnchor(live)
       summary.remove()
       for (const [id, entry] of nodes) {
@@ -88,7 +90,7 @@ export function transcript() {
         nodes.delete(id)
       }
       let next: ChildNode | null = column.firstChild
-      for (const row of state.rows) {
+      for (const row of current) {
         let entry = nodes.get(row.id)
         if (entry?.row !== row) {
           const node = render(row)
@@ -102,17 +104,17 @@ export function transcript() {
         if (entry.node !== next) column.insertBefore(entry.node, next)
         next = entry.node.nextSibling
       }
-      const last = state.rows.at(-1)
-      if (completed && last && last.item.type === 'assistant_message' && state.turn?.type === 'turn_completed' &&
-          last.turnId && state.turn.turnId === last.turnId) {
-        const duration = (state.turn.metrics ?? last.turnMetrics)?.find(metric => metric.label === '用时')
+      const last = current.at(-1)
+      if (completed && last && last.item.type === 'assistant_message' && state.timeline.turn?.type === 'turn_completed' &&
+          last.turnId && state.timeline.turn.turnId === last.turnId) {
+        const duration = (state.timeline.turn.metrics ?? last.turnMetrics)?.find(metric => metric.label === '用时')
         summary.textContent = '已完成'
         if (duration) summary.append('，用时 ', element('span', 'duration', duration.value))
         nodes.get(last.id)?.node.before(summary)
       }
-      turn = state.turn
-      running = state.running
-      rows = state.rows
+      turn = state.timeline.turn
+      running = state.timeline.running
+      rows = current
     }
     const message = currentActivity(state)
     if (activity.textContent !== message) activity.textContent = message
@@ -127,12 +129,12 @@ export function transcript() {
 }
 
 export function currentActivity(state: ChatState) {
-  if (state.connection !== 'oa:ready') return ''
-  if (state.stopping) return '正在停止…'
-  if (state.permissions.length) return '等你在下面处理'
-  if (state.running) return '工作中 ···'
-  if (state.turn?.type === 'turn_failed') return '本轮失败 · ' + state.turn.error
-  if (state.turn?.type === 'turn_canceled') return '已停止'
-  if (state.agent?.status === 'error') return '本轮失败'
+  if (state.session.connection !== 'oa:ready') return ''
+  if (state.composer.stopping) return '正在停止…'
+  if (state.requests.pending.length) return '等你在下面处理'
+  if (state.timeline.running) return '工作中 ···'
+  if (state.timeline.turn?.type === 'turn_failed') return '本轮失败 · ' + state.timeline.turn.error
+  if (state.timeline.turn?.type === 'turn_canceled') return '已停止'
+  if (state.session.agent?.status === 'error') return '本轮失败'
   return ''
 }

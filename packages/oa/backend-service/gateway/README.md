@@ -6,19 +6,23 @@ Call `await startGateway({ backend, serve })` with a trusted `Backend` and a han
 
 Deliver `issueLaunchUrl()` directly to the browser. Never log, persist or share the URL. Its fragment expires after 60 seconds and the client exchanges it once for an HttpOnly, SameSite=Strict session. The server expires a session after 12 hours or on shutdown. The public `origin` contains no credential. The listener checks the exact Host, Origin and session before a WebSocket upgrade. The first text frame must negotiate the public protocol. Other protocols and subprotocol headers are rejected.
 
-All sessions on one gateway represent the same local user. The first ready bootstrap pins one instance and workspace for the gateway lifetime. Each peer must bootstrap and receive a matching create or get result before accessing that agent. The gateway checks the current summary before dispatch. The backend must enforce actual membership, creation identity and permission scope at execution. It also owns the validity of active native observations when the underlying service changes.
+All sessions represent the same local user. A page can read and save its layout immediately after authentication. Plugins cannot use the layout operations. No route requires a prior bootstrap, provider lookup or agent lookup. Conversation directory results include other workspaces without filtering.
+
+## Dispatch
+
+The capability table binds the typed backend and any domain `Binding` entries once. Each domain entry supplies `kind`, `api` and one `handle` function. The registry rejects duplicate IDs. Only rows with a plugin declaration appear in the business catalog; plugin management has its own admission flow. The local command channel accepts only APIs declaring a command.
+
+After admission, every public route uses `Access.dispatch`. Direct operations take native positional arguments; the options slot and maximum argument count come from the row. Object-based operations use declared schemas. The handler never receives caller credentials. Unknown IDs, incorrect operation kinds and invalid arguments fail only the affected operation. All business subscriptions, including user-defined ones, use `oa:stream.open`. The gateway answers `oa:ping` locally with `oa:pong`.
 
 ## Lifetime and limits
 
-A connection accepts 64 concurrent one-shot calls. Excess calls fail with `oa:error.overflow`. Streams and their messages do not consume call slots. Ordinary and plugin requests share an ID space. Reuse an ID only after its result or stream end. Active duplicates close the connection. Closing a stream never cancels a conversation turn.
+Ordinary and plugin requests share an ID space. Reuse an ID only after its result or stream end. Active duplicates close the connection. Closing a stream never cancels a conversation turn.
 
-Only timeline observations use the 4 MiB overflow threshold. State feeds retain the latest complete snapshot. Duplex owners can inspect queued bytes. The socket closes when queued output including the next frame exceeds 64 MiB. Incoming messages are capped at 8 MiB.
+Watches forward every native snapshot and update in order. State feeds and stores retain the latest complete snapshot. Duplex owners can inspect queued bytes. The socket closes when queued output including the next frame exceeds 64 MiB. There is no per-watch byte limit or call-count quota.
 
 Await `gateway.close()` before stopping the backend. It stops new work, closes connections and waits for releases. Calls already dispatched may still have effects. Verify outstanding writes before retrying.
 
 Build the public protocol and browser client before running the package tests. Tests use random loopback ports and a fake backend.
-
-After bootstrap, a peer can access the shared layout and its authorized conversation directory. Neither operation grants access to an agent. The gateway checks layout snapshots and verifies listed providers against its pinned selection.
 
 ## Plugins and local commands
 

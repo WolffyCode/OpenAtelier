@@ -1,6 +1,6 @@
 # Local conversation settings
 
-The startup object needs an existing `workspacePath` and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot be the data root or a directory inside it. The application creates a private `home` directory under the data root. Only this HOME and the explicit PATH enter the shared launch environment.
+The startup object needs an existing `workspacePath` and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot be the data root or a directory inside it. `readConfiguration` verifies the data root but does not create the provider home. Acquire the backend lock, then call `prepareHome(config)` before `verifyCodex(config)` to create the private `home` directory. Only this HOME and the explicit PATH enter the shared launch environment.
 
 `openDataRoot()` selects `~/.oa/alpha/` unless `OA_DATA_ROOT` supplies an absolute path. Use the same setting for the application and CLI. Tests must set it to a private test directory. A new or empty directory receives an `oa-root.json` marker. Existing data must have a format 2 marker for the alpha channel. On a mismatch, select a separate empty directory instead of changing the marker.
 
@@ -34,4 +34,4 @@ Before starting the runtime and reconnecting offline, the application runs `code
 
 ## Known limitations
 
-The browser receives the verified instance ID, workspace ID and directory, connection status, provider IDs, families, configured models and live availability. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.
+The bootstrap summary includes the verified instance ID, workspace ID and directory, and connection status. Provider state is read independently through the native provider snapshot. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.

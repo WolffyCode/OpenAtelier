@@ -1,13 +1,16 @@
 import { apiWire, parseCatalog, type Json, type PluginCatalog } from '@openatelier/contracts-plugin'
-import { BackendError, PluginFeed, pluginRequest, type PluginClient, type PluginRequest, type PluginReply } from '@openatelier/contracts-backend'
+import {
+  BackendError, directArguments, PluginFeed, pluginRequest, restoreError,
+  type CapabilityTable, type PluginClient, type PluginRequest, type PluginReply,
+} from '@openatelier/contracts-backend'
 
 type Listener = {
   stream: boolean
   next(value: unknown): void
-  finish(error?: BackendError): void
+  finish(error?: Error): void
 }
 
-export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pick<PluginClient, 'subscribe' | 'connect'>) {
+export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pick<PluginClient, 'subscribe' | 'connect'>, table: CapabilityTable) {
   const listeners = new Map<string, Listener>()
   let counter = 0
   function key() {
@@ -16,35 +19,31 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
 
   async function call(id?: string, input?: unknown, pluginId?: string): Promise<unknown> {
     const token = key()
-    send(id === undefined ? { type: apiWire.list, key: token } : pluginRequest({ type: apiWire.invoke, key: token, id, input, pluginId }))
+    if (id === undefined) send({ type: apiWire.list, key: token })
+    else {
+      const row = table[id]
+      const args = row?.kind === 'pass' ? directArguments(row, input) : input === undefined ? {} : input
+      send(pluginRequest({ type: apiWire.invoke, key: token, id, input: args, pluginId }))
+    }
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        listeners.delete(token)
-        reject(new BackendError(id === undefined ? 'oa:error.timeout' : 'oa:error.unconfirmed'))
-      }, 60_000)
       listeners.set(token, {
-        stream: false,
-        next(value) { clearTimeout(timeout); resolve(value) },
-        finish(error) {
-          clearTimeout(timeout)
-          reject(error ?? new BackendError(id === undefined ? 'oa:error.offline' : 'oa:error.unconfirmed'))
-        },
+        stream: false, next: resolve,
+        finish(error) { reject(error ?? new BackendError('oa:error.invalid')) },
       })
     })
   }
 
-  function stream<T>(parse: (value: unknown) => T, id?: string, input?: unknown, pluginId?: string) {
+  function changes() {
     const token = key()
-    const feed = new PluginFeed<T>(() => {
+    const feed = new PluginFeed<PluginCatalog>(() => {
       if (!listeners.delete(token)) return
-      try { send({ type: apiWire.release, key: token }) } catch { /* The peer releases streams on disconnect. */ }
-    })
-    send(id === undefined ? { type: apiWire.changes, key: token }
-      : pluginRequest({ type: apiWire.subscribe, key: token, id, input, pluginId }))
+      send({ type: apiWire.release, key: token })
+    }, 'ordered')
+    send({ type: apiWire.changes, key: token })
     listeners.set(token, {
       stream: true,
       next(value) {
-        try { feed.push(parse(value)) } catch { feed.end(new BackendError('oa:error.invalid')) }
+        try { feed.push(parseCatalog(value)) } catch { feed.end(new BackendError('oa:error.invalid')) }
       },
       finish: error => feed.end(error),
     })
@@ -53,10 +52,9 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
 
   const client: PluginClient = {
     catalog: async () => parseCatalog(await call()),
-    changes: () => stream<PluginCatalog>(parseCatalog),
+    changes,
     invoke: async (id, input, pluginId) => await call(id, input, pluginId) as Json,
-    subscribe: (id, input, pluginId) => id.startsWith('oa:user.')
-      ? stream(value => value as Json, id, input ?? {}, pluginId) : streams.subscribe(id, input, pluginId),
+    subscribe: streams.subscribe,
     connect: streams.connect,
   }
 
@@ -65,20 +63,20 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
     if (!listener) return
     if (frame.type === apiWire.end) {
       listeners.delete(frame.key)
-      listener.finish(frame.error ? new BackendError(frame.error.code, frame.error.message) : undefined)
+      listener.finish(frame.error ? restoreError(frame.error) : undefined)
       return
     }
-    if (listener.stream !== (frame.type === apiWire.event) || !Object.hasOwn(frame, 'value')) {
+    if (listener.stream !== (frame.type === apiWire.event) || listener.stream && !Object.hasOwn(frame, 'value')) {
       throw new BackendError('oa:error.invalid')
     }
     if (!listener.stream) listeners.delete(frame.key)
     listener.next(frame.value)
   }
 
-  function close() {
+  function close(error: Error) {
     const owned = [...listeners.values()]
     listeners.clear()
-    for (const item of owned) item.finish(item.stream ? new BackendError('oa:error.offline') : undefined)
+    for (const item of owned) item.finish(error)
   }
   return { client, close, receive }
 }

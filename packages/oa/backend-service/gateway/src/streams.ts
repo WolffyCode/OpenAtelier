@@ -1,13 +1,15 @@
-import { BackendError, PluginFeed, publicError, type Open, type Source } from '@openatelier/contracts-backend'
-import type { ApiDeclaration, Json } from '@openatelier/contracts-plugin'
+import { PluginFeed, remoteError, restoreError, type PluginStream, type QueueSnapshot, type Source } from '@openatelier/contracts-backend'
+import type { Json } from '@openatelier/contracts-plugin'
 
-export type Binding =
-  | { api: ApiDeclaration & { type: 'call' }; kind: 'own'; call(input: Json): Promise<Json> | Json }
-  | { api: ApiDeclaration & { type: 'subscribe' }; kind: 'feed'; source(input: Json): Source<Json> }
-  | { api: ApiDeclaration & { type: 'duplex' }; kind: 'duplex'; open: Open<Json, Json, Json> }
+export type Subscription = PluginStream<Json> & { ack?(): void }
+
+export function store(snapshot: QueueSnapshot): Json {
+  const { pending, error } = snapshot
+  return { ...snapshot, pending: [...pending], error: error && remoteError(error) } as unknown as Json
+}
 
 /** A change while a snapshot is in flight only marks it stale. The reader, not the socket, releases the slot. */
-export function listen(source: Source<Json>) {
+export function listen<T>(source: Source<T>, encode: (value: T) => Json) {
   let cancel: (() => void) | undefined
   let ended = false
   let dirty = true
@@ -18,14 +20,13 @@ export function listen(source: Source<Json>) {
     cancel?.()
   }, 'feed')
   function failed(error: unknown) {
-    const { code, message } = publicError(error)
-    stream.end(new BackendError(code, message))
+    stream.end(error instanceof Error ? error : restoreError(remoteError(error)))
   }
   function snapshot() {
     if (ended || pending || !dirty) return
     dirty = false
     try {
-      const value = source.getSnapshot()
+      const value = encode(source.getSnapshot())
       const encoded = JSON.stringify(value)
       if (encoded === previous) return
       previous = encoded

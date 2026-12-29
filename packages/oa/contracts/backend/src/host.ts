@@ -3,8 +3,8 @@ import type { Json, PluginManifest } from '@openatelier/contracts-plugin'
 import type { PluginStream } from './plugins.ts'
 
 export interface PluginEndpoint {
-  invoke(id: string, input: Json): Promise<Json>
-  subscribe(id: string, input: Json): PluginStream<Json>
+  invoke(id: string, input?: Json): Promise<Json | undefined>
+  subscribe(id: string, input?: Json): PluginStream<Json>
 }
 
 export interface PluginProcess extends PluginEndpoint {

@@ -1,8 +1,8 @@
 /** Plugin traffic stays on the same negotiated socket and shares its lifetime. */
 import {
-  BackendError, publicError, type PluginRequest, type PluginReply, type PluginStream,
+  BackendError, remoteError, type PluginRequest, type PluginReply, type PluginStream,
 } from '@openatelier/contracts-backend'
-import { apiWire, type Json } from '@openatelier/contracts-plugin'
+import { apiWire } from '@openatelier/contracts-plugin'
 import type { PluginService } from './plugins.ts'
 
 export function pluginPeer(service: PluginService | undefined, emit: (reply: PluginReply) => void, signal: AbortSignal) {
@@ -12,7 +12,7 @@ export function pluginPeer(service: PluginService | undefined, emit: (reply: Plu
     if (type === apiWire.release) {
       const stream = streams.get(key)
       if (stream && streams.delete(key)) {
-        try { await stream.release() } catch (error) { emit({ type: apiWire.end, key, error: publicError(error) }) }
+        try { await stream.release() } catch (error) { emit({ type: apiWire.end, key, error: remoteError(error) }) }
       }
       return
     }
@@ -22,7 +22,7 @@ export function pluginPeer(service: PluginService | undefined, emit: (reply: Plu
         const value = frame.type === apiWire.list ? await service.list() : await service.invoke(frame.id, frame.input, frame.pluginId)
         emit({ type: apiWire.result, key, value })
       } else {
-        const stream = frame.type === apiWire.changes ? service.changes() : service.subscribe(frame.id, frame.input as Json, frame.pluginId)
+        const stream = service.changes()
         streams.set(key, stream)
         try {
           for await (const value of stream) {
@@ -35,7 +35,7 @@ export function pluginPeer(service: PluginService | undefined, emit: (reply: Plu
         }
       }
     } catch (error) {
-      emit({ type: apiWire.end, key, error: publicError(error) })
+      emit({ type: apiWire.end, key, error: remoteError(error) })
     }
   }
   async function close() {

@@ -1,24 +1,40 @@
-import { BackendError, PluginFeed, type PluginDuplex } from '@openatelier/contracts-backend'
+import {
+  BackendError, directArguments, PluginFeed, restoreError,
+  type CapabilityTable, type PluginDuplex, type QueueSnapshot, type RemoteError,
+} from '@openatelier/contracts-backend'
 import type { Json } from '@openatelier/contracts-plugin'
 
-type Channel = { feed: PluginFeed<Json>; opened?(): void; end(error?: BackendError): void }
+type Channel = {
+  feed: PluginFeed<unknown>
+  store: boolean
+  opened?(): void
+  end(error?: Error): void
+}
 
-export function publicStreams(send: (frame: object) => void, allocate: () => string) {
+type StoreItem = Omit<QueueSnapshot, 'pending' | 'error'> & { pending: string[]; error: RemoteError | null }
+
+function snapshot(item: StoreItem): QueueSnapshot {
+  const { pending, error } = item
+  return { ...item, pending: new Set(pending), error: error && restoreError(error) }
+}
+
+export function publicStreams(send: (frame: object) => void, allocate: () => string, table: CapabilityTable) {
   const active = new Map<string, Channel>()
 
-  function open(method: string, input: unknown, kind: 'feed' | 'duplex', pluginId?: string) {
+  function open(method: string, args: unknown[], delivery: 'watch' | 'ordered', pluginId?: string) {
     const subscriptionId = allocate()
-    const args = input === undefined ? [] : [input]
     send({ type: 'oa:stream.open', method, subscriptionId, args, pluginId })
-    const feed = new PluginFeed<Json>(() => {
+    const feed = new PluginFeed<unknown>(() => {
       if (active.delete(subscriptionId)) send({ type: 'oa:stream.close', subscriptionId })
-    }, kind)
-    active.set(subscriptionId, { feed, end: error => feed.end(error) })
+    }, delivery)
     return { subscriptionId, feed }
   }
 
   function subscribe(method: string, input?: unknown, pluginId?: string) {
-    const { subscriptionId, feed } = open(method, input, 'feed', pluginId)
+    const row = table[method]
+    const args = row?.kind === 'watch' || row?.kind === 'store' ? directArguments(row, input) : input === undefined ? [] : [input]
+    const { subscriptionId, feed } = open(method, args, row?.kind === 'watch' ? 'watch' : 'ordered', pluginId)
+    active.set(subscriptionId, { feed, store: row?.kind === 'store', end: error => feed.end(error) })
     return {
       release: () => feed.release(),
       [Symbol.asyncIterator]() {
@@ -26,23 +42,23 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
         return {
           async next() {
             const item = await reader.next()
-            if (!item.done && active.has(subscriptionId)) send({ type: 'oa:stream.ack', subscriptionId })
-            return item
+            if (row?.kind !== 'watch' && !item.done && active.has(subscriptionId)) send({ type: 'oa:stream.ack', subscriptionId })
+            return item as IteratorResult<Json>
           },
-          return: () => reader.return(),
+          return: () => reader.return() as Promise<IteratorResult<Json>>,
         }
       },
     }
   }
 
   function connect(method: string, input?: unknown, pluginId?: string): PluginDuplex<Json, Json> {
-    const { subscriptionId, feed } = open(method, input, 'duplex', pluginId)
+    const { subscriptionId, feed } = open(method, input === undefined ? [] : [input], 'watch', pluginId)
     const ready = Promise.withResolvers<void>()
-    // The view may be gone before it awaits opened. Both opened and the reader still expose the failure.
+    // A view may be gone before it awaits opened. Both opened and the reader expose failures.
     void ready.promise.catch(error => feed.end(error))
     let writable = false
     active.set(subscriptionId, {
-      feed,
+      feed, store: false,
       opened() {
         writable = true
         ready.resolve()
@@ -62,7 +78,7 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
         ready.reject(new BackendError('oa:error.cancelled'))
         return feed.release()
       },
-      [Symbol.asyncIterator]: () => feed[Symbol.asyncIterator](),
+      [Symbol.asyncIterator]: () => feed[Symbol.asyncIterator]() as AsyncIterator<Json>,
     }
   }
 
@@ -72,16 +88,15 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
     opened: (id: string) => active.get(id)?.opened?.(),
     item(id: string, item: unknown) {
       const channel = active.get(id)
-      if (!channel) return false
-      channel.feed.push(item as Json)
-      return true
+      if (!channel) return
+      channel.feed.push(channel.store ? snapshot(item as StoreItem) : item)
     },
-    end(id: string, error?: BackendError) {
+    end(id: string, error?: Error) {
       const channel = active.get(id)
       active.delete(id)
       channel?.end(error)
     },
-    close(error: BackendError) {
+    close(error: Error) {
       const owned = [...active.values()]
       active.clear()
       for (const channel of owned) channel.end(error)

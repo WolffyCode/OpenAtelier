@@ -1,7 +1,8 @@
 /** Private deployment settings and their public, per-workspace projection. */
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { delimiter, isAbsolute, join, sep } from 'node:path'
-import { BackendError, parseBootstrap, parseProviderSelections, type Bootstrap, type Provider, type ProviderSelection } from '@openatelier/contracts-backend'
+import { BackendError, parseBootstrap, type Bootstrap } from '@openatelier/contracts-backend'
+import { parseProviderSelections, type ProviderSelection } from './providers.ts'
 import { z } from 'zod'
 import { readOverrides } from './source.ts'
 import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
@@ -55,23 +56,23 @@ export function readConfiguration(input: unknown) {
       if (root === workspacePath || workspacePath.startsWith(root + sep)) throw new BackendError('oa:error.forbidden')
       if (guarded) checkProfileSeparation(root)
     })
-    if (guarded) {
-      if (lstatSync(join(dataRoot, 'paseo.lock'), { throwIfNoEntry: false }) ||
-          lstatSync(join(dataRoot, 'paseo', 'paseo.pid'), { throwIfNoEntry: false })) {
-        throw new BackendError('oa:error.conflict')
-      }
-    }
     const executablePath = options.executablePath.split(delimiter).map(resolveDirectory).join(delimiter)
     const overrides = readOverrides(options.providerSource, providers, [workspacePath, dataRoot])
     const home = join(dataRoot, 'home')
-    mkdirSync(home, { mode: 0o700, recursive: true })
-    privateDirectory(home)
+    if (lstatSync(home, { throwIfNoEntry: false })) privateDirectory(home)
     const config = { dataRoot, workspacePath, providers, environment: { HOME: home, PATH: executablePath } }
     return { config, overrides }
   } catch (error) {
     if (error instanceof BackendError) throw error
     throw new BackendError('oa:error.invalid')
   }
+}
+
+/** Provision the private home only after the backend holds the data-root lock. */
+export function prepareHome(config: Configuration) {
+  const home = join(config.dataRoot, 'home')
+  mkdirSync(home, { mode: 0o700, recursive: true })
+  privateDirectory(home)
 }
 
 /** Values kept by the backend core for a single application lifetime. */
@@ -81,13 +82,10 @@ export type Configuration = ReturnType<typeof readConfiguration>['config']
  * @param config Validated local deployment.
  * @param instanceId Verified identity of the private server.
  * @param workspaceId Native workspace for the configured directory.
- * @param available Providers whose live catalog allows the configured model.
  * @returns Only the fields allowed in the bootstrap response.
  */
-export function summarize(config: Configuration, instanceId: string, workspaceId: string,
-  available: ReadonlySet<Provider>): Bootstrap {
+export function summarize(config: Configuration, instanceId: string, workspaceId: string): Bootstrap {
   return parseBootstrap({
     instanceId, status: 'oa:ready', workspace: { id: workspaceId, cwd: config.workspacePath },
-    providers: config.providers.map(({ id, family, model }) => ({ id, family, model, available: available.has(id) })),
   })
 }

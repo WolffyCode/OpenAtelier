@@ -1,32 +1,37 @@
 /** A controlled bootstrap exercises the page's actual connection lifecycle without an account. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, PluginFeed, type Backend } from '@openatelier/contracts-backend'
+import { BackendError, capabilities, methods, PluginFeed, type Backend } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
-import { createChatModel } from '@openatelier/plugin-chat/model'
+import { canSend, createChatModel } from '@openatelier/plugin-chat/model'
 import { pageApi, PageConnection } from '../src/connection.ts'
 
 function client() {
   const lifetime = new AbortController()
   let reads = 0
   function unexpected(): never {
-    throw new Error('Only bootstrap is allowed')
+    throw new Error('Unexpected plugin request')
   }
+  const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
   const backend: Backend = {
-    [methods.history]: unexpected, [methods.loadLayout]: unexpected, [methods.saveLayout]: unexpected,
+    ...defaults,
     [methods.bootstrap]: async () => ({
       instanceId: 'instance', status: 'oa:ready', workspace: { id: 'work', cwd: '/work' },
-      providers: [
-        { id: 'custom-alpha', family: 'claude', model: 'test-alpha[1m]', available: ++reads > 1 },
-        { id: 'custom-beta', family: 'codex', model: 'test-beta', available: reads > 1 },
-      ],
     }),
-    [methods.get]: unexpected, [methods.watch]: unexpected, [methods.fetch]: unexpected,
-    [methods.create]: unexpected, [methods.send]: unexpected, [methods.cancel]: unexpected,
-    [methods.respond]: unexpected,
+    [methods.providers]: async () => {
+      const status = ++reads > 1 ? 'ready' : 'loading'
+      return {
+        requestId: 'catalog', generatedAt: '2026-01-01T00:00:00.000Z', entries: [
+          { provider: 'custom-alpha', enabled: true, status, models: [{ provider: 'custom-alpha', id: 'test-alpha[1m]', label: 'Alpha' }] },
+          { provider: 'custom-beta', enabled: true, status, models: [{ provider: 'custom-beta', id: 'test-beta', label: 'Beta' }] },
+        ],
+      }
+    },
   }
   const plugins = { catalog: unexpected, changes: unexpected, subscribe: unexpected, connect: unexpected, invoke: unexpected }
-  return { backend, plugins, ended: lifetime.signal, close: () => lifetime.abort(), reads: () => reads }
+  return { backend, plugins, ended: lifetime.signal, close: () => lifetime.abort(Object.assign(new BackendError('oa:error.disconnected'), { outcome: 'unknown' })), reads: () => reads }
 }
 
 test('initial authentication failure is safe, stays offline and never replays the launch exchange', async t => {
@@ -36,14 +41,14 @@ test('initial authentication failure is safe, stays offline and never replays th
   await page.open(Promise.reject(new BackendError('oa:error.unauthorized')))
   page.add(first)
   t.mock.timers.tick(60_000)
-  assert.equal(first.getSnapshot().connection, 'oa:offline')
-  assert.deepEqual(first.getSnapshot().error, { code: 'oa:error.unauthorized', message: 'Authentication required' })
+  assert.equal(first.getSnapshot().session.connection, 'oa:offline')
+  assert.deepEqual(first.getSnapshot().session.error, { name: 'Error', code: 'oa:error.unauthorized', message: 'Authentication required' })
   const live = client()
   await page.open(Promise.resolve(live))
-  assert.equal(first.getSnapshot().connection, 'oa:ready')
+  assert.equal(first.getSnapshot().session.connection, 'oa:ready')
   assert.equal(live.reads(), 1)
   page.reconnect()
-  assert.equal(live.reads(), 2)
+  assert.equal(live.reads(), 1)
   assert.equal(live.ended.aborted, false)
   page.close()
   assert.equal(live.ended.aborted, true)
@@ -63,16 +68,16 @@ test('a stale refusal cannot supersede a successful handshake or touch a release
   await page.open(Promise.resolve(live))
   late.reject(new BackendError('oa:error.unauthorized'))
   await stale
-  assert.equal(old.getSnapshot().error, null)
-  assert.equal(current.getSnapshot().error, null)
-  assert.equal(current.getSnapshot().connection, 'oa:ready')
-  current.setDraft('retain')
+  assert.equal(old.getSnapshot().session.error, null)
+  assert.equal(current.getSnapshot().session.error, null)
+  assert.equal(current.getSnapshot().session.connection, 'oa:ready')
+  current.commands.composer.setText('retain')
   live.close()
-  assert.equal(current.getSnapshot().connection, 'oa:offline')
+  assert.equal(current.getSnapshot().session.connection, 'oa:offline')
   const replacement = client()
   await page.open(Promise.resolve(replacement))
-  assert.equal(current.getSnapshot().connection, 'oa:ready')
-  assert.equal(current.getSnapshot().draft, 'retain')
+  assert.equal(current.getSnapshot().session.connection, 'oa:ready')
+  assert.equal(current.getSnapshot().composer.text, 'retain')
   assert.equal(replacement.reads(), 1)
   page.close()
 })
@@ -87,19 +92,19 @@ test('late sockets close and late errors cannot reach a closed page', async () =
   page.close()
   await Promise.all([opening, failed])
   assert.ok(obsolete.ended.aborted)
-  assert.equal(first.getSnapshot().error, null)
+  assert.equal(first.getSnapshot().session.error, null)
 })
 
-test('a failed current attempt reaches only the active model and strips private diagnostics', async () => {
+test('a failed current attempt reaches only the active model and preserves remote details without a stack', async () => {
   const page = new PageConnection()
   const first = createChatModel()
   const second = createChatModel()
   const release = page.add(first)
   release()
   page.add(second)
-  await page.open(Promise.reject(new Error('private diagnostic')))
-  assert.equal(first.getSnapshot().error, null)
-  assert.deepEqual(second.getSnapshot().error, { code: 'oa:error.internal', message: 'Internal service error' })
+  await page.open(Promise.reject(Object.assign(new Error('lost'), { code: 'DAEMON_CONNECTION_LOST', outcome: 'unknown' })))
+  assert.equal(first.getSnapshot().session.error, null)
+  assert.deepEqual(second.getSnapshot().session.error, { name: 'Error', code: 'DAEMON_CONNECTION_LOST', message: 'lost', outcome: 'unknown' })
   page.close()
 })
 
@@ -110,18 +115,20 @@ test('cold availability refreshes only the unsent active card and never creates 
   const live = client()
   page.add(first)
   await page.open(Promise.resolve(live))
-  assert.equal(first.getSnapshot().bootstrap?.providers[0]?.available, false)
+  assert.equal(first.getSnapshot().choices.providers?.entries[0]?.status, 'loading')
   t.mock.timers.tick(500)
+  assert.equal(live.reads(), 1)
+  t.mock.timers.tick(1000)
   await new Promise<void>(resolve => setImmediate(resolve))
-  assert.equal(first.getSnapshot().bootstrap?.providers[0]?.available, true)
-  assert.equal(first.getSnapshot().target, null)
-  assert.equal(first.getSnapshot().provider, 'custom-alpha')
-  assert.equal(first.getSnapshot().bootstrap?.providers[0]?.model, 'test-alpha[1m]')
-  first.setProvider('codex')
-  assert.equal(first.getSnapshot().provider, 'custom-alpha')
-  first.setProvider('custom-beta')
-  await first.refresh()
-  assert.equal(first.getSnapshot().provider, 'custom-beta')
+  assert.equal(first.getSnapshot().choices.providers?.entries[0]?.status, 'ready')
+  assert.equal(first.getSnapshot().session.target, null)
+  assert.equal(first.getSnapshot().choices.draft.provider, 'custom-alpha')
+  assert.equal(first.getSnapshot().choices.providers?.entries[0]?.models?.[0]?.id, 'test-alpha[1m]')
+  first.commands.choices.setProvider('codex')
+  assert.equal(first.getSnapshot().choices.draft.provider, 'custom-alpha')
+  first.commands.choices.setProvider('custom-beta')
+  await first.commands.session.refresh()
+  assert.equal(first.getSnapshot().choices.draft.provider, 'custom-beta')
   t.mock.timers.tick(60_000)
   assert.equal(live.reads(), 3)
   page.close()
@@ -137,10 +144,10 @@ test('a superseded refusal is ignored even before the next negotiation resolves'
   const active = page.open(next.promise)
   first.reject(new BackendError('oa:error.unauthorized'))
   await obsolete
-  assert.equal(current.getSnapshot().error, null)
+  assert.equal(current.getSnapshot().session.error, null)
   next.reject(new BackendError('oa:error.forbidden'))
   await active
-  assert.equal(current.getSnapshot().error?.code, 'oa:error.forbidden')
+  assert.equal(current.getSnapshot().session.error?.code, 'oa:error.forbidden')
   page.close()
 })
 
@@ -151,7 +158,7 @@ test('a new card observes a transport loss but never inherits the old draft or i
   const live = client()
   const release = page.add(first)
   await page.open(Promise.resolve(live))
-  first.setDraft('private draft')
+  first.commands.composer.setText('private draft')
   release()
   await first.dispose()
   t.mock.timers.tick(1000)
@@ -160,8 +167,8 @@ test('a new card observes a transport loss but never inherits the old draft or i
   live.close()
   const second = createChatModel()
   page.add(second)
-  assert.equal(second.getSnapshot().draft, '')
-  assert.equal(second.getSnapshot().error?.code, 'oa:error.offline')
+  assert.equal(second.getSnapshot().composer.text, '')
+  assert.deepEqual(second.getSnapshot().session.error, { name: 'Error', code: 'oa:error.disconnected', message: 'Connection lost', outcome: 'unknown' })
   page.close()
 })
 
@@ -173,7 +180,8 @@ test('an expired card reports each 401 and keeps the original target and draft u
   const verified: string[] = []
   function existing() {
     const live = client()
-    live.backend[methods.get] = async ({ agentId }) => {
+    const get: Backend[typeof methods.get] = async input => {
+      const agentId = typeof input === 'string' ? input : input.agentId
       verified.push(agentId)
       return {
         project: null,
@@ -188,37 +196,37 @@ test('an expired card reports each 401 and keeps the original target and draft u
         },
       }
     }
-    live.backend[methods.watch] = () => {
+    const watch: Backend[typeof methods.watch] = () => {
       const ended = Promise.withResolvers<void>()
       return {
         async *[Symbol.asyncIterator]() { await ended.promise },
         async release() { ended.resolve() },
       }
     }
-    return live
+    return { ...live, backend: { ...live.backend, [methods.get]: get, [methods.watch]: watch } }
   }
   const original = existing()
   await page.open(Promise.resolve(original))
-  assert.equal(current.getSnapshot().connection, 'oa:ready')
-  assert.equal(current.getSnapshot().agent?.id, target.agentId)
-  current.setDraft('keep until connected')
+  assert.equal(current.getSnapshot().session.connection, 'oa:ready')
+  assert.equal(current.getSnapshot().session.agent?.id, target.agentId)
+  current.commands.composer.setText('keep until connected')
   original.close()
   for (let attempt = 0; attempt < 2; attempt++) {
     await page.open(Promise.reject(new BackendError('oa:error.unauthorized')))
     const state = current.getSnapshot()
-    assert.equal(state.connection, 'oa:offline')
-    assert.equal(state.error?.message, 'Authentication required')
-    assert.deepEqual(state.target, target)
-    assert.equal(state.draft, 'keep until connected')
-    assert.equal(state.canSend, false)
+    assert.equal(state.session.connection, 'oa:offline')
+    assert.equal(state.session.error?.message, 'Authentication required')
+    assert.deepEqual(state.session.target, target)
+    assert.equal(state.composer.text, 'keep until connected')
+    assert.equal(canSend(state), false)
   }
   await page.open(Promise.resolve(existing()))
   assert.deepEqual(verified, [target.agentId, target.agentId])
-  assert.equal(current.getSnapshot().connection, 'oa:ready')
-  assert.equal(current.getSnapshot().agent?.id, target.agentId)
-  assert.equal(current.getSnapshot().provider, 'custom-beta')
-  assert.equal(current.getSnapshot().error, null)
-  assert.equal(current.getSnapshot().draft, 'keep until connected')
+  assert.equal(current.getSnapshot().session.connection, 'oa:ready')
+  assert.equal(current.getSnapshot().session.agent?.id, target.agentId)
+  assert.equal(current.getSnapshot().session.agent?.provider, 'custom-beta')
+  assert.equal(current.getSnapshot().session.error, null)
+  assert.equal(current.getSnapshot().composer.text, 'keep until connected')
   page.close()
 })
 
@@ -232,16 +240,16 @@ test('one socket delivers connection state to distinct cards and never reattache
   const first = client()
   await page.open(Promise.resolve(first))
   assert.equal(first.reads(), 2)
-  a.setDraft('one')
-  b.setDraft('two')
+  a.commands.composer.setText('one')
+  b.commands.composer.setText('two')
   release()
   await a.dispose()
   first.close()
   const second = client()
   await page.open(Promise.resolve(second))
   assert.equal(second.reads(), 1)
-  assert.equal(b.getSnapshot().draft, 'two')
-  assert.equal(a.getSnapshot().draft, 'one')
+  assert.equal(b.getSnapshot().composer.text, 'two')
+  assert.equal(a.getSnapshot().composer.text, 'one')
   page.close()
 })
 
@@ -266,8 +274,8 @@ test('reconnect obtains the current catalogue before observing existing or newly
   admission.resolve()
   await opening
   assert.equal(live.reads(), 1)
-  assert.equal(added.getSnapshot().connection, 'oa:ready')
-  assert.equal(chat.getSnapshot().connection, 'oa:offline')
+  assert.equal(added.getSnapshot().session.connection, 'oa:ready')
+  assert.equal(chat.getSnapshot().session.connection, 'oa:offline')
   page.close()
 })
 
@@ -282,10 +290,10 @@ test('a failed catalogue can be retried on the live socket without duplicating m
   }
   await page.open(Promise.resolve(live))
   assert.equal(live.reads(), 0)
-  assert.equal(card.getSnapshot().error?.code, 'oa:error.unavailable')
+  assert.equal(card.getSnapshot().session.error?.code, 'oa:error.unavailable')
   page.reconnect()
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal(card.getSnapshot().connection, 'oa:ready')
+  assert.equal(card.getSnapshot().session.connection, 'oa:ready')
   assert.equal(live.reads(), 1)
   page.reconnect()
   await new Promise(resolve => setImmediate(resolve))
@@ -344,4 +352,24 @@ test('the shell keeps a page-only API across disconnect and replacement of the b
   assert.throws(() => subscribe('oa:app.update'), { code: 'oa:error.offline' })
   current = service('second')
   await check('second')
+})
+
+test('a page attaches models through the connection contract without inspecting provider state', async () => {
+  const page = new PageConnection()
+  const live = client()
+  let attachments = 0
+  page.add({
+    async connect(backend, ended) {
+      assert.equal(backend, live.backend)
+      assert.equal(ended, live.ended)
+      attachments++
+    },
+    reportConnectionFailure(error) { assert.fail(error.message) },
+  })
+  await page.open(Promise.resolve(live))
+  page.reconnect()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(attachments, 1)
+  assert.equal(live.reads(), 0)
+  page.close()
 })

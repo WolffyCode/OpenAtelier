@@ -18,10 +18,12 @@ const plugin: PluginManifest = {
 
 test('only the host assigns the deployment identity and an open point must be granted', () => {
   assert.deepEqual(parseUserManifest(plugin),plugin)
+  const external = { ...plugin, permissions: [...plugin.permissions, points.chatModel] }
+  assert.deepEqual(parseUserManifest(external), external)
   for (const value of [
     { kind:'public' }, { id:publicManifest.id }, { id:'legacy:note' }, { backend:'../backend.mjs' }, { frontend:'frontend.mjs' },
-    { permissions:[...plugin.permissions,'oa:plugins.manage'] }, { permissions:plugin.permissions.slice(1) },
-    { permissions:plugin.permissions.slice(0,2) }, { permissions:[...plugin.permissions,points.chatModel] },
+    { permissions:[...plugin.permissions,'oa:plugins.manage'] }, { permissions:[...plugin.permissions,'oa:app.manage'] }, { permissions:plugin.permissions.slice(1) },
+    { permissions:plugin.permissions.slice(0,2) },
     { contributes:[{ ...plugin.contributes[0],point:points.chatModel }] }, { contributes:[{ ...plugin.contributes[0],mode:'all' }] },
   ]) assert.throws(() => parseUserManifest({ ...plugin,...value }))
 })
@@ -64,6 +66,7 @@ test('management outputs and active catalogs have a single schema, origin and re
   const value = { revision:1,plugins:[{ kind:'user',state:'active',enabled:true,priority:5,manifest:plugin }],apis:[action],preferences:{} }
   assert.deepEqual(parseCatalog(value),value)
   const api = publicManifest.apis.find(a => a.id === apiIds.list)!
+  assert.ok(!('method' in api))
   assert.deepEqual(validateValue(api.output,value),value)
   assert.throws(() => validateValue(api.output,{ ...value,revision:'1' }))
   assert.throws(() => parseCatalog({ ...value,plugins:[{ ...value.plugins[0],kind:'official' }] }))
@@ -97,9 +100,13 @@ test('the host and catalog agree on extension type, dispatch and action referenc
 
 test('only granted, correctly shaped calls may be bound to declared contributions', () => {
   const entry = plugin.contributes[0]!
+  for (const api of [apiIds.history, apiIds.install]) {
+    const external = { ...plugin, contributes: [{ ...entry, api }] }
+    assert.deepEqual(parseUserManifest(external), external)
+  }
   for (const change of [
-    { api:apiIds.history }, { api:'oa:user.note.missing' }, { payload:{ count:0 } },
-    { payload:{ text:123 } }, { api:apiIds.install }, { action:points.newChat },
+    { api:'oa:user.note.missing' }, { payload:{ count:0 } },
+    { payload:{ text:123 } }, { action:points.newChat },
   ]) assert.throws(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,...change }] }))
   assert.doesNotThrow(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,payload:{ text:'yes' } }] }))
 })

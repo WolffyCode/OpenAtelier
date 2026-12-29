@@ -1,5 +1,5 @@
+import { boardMark } from '../src/boards.ts'
 import { restoreTabStatus } from '../src/index.ts'
-import { retained } from '../src/notices.ts'
 import { appearance, arrange } from '../src/design.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -39,10 +39,10 @@ test('default identity survives reordering, deletion, persistence and restoratio
 
 test('one shared update preserves independent reading positions, closed tabs do not revive', () => {
   const { doc } = fixture()
-  const next = patchTabs(doc, new Set(['first', 'copy']), { draft: 'type once' })
-  assert.deepEqual(openTabs(next).map(tab => [tab.draft, tab.scroll]), [['type once', 200], ['type once', 80]])
-  assert.equal(patchTabs(next, new Set(['removed']), { draft: 'stale' }), next)
-  assert.equal(patchTabs(next, new Set(['first']), { draft: 'type once' }), next)
+  const next = patchTabs(doc, new Set(['first', 'copy']), { state: 'type once' })
+  assert.deepEqual(openTabs(next).map(tab => [tab.state, tab.scroll]), [['type once', 200], ['type once', 80]])
+  assert.equal(patchTabs(next, new Set(['removed']), { state: 'stale' }), next)
+  assert.equal(patchTabs(next, new Set(['first']), { state: 'type once' }), next)
 })
 
 test('preserve targets from other workspaces but reject inconsistent boards and malformed or duplicate bar controls', () => {
@@ -97,8 +97,8 @@ test('serialize writes and coalesce intervening edits without moving the revisio
   const writer = new LayoutWriter(empty, backend, error => assert.fail(String(error)))
   writer.enqueue(doc)
   const first = writer.flush()
-  writer.enqueue({ ...doc, muted: true })
-  writer.enqueue({ ...doc, muted: true, selected: doc.boards[1]!.canvas.id })
+  writer.enqueue({ ...doc, primary: doc.boards[1]!.canvas.id })
+  writer.enqueue({ ...doc, primary: doc.boards[1]!.canvas.id, selected: doc.boards[1]!.canvas.id })
   await writer.flush()
   assert.equal(calls.length, 1)
   pending.resolve({ ...calls[0]!, revision: 1 })
@@ -116,7 +116,7 @@ test('a conflicting writer preserves local edits, stops automatic replay and che
   const writer = new LayoutWriter(empty, backend, error => errors.push(error))
   writer.enqueue(doc)
   await writer.flush()
-  writer.enqueue({ ...doc, muted: true })
+  writer.enqueue({ ...doc, primary: doc.boards[1]!.canvas.id })
   await writer.flush()
   assert.deepEqual(errors, [conflict])
   assert.equal(writer.dirty, true)
@@ -153,7 +153,7 @@ test('a late receipt cannot replace newer edits after a verified reconnect', asy
   const writer = new LayoutWriter(empty, stale, error => failures.push(error))
   writer.enqueue(doc)
   const pending = writer.flush()
-  writer.enqueue({ ...doc, muted: true })
+  writer.enqueue({ ...doc, primary: doc.boards[1]!.canvas.id })
   writer.suspend()
   const stored = { ...empty, layout: JSON.stringify(doc), revision: 1 }
   writer.resume(live, stored)
@@ -161,22 +161,24 @@ test('a late receipt cannot replace newer edits after a verified reconnect', asy
   await pending
   assert.equal(writes.length, 1)
   assert.equal(writes[0]?.revision, 1)
-  assert.equal(parseLayout(writes[0]!).muted, true)
+  assert.equal(parseLayout(writes[0]!).primary, doc.boards[1]!.canvas.id)
   assert.equal(writer.dirty, false)
   assert.deepEqual(failures, [])
   assert.throws(() => writer.resume(live, stored), { code: 'oa:error.conflict' })
 })
 
-test('notice retention never persists actionable requests or evicts an unread item in favour of a read one', () => {
-  const now = 999999999
-  const base = { id: 'one', event: '已完成', title: 'test', attention: false, read: true, time: now }
-  const retainedUnread = { ...base, id: 'unread', read: false, time: 0 }
-  const recent = Array.from({ length: 500 }, (_, id) => ({ ...base, id: String(id) }))
-  const result = retained([...recent, retainedUnread, { ...base, attention: true, read: false }], now)
-  assert.equal(result.length, 500)
-  assert.equal(result.at(-1), retainedUnread)
-  assert.equal(result.some(n => n.attention), false)
-  assert.deepEqual(retained([{ ...base, time: 0 }], now), [])
+test('board indicators follow only current approval or error states without persisting any notifications', () => {
+  const { doc, second } = fixture()
+  const states = new Map([['first', '执行中'], ['copy', '已完成'], ['missing', '等你批准']])
+  assert.equal(boardMark(doc.boards, states), undefined)
+  states.set('first', '出错')
+  assert.equal(boardMark([second], states), 'info')
+  states.set('copy', '等你批准')
+  assert.equal(boardMark([second], states), 'action')
+  assert.equal(boardMark(removeBoard(doc, second.canvas.id).boards, states), undefined)
+  states.clear()
+  assert.equal(boardMark([second], states), undefined)
+  assert.equal('muted' in doc, false)
 })
 
 async function rejectEdit(change: (doc: ReturnType<typeof parseLayout>) => void) {
@@ -212,6 +214,22 @@ test('visual corruption in a deleted board blocks saving even when every tab is 
   board.canvas.camera.zoom = 0
   pending.deleted.push({ board, index: 1, time: 0 })
 }))
+
+test('an agent without a workspace round-trips without a synthetic directory; malformed IDs are rejected', () => {
+  const { doc } = fixture()
+  const identity = { instanceId: 'local', agentId: 'solo' }
+  const stored = (target: unknown) => {
+    Object.assign(openTabs(doc)[0]!, { target })
+    return parseLayout({ revision: 1, layout: JSON.stringify(doc) })
+  }
+  assert.deepEqual(openTabs(stored(identity))[0]?.target, identity)
+  for (const workspaceId of [null, '', 0, 'x'.repeat(513)]) {
+    assert.throws(() => stored({ ...identity, workspaceId }), { code: 'oa:error.invalid' })
+  }
+  for (const target of [{ agentId: 'solo' }, { instanceId: 'local' }]) {
+    assert.throws(() => stored(target), { code: 'oa:error.invalid' })
+  }
+})
 
 test('a new canvas receives cached titles and states for all its tabs, not other boards or closed cards', () => {
   const { doc, second } = fixture()
