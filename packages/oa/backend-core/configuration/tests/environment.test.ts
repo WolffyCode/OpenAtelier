@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createEnvironmentReader } from '../src/environment.ts'
@@ -7,11 +7,14 @@ import { createEnvironmentReader } from '../src/environment.ts'
 function fixture(t: TestContext) {
   const home = realpathSync(mkdtempSync('/tmp/oa-login-'))
   t.after(() => rmSync(home, { recursive: true }))
-  const account = () => ({ homedir: home, shell: '/bin/zsh' })
+  const accountHome = join(home, 'account')
+  mkdirSync(accountHome, { mode: 0o700 })
+  writeFileSync(join(accountHome, '.zprofile'), 'export ACCOUNT_PROFILE=1\n', { mode: 0o600 })
+  const account = () => ({ homedir: accountHome, shell: '/bin/zsh' })
   const login = (body: string) => writeFileSync(join(home, '.zprofile'), body, { mode: 0o600 })
   writeFileSync(join(home, '.zshenv'), 'unsetopt GLOBAL_RCS\n', { mode: 0o600 })
   const inherited = {
-    HOME: join(home, 'agent'), USER: 'local', LOGNAME: 'local', SHELL: '/bin/zsh', TMPDIR: home,
+    HOME: home, USER: 'local', LOGNAME: 'local', SHELL: '/bin/zsh', TMPDIR: home,
     SSH_AUTH_SOCK: join(home, 'agent.sock'), LANG: 'C', LC_ALL: 'C', LC_TEST: 'local', PATH: '/not-the-system-path',
     OA_DATA_ROOT: join(home, 'data'), OA_SESSION: crypto.randomUUID(), PASEO_HOME: join(home, 'foreign'),
     PASEO_PRIVATE: crypto.randomUUID(), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex'),
@@ -23,7 +26,7 @@ function fixture(t: TestContext) {
   return { home, account, login, inherited, log }
 }
 
-test('one account login supplies concurrent and subsequent readers without leaking values or changing the app environment', async (t) => {
+test('one inherited login supplies concurrent and subsequent readers without leaking values or changing the app environment', async (t) => {
   const { home, account, login, inherited, log } = fixture(t)
   const before = { ...inherited }
   login(`
@@ -34,8 +37,8 @@ test('one account login supplies concurrent and subsequent readers without leaki
     export VALUE=$'left=right\\nsecond line' BLANK='' OA_DATA_ROOT=/ignored
     print -r -- "$LOGIN_KEY"
     print -ru2 -- "$LOGIN_TOKEN"
-    /usr/bin/head -c 2097152 /dev/zero
-    /usr/bin/head -c 2097152 /dev/zero >&2
+    /usr/bin/head -c 8388608 /dev/zero
+    /usr/bin/head -c 8388608 /dev/zero >&2
   `)
   writeFileSync(join(home, '.zshrc'), 'export INTERACTIVE=1\n', { mode: 0o600 })
   const read = createEnvironmentReader(inherited, account)
@@ -93,8 +96,10 @@ for (const failure of ['missing', 'error', 'timeout', 'no environment']) {
       t.mock.timers.enable({ apis: ['setTimeout'] })
     } else login(`print -u2 -- "$SECRET_KEY"; print -r -- "$SERVICE_TOKEN"; exit ${failure === 'error' ? 1 : 0}`)
     const read = createEnvironmentReader(inherited, account)
+    const scheduled = failure === 'timeout' ? t.mock.method(globalThis, 'setTimeout') : undefined
     const pending = read()
     if (failure === 'timeout') {
+      assert.equal(scheduled!.mock.calls[0]!.arguments[1], 30_000)
       t.mock.timers.tick(29_999)
       await Promise.resolve()
       assert.equal(log.mock.callCount(), 0)
@@ -117,14 +122,16 @@ for (const failure of ['missing', 'error', 'timeout', 'no environment']) {
 test('the agent fallback contains precisely the system names, even with an empty marker', async (t) => {
   const { home, account, inherited, login, log } = fixture(t)
   login('exit 13')
-  const env = await createEnvironmentReader({ ...inherited, PASEO_AGENT_ID: '', OTHER: crypto.randomUUID() }, account)()
+  const env = await createEnvironmentReader({
+    ...inherited, PASEO_AGENT_ID: '', OTHER: crypto.randomUUID(), [crypto.randomUUID()]: crypto.randomUUID(),
+  }, account)()
   assert.deepEqual(Object.keys(env).sort(), ['HOME', 'LANG', 'LC_ALL', 'LC_TEST', 'LOGNAME', 'PATH', 'SHELL', 'SSH_AUTH_SOCK', 'TMPDIR', 'USER'])
   assert.equal(env.PATH, '/usr/bin:/bin:/usr/sbin:/sbin')
   assert.equal(env.HOME, home)
   assert.equal(log.mock.callCount(), 1)
 })
 
-test('profile overrides win except for the account home and the private data root', async (t) => {
+test('profile overrides win except for the inherited home and the private data root', async (t) => {
   const { home, account, inherited, login, log } = fixture(t)
   login(`
     [[ -z $ELECTRON_RUN_AS_NODE && -z $PASEO_SUPERVISED && -z $OA_DATA_ROOT ]] || exit 7
@@ -140,3 +147,102 @@ test('profile overrides win except for the account home and the private data roo
   assert.ok(env.SERVICE_TOKEN?.length === 36 && env.SERVICE_TOKEN !== inherited.SERVICE_TOKEN)
   assert.equal(log.mock.callCount(), 0)
 })
+
+for (const shell of ['zsh', 'bash', 'sh', 'ksh']) {
+  test(`${shell} reads the inherited profile once in interactive login mode`, async (t) => {
+    const { home, inherited, log } = fixture(t)
+    const file = { zsh: '.zprofile', bash: '.bash_profile', sh: '.profile', ksh: '.profile' }[shell]!
+    writeFileSync(join(home, file), `
+      case $- in *i*) ;; *) exit 9;; esac
+      echo run >> "$HOME/runs"
+      export FROM_PROFILE=$(/usr/bin/uuidgen)
+      export HOME="$HOME/changed"
+    `, { mode: 0o600 })
+    const account = t.mock.fn((): never => { throw new Error('unexpected account lookup') })
+    const get = createEnvironmentReader({ ...inherited, SHELL: '/bin/' + shell }, account)
+    const answers = await Promise.all(Array.from({ length: 64 }, get))
+    assert.equal(new Set(answers).size, 1)
+    assert.equal(answers[0]!.FROM_PROFILE?.length, 36)
+    assert.equal(answers[0]!.HOME, home)
+    assert.equal(readFileSync(join(home, 'runs'), 'utf8'), 'run\n')
+    assert.equal(account.mock.callCount(), 0)
+    assert.equal(log.mock.callCount(), 0)
+  })
+}
+
+test('only absent HOME falls back to the account, and the account can select a non-default shell', async (t) => {
+  const { account, inherited, log } = fixture(t)
+  const { HOME, SHELL, ...missing } = inherited
+  const env = await createEnvironmentReader(missing, account)()
+  assert.equal(env.HOME, account().homedir)
+  assert.equal(env.ACCOUNT_PROFILE, '1')
+  writeFileSync(join(HOME, '.bash_profile'), 'export FROM_BASH=1\n', { mode: 0o600 })
+  const fromBash = await createEnvironmentReader({ ...missing, HOME }, () => ({ ...account(), shell: '/bin/bash' }))()
+  assert.equal(fromBash.HOME, HOME)
+  assert.equal(fromBash.FROM_BASH, '1')
+  assert.equal(log.mock.callCount(), 0)
+})
+
+test('a failed account lookup is cached once for all callers without exposing the failure', async (t) => {
+  const { inherited, log } = fixture(t)
+  const { HOME, ...missing } = inherited
+  const account = t.mock.fn((): never => { throw new Error(inherited.SECRET_KEY) })
+  const read = createEnvironmentReader(missing, account)
+  const promises = Array.from({ length: 64 }, () => {
+    try { return read() } catch { return assert.fail('account failure escaped the reader') }
+  })
+  assert.equal(new Set(promises).size, 1)
+  const answers = await Promise.all(promises).catch(() => assert.fail('account failure rejected the shared result'))
+  assert.equal(account.mock.callCount(), 1)
+  assert.equal(log.mock.callCount(), 1)
+  assert.equal(Object.isFrozen(answers[0]), true)
+  assert.equal(Object.hasOwn(answers[0]!, 'HOME'), false)
+  assert.ok(answers[0]!.SERVICE_TOKEN === inherited.SERVICE_TOKEN)
+  assert.ok(!JSON.stringify(log.mock.calls[0]!.arguments).includes(inherited.SECRET_KEY))
+})
+
+function alive(pid: number) {
+  try { return process.kill(pid, 0) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    return false
+  }
+}
+
+function ownedSleep(t: TestContext, file: string) {
+  const pid = Number(readFileSync(file, 'utf8').trim())
+  assert.ok(Number.isSafeInteger(pid) && pid > 1)
+  t.after(() => { if (alive(pid)) process.kill(pid, 'SIGKILL') })
+  return pid
+}
+
+for (const mode of ['waiting', 'exited', 'success', 'escaped']) {
+  test(`probe session cleanup: ${mode}`, { timeout: 5000 }, async (t) => {
+    const { home, account, login, inherited, log } = fixture(t)
+    const pidFile = join(home, 'child')
+    const spawn = mode === 'escaped' ? `
+      /usr/bin/perl -MPOSIX -e 'exit if fork; POSIX::setsid() >= 0 or die; open F, ">", "$ENV{HOME}/child" or die;
+        print F $$; close F; exec "/bin/sleep", "60"' </dev/null >/dev/null 2>&1
+    ` : `
+      /bin/sleep 60 ${mode === 'exited' ? '>/dev/null 2>&1' : ''} &
+      print $! > "$HOME/child"
+    `
+    login(`
+      unsetopt HUP
+      ${mode === 'escaped' ? `(${spawn.trim()}) &\nwhile [[ ! -s $HOME/child ]]; do :; done` : spawn}
+      ${mode === 'success' ? 'export LOGIN_OK=yes' : mode === 'waiting' ? 'wait' : 'exit 23'}
+    `)
+    if (mode === 'waiting') t.mock.timers.enable({ apis: ['setTimeout'] })
+    const pending = createEnvironmentReader(inherited, () => ({ ...account(), homedir: home }))()
+    const started = performance.now()
+    while (!existsSync(pidFile) || !readFileSync(pidFile, 'utf8').trim()) {
+      assert.ok(performance.now() - started < 3000)
+      await new Promise<void>(r => setImmediate(r))
+    }
+    const pid = ownedSleep(t, pidFile)
+    if (mode === 'waiting') t.mock.timers.tick(30_000)
+    const result = await pending
+    assert.equal(log.mock.callCount(), mode === 'success' ? 0 : 1)
+    assert.equal(result.LOGIN_OK, mode === 'success' ? 'yes' : undefined)
+    assert.equal(alive(pid), mode === 'success' || mode === 'escaped')
+  })
+}

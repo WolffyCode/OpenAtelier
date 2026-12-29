@@ -87,7 +87,7 @@ const packages = {
   'backend-core/configuration': {
     fileImports: {
       'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
-      'src/environment.ts': ['node:child_process', 'node:os'],
+      'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
     },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },

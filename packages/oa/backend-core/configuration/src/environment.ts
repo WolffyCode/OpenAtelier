@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import { basename } from 'node:path'
+import { closeFailedSession } from './session.ts'
 import { userInfo } from 'node:os'
 
 type Environment = Readonly<Record<string, string>>
@@ -11,7 +13,7 @@ const privateNames = new Set([
   'ELECTRON_NO_ATTACH_CONSOLE', 'ESBUILD_BINARY_PATH', 'OA_DATA_ROOT',
 ])
 
-function inheritedEnvironment(inherited: NodeJS.ProcessEnv, home: string) {
+function inheritedEnvironment(inherited: NodeJS.ProcessEnv) {
   const agent = agentMarkers.some(name => inherited[name] !== undefined)
   const entries = Object.entries(inherited).filter((entry): entry is [string, string] => {
     const [name, value] = entry
@@ -20,51 +22,95 @@ function inheritedEnvironment(inherited: NodeJS.ProcessEnv, home: string) {
   })
   const env = Object.fromEntries(entries)
   if (agent) env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
-  env.HOME = home
+  if (inherited.HOME !== undefined) env.HOME = inherited.HOME
   return env
 }
 
-function decode(output: string) {
-  if (!output.endsWith('\0')) throw new Error('Incomplete login environment')
-  const entries = output.slice(0, -1).split('\0').map((pair): [string, string] => {
-    const split = pair.indexOf('=')
-    if (split < 1) throw new Error('Invalid login environment')
-    return [pair.slice(0, split), pair.slice(split + 1)]
-  })
-  return Object.fromEntries(entries)
+function command(shell: string, marker: string) {
+  const name = basename(shell)
+  const node = `'${process.execPath.replaceAll("'", "'\\''")}'`
+  const print = `${node} -p '"${marker}" + JSON.stringify(process.env) + "${marker}"'`
+  if (name === 'csh' || name === 'tcsh') return { argv0: '-' + name, args: ['-ic', print] }
+  if (/^(pwsh|powershell)(-preview)?$/.test(name)) {
+    return { args: ['-Login', '-Command', `& ${node} -p '''${marker}'' + JSON.stringify(process.env) + ''${marker}'''`] }
+  }
+  if (name === 'xonsh') {
+    return { args: ['-i', '-l', '-c', `import os,json; print("${marker}" + json.dumps(dict(os.environ)) + "${marker}")`] }
+  }
+  return { args: ['-i', '-l', '-c', name === 'nu' ? '^' + print : print] }
 }
 
-function login(shell: string, env: Environment): Promise<string> {
-  // Login files may write arbitrary amounts of text. Only the environment uses descriptor 3.
-  const child = spawn(shell, ['-i', '-l', '-c', 'exec /usr/bin/env -0 >&3'], {
-    env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
-  })
-  const pipe = child.stdio[3]!
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL')
-      pipe.destroy()
-      reject(new Error('Login timeout'))
-    }, 30_000)
-    pipe.on('data', chunk => chunks.push(chunk))
-    pipe.once('error', reject)
-    child.once('error', reject)
-    child.once('close', (code) => {
-      clearTimeout(timer)
-      if (code !== 0) return reject(new Error('Login failed'))
-      resolve(Buffer.concat(chunks).toString('utf8'))
-    })
-  })
+/** Ignore banner text, even when either delimiter spans several pipe reads. */
+function capture(marker: string) {
+  const start = marker + '{'
+  const end = '}' + marker
+  let collecting = false
+  let buffer = ''
+  return (chunk: string) => {
+    buffer += chunk
+    if (!collecting) {
+      const index = buffer.indexOf(start)
+      if (index < 0) {
+        buffer = buffer.slice(1 - start.length)
+        return
+      }
+      collecting = true
+      buffer = buffer.slice(index + marker.length)
+    }
+    const index = buffer.indexOf(end)
+    if (index >= 0) return buffer.slice(0, index + 1)
+  }
 }
 
-async function resolveEnvironment(inherited: NodeJS.ProcessEnv, account: Account): Promise<Environment> {
-  const base = inheritedEnvironment(inherited, account.homedir)
+async function login(shell: string, env: Environment): Promise<Record<string, string>> {
+  const marker = crypto.randomUUID()
+  const { args, argv0 } = command(shell, marker)
+  const child = spawn(shell, args, { argv0, detached: true, env, stdio: ['ignore', 'pipe', 'ignore'] })
+  const output = Promise.withResolvers<string>()
+  const collect = capture(marker)
+  child.stdout.setEncoding('utf8')
+  child.stdout.on('data', (chunk: string) => {
+    const data = collect(chunk)
+    if (data) output.resolve(data)
+  })
+  child.stdout.once('error', output.reject)
+  child.stdout.once('end', () => output.reject(new Error('Missing login environment')))
+  const exited = new Promise<number | null>((resolve) => {
+    child.once('exit', resolve)
+    child.once('error', () => resolve(null))
+  })
+  const successful = exited.then((code) => {
+    if (code !== 0) throw new Error('Login failed')
+  })
+  const timeout = Promise.withResolvers<never>()
+  const timer = setTimeout(() => timeout.reject(new Error('Login timeout')), 30_000)
   try {
-    const shell = base.SHELL || account.shell || '/bin/zsh'
-    const profile = decode(await login(shell, base))
+    // A successful login may leave an agent holding stdout open. Wait for the marker and exit, not EOF.
+    const [data] = await Promise.race([Promise.all([output.promise, successful]), timeout.promise])
+    return JSON.parse(data)
+  } catch (error) {
+    if (child.pid) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await exited
+      await closeFailedSession(child.pid)
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    child.stdout.destroy()
+  }
+}
+
+async function resolveEnvironment(inherited: NodeJS.ProcessEnv, account: () => Account): Promise<Environment> {
+  const base = inheritedEnvironment(inherited)
+  try {
+    const user = base.HOME === undefined || !base.SHELL ? account() : undefined
+    const home = base.HOME ?? user!.homedir
+    base.HOME = home
+    const shell = base.SHELL || user?.shell || '/bin/zsh'
+    const profile = await login(shell, base)
     delete profile.OA_DATA_ROOT
-    return Object.freeze({ ...base, ...profile, HOME: account.homedir })
+    return Object.freeze({ ...base, ...profile, HOME: home })
   } catch {
     // Even an error message can contain a credential printed by a startup file.
     console.warn('OpenAtelier: 无法读取登录环境，使用启动时保留的环境。')
@@ -74,7 +120,7 @@ async function resolveEnvironment(inherited: NodeJS.ProcessEnv, account: Account
 
 export function createEnvironmentReader(inherited: NodeJS.ProcessEnv, account: () => Account) {
   let shared: Promise<Environment> | undefined
-  return () => shared ??= resolveEnvironment(inherited, account())
+  return () => shared ??= resolveEnvironment(inherited, account)
 }
 
 /** Resolve once on first use. Callers add per-process overrides to their own copy. */
