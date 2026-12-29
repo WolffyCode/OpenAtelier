@@ -1,45 +1,67 @@
 import { rmSync } from 'node:fs'
-import { Channel, endpoint, failure, GuardError, launch } from './channel.ts'
-import { alive, waitForExit } from './process.ts'
+import { Channel, endpoint } from './channel.ts'
+import { failure, GuardError } from './errors.ts'
+import { launch } from './launch.ts'
+import { alive, enforceStop, identity } from './process.ts'
 import type { Address, Boot, Context, Program } from './types.ts'
 
+/** A name stays occupied from spawn through confirmed exit, including startup and shutdown. */
 export class Managed {
   readonly address: Address
-  readonly link: Channel
+  readonly ready: Promise<void>
+  readonly exited: Promise<string>
+  private readonly connection: Promise<Channel>
+  stopping?: Promise<void>
+  started = false
 
-  private constructor(address: Address) {
+  private constructor(address: Address, listening: Promise<Address>, exited?: Promise<string>) {
     this.address = address
-    this.link = new Channel(address.path)
+    this.connection = listening.then(() => new Channel(address.path))
+    this.ready = this.connection.then(async (link) => {
+      await link.request({ type: 'claim' })
+      this.started = true
+    })
+    this.exited = exited ?? this.connection.then(async (link) => {
+      await link.done
+      return '连接断开，退出码未知'
+    })
   }
 
-  static async attach(address: Address) {
-    if (!alive(address)) throw new Error('进程已经退出')
-    const managed = new Managed(address)
-    try {
-      await managed.link.request({ type: 'claim' })
-      return managed
-    } catch (error) {
-      managed.link.close()
-      throw error
-    }
+  static attach(address: Address) {
+    if (!alive(address)) throw new GuardError('进程已经退出')
+    return new Managed(address, Promise.resolve(address))
   }
 
-  static async start(root: string, guard: string, spec: Program, mode: Context['mode']) {
+  static start(root: string, guard: string, spec: Program, mode: Context['mode'], updateFailed: boolean) {
     const { env, ...program } = spec
-    const boot: Boot = { root, guard, ...program, mode, path: endpoint(root) }
+    const boot: Boot = { root, guard, ...program, mode, updateFailed, path: endpoint(root) }
     const entry = new URL(`./worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
-    try {
-      const address = await launch<Address>(entry, boot, env)
-      return await Managed.attach(address)
-    } catch (error) {
-      rmSync(boot.path, { force: true })
-      throw new GuardError(`启动失败：${failure(error)}`)
-    }
+    const { child, opened, exited } = launch<Address>(entry, boot, env, root)
+    child.unref()
+    return new Managed({ ...identity(child.pid!), path: boot.path }, opened, exited)
   }
 
-  async stop() {
-    this.link.close()
-    await waitForExit(this.address)
+  async request<T>(body: unknown) {
+    await this.ready
+    return (await this.connection).request<T>(body)
+  }
+
+  async detach() {
+    const channel = await this.connection
+    channel.close()
+  }
+
+  stop() { return this.stopping ??= this.shutdown() }
+
+  private async shutdown() {
+    const stopped = enforceStop(this.address)
+    try {
+      const link = await this.connection
+      await Promise.race([link.request({ type: 'stop' }), stopped])
+    } catch (error) {
+      if (alive(this.address)) throw new GuardError(`进程未接受停止请求：${failure(error)}`)
+    }
+    await stopped
     rmSync(this.address.path, { force: true })
   }
 }

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { observeLaunch, recordChildren } from './birth.ts'
+import { history } from './trace.ts'
 import type { TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { alive, guardClient, launchGuard, processes, type Identity, type Launch } from '../src/index.ts'
+import { alive, guardClient, launchGuard, processes, signal, type Identity, type Launch } from '../src/index.ts'
 
-export async function until<T>(read: () => T | Promise<T>) {
-  const end = performance.now() + 10_000
+recordChildren()
+
+export async function until<T>(read: () => T | Promise<T>, timeout = 10_000) {
+  const end = performance.now() + timeout
   do {
     const result = await read()
     if (result) return result as NonNullable<T>
@@ -17,7 +21,8 @@ export async function until<T>(read: () => T | Promise<T>) {
 
 export function temporary() {
   const root = mkdtempSync('/tmp/guard-')
-  const env = { HOME: root, OA_DATA_ROOT: root, PATH: '/usr/bin:/bin' }
+  const preload = new URL('./preload.ts', import.meta.url).href
+  const env = { NODE_OPTIONS: `--import=${preload}`, HOME: root, OA_DATA_ROOT: root, PATH: '/usr/bin:/bin' }
   return { root, env }
 }
 
@@ -42,19 +47,22 @@ export async function suite(t: TestContext) {
   }
   const guards: Identity[] = []
   async function launch(options = config) {
-    const opened = await launchGuard(options)
+    const opened = await observeLaunch(root, () => launchGuard(options))
     guards.push(opened.guard)
     return { ...opened, client: guardClient(opened.guard.path) }
   }
   function empty() {
     const table = processes()
-    const all = [...guards, ...events().flatMap(row => row.shell ? [row.identity, row.shell] : [row.identity])]
-    return !all.some(target => alive(target, table)) && ![...table.values()].some(row => all.some(target => target.pid === row.parent))
+    const all = [...guards, ...history(root), ...events().flatMap(row => row.shell ? [row.identity, row.shell] : [row.identity])]
+    return !all.some(target => alive(target, table))
   }
   const first = await launch()
   t.after(async () => {
-    if (alive(first.guard)) await first.client.quit()
-    await until(empty)
+    for (const name of readdirSync(root)) if (name.endsWith('.hold')) rmSync(join(root, name))
+    for (const row of history(root)) {
+      if (row.event === 'daemon.ts' && alive(row)) signal(row, 'SIGTERM')
+    }
+    await until(empty, 15_000)
     rmSync(root, { recursive: true, force: true })
   })
   const [host, service] = await Promise.all(['host', 'service'].map(name => first.client.start(name, spec(name))))

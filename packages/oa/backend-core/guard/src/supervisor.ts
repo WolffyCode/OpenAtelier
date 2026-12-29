@@ -1,17 +1,30 @@
 import { appendFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { failure } from './channel.ts'
-import { alive } from './process.ts'
+import { failure, GuardError } from './errors.ts'
+import { alive, type Identity } from './process.ts'
 import { Managed } from './managed.ts'
 import type { Address, Context, Decision, Launch, Opening, Program } from './types.ts'
 
+const crashWindowMs = 60_000
+const crashLimit = 3
+
+export class Crashes {
+  private times: number[] = []
+  reset() { this.times = [] }
+  record(now: number) {
+    this.times = this.times.filter(time => time > now - crashWindowMs)
+    this.times.push(now)
+    return this.times.length >= crashLimit
+  }
+}
+
 export class Supervisor {
   private readonly workers = new Map<string, Managed>()
-  private readonly starting = new Map<string, Promise<Managed>>()
-  private readonly crashes: number[] = []
+  private readonly crashes = new Crashes()
+  private readonly claims = new Map<string, Promise<void>>()
   private readonly config: Launch
   private readonly path: string
-  private state: 'running' | 'transferring' | 'quitting' = 'running'
+  private state: 'running' | 'transferring' | 'quitting' | 'retired' = 'running'
 
   constructor(config: Launch, path: string) {
     this.config = config
@@ -24,110 +37,153 @@ export class Supervisor {
 
   get(name: string) {
     const worker = this.workers.get(name)
-    if (!worker || !alive(worker.address)) return null
+    if (!worker?.started || !alive(worker.address)) return null
     const { pid, started } = worker.address
     return { pid, started }
   }
 
-  async start(name: string, spec: Program, mode: Context['mode'] = 'fresh') {
-    if (this.state !== 'running') throw new Error('看守正在退出或交接')
-    const current = this.get(name)
-    if (current) return current
-    const pending = this.starting.get(name) ?? this.spawn(name, spec, mode)
-    this.starting.set(name, pending)
-    try {
-      const { pid, started } = (await pending).address
-      return { pid, started }
-    } finally {
-      this.starting.delete(name)
+  private requireRunning() {
+    if (this.state !== 'running') throw new GuardError('看守正在退出或交接')
+  }
+
+  async start(name: string, spec: Program, mode: Context['mode'] = 'fresh', updateFailed = false): Promise<Identity> {
+    this.requireRunning()
+    const current = this.workers.get(name)
+    if (current?.stopping) {
+      await current.stopping
+      return this.start(name, spec, mode, updateFailed)
     }
-  }
-
-  private async spawn(name: string, spec: Program, mode: Context['mode']) {
-    const worker = await Managed.start(this.config.root, this.path, spec, mode)
-    this.track(name, worker)
-    return worker
-  }
-
-  private track(name: string, worker: Managed) {
+    if (current) {
+      await current.ready
+      const active = this.get(name)
+      if (active) return active
+      await current.exited
+      return this.start(name, spec, mode, updateFailed)
+    }
+    const worker = Managed.start(this.config.root, this.path, spec, mode, updateFailed)
     this.workers.set(name, worker)
-    void worker.link.done.then(async () => {
-      if (this.workers.get(name) !== worker) return
+    try {
+      await worker.ready
+    } catch (error) {
+      this.log(`${name} 启动失败：${failure(error)}`)
+      await this.stop(name)
+      throw new GuardError(`启动失败：${failure(error)}`)
+    }
+    if (worker.stopping) throw new GuardError('启动已取消')
+    this.monitor(name, worker)
+    const { pid, started } = worker.address
+    return { pid, started }
+  }
+
+  private monitor(name: string, worker: Managed) {
+    void worker.exited.then(async (reason) => {
+      if (this.workers.get(name) !== worker || worker.stopping) return
       this.workers.delete(name)
+      this.log(`${name} 意外退出：${reason}`)
       rmSync(worker.address.path, { force: true })
-      if (name === 'backend' && this.state === 'running') await this.restart()
+      if (name === 'backend') await this.restart()
     })
   }
 
   private async restart() {
-    const now = performance.now()
-    this.crashes.push(now)
-    while (this.crashes[0]! <= now - 60_000) this.crashes.shift()
-    if (this.crashes.length >= 3) {
-      this.log('后台一分钟内意外退出三次，停止重启')
-      return
-    }
-    try {
-      await this.start('backend', this.config.backend, 'resume')
-    } catch (error) {
-      this.log(`后台重启失败：${failure(error)}`)
-      if (this.state === 'running') await this.restart()
+    while (this.state === 'running') {
+      if (this.crashes.record(performance.now())) {
+        this.log('后台一分钟内意外退出三次，停止重启')
+        return
+      }
+      try {
+        await this.start('backend', this.config.backend, 'resume')
+        return
+      } catch (error) {
+        this.log(`后台重启失败：${failure(error)}`)
+      }
     }
   }
 
   async open(event: Opening): Promise<Decision> {
-    if (this.state !== 'running') throw new Error('正在退出或交接')
+    this.requireRunning()
     if (!this.get('backend')) {
-      this.crashes.length = 0
+      this.crashes.reset()
       await this.start('backend', this.config.backend, 'resume')
     }
-    return this.workers.get('backend')!.link.request(event)
+    return this.workers.get('backend')!.request(event)
   }
 
-  async stop(name: string) {
-    const pending = this.starting.get(name)
-    const worker = this.workers.get(name) ?? await pending?.catch((error) => {
-      this.log(`等候启动时进程退出：${failure(error)}`)
-      return undefined
-    })
+  stopNamed(name: string) {
+    this.requireRunning()
+    return this.stop(name)
+  }
+
+  private async stop(name: string) {
+    const worker = this.workers.get(name)
     if (!worker) return
-    this.workers.delete(name)
     await worker.stop()
+    if (this.workers.get(name) === worker) this.workers.delete(name)
   }
 
   async quit() {
+    if (this.state === 'retired') return
+    const reclaim = this.state === 'transferring'
     this.state = 'quitting'
-    const names = new Set([...this.workers.keys(), ...this.starting.keys()])
-    names.delete('backend')
-    await Promise.all([...names].map(name => this.stop(name)))
+    const names = [...this.workers.keys()].filter(name => name !== 'backend')
+    await Promise.all(names.map(async (name) => {
+      const worker = this.workers.get(name)!
+      if (reclaim && !worker.stopping && alive(worker.address)) {
+        await (this.claims.get(name) ?? this.claim(name, worker.address))
+      }
+      await this.stop(name)
+    }))
     await this.stop('backend')
   }
 
   async prepare(decision: NonNullable<Decision>) {
-    if (this.state !== 'running') throw new Error('正在退出或交接')
+    this.requireRunning()
     this.state = 'transferring'
     await this.stop('backend')
     await Promise.all(decision.stop.map(name => this.stop(name)))
-    await Promise.all(this.starting.values())
     const workers: [string, Address][] = []
     for (const [name, worker] of this.workers) {
-      await worker.link.request({ type: 'handover' })
+      if (this.state !== 'transferring') throw new GuardError('正在退出')
+      if (worker.stopping) {
+        await worker.stopping
+        continue
+      }
+      await worker.request({ type: 'handover' })
       workers.push([name, worker.address])
     }
     return workers
   }
 
+  private claim(name: string, address: Address) {
+    const pending = this.connect(name, address).finally(() => this.claims.delete(name))
+    this.claims.set(name, pending)
+    return pending
+  }
+
+  private async connect(name: string, address: Address) {
+    const previous = this.workers.get(name)
+    const worker = Managed.attach(address)
+    this.workers.set(name, worker)
+    try {
+      await worker.ready
+      this.monitor(name, worker)
+    } finally {
+      await previous?.detach()
+    }
+  }
+
   async adopt(workers: [string, Address][]) {
     for (const [name, address] of workers) {
-      const worker = await Managed.attach(address)
-      this.track(name, worker)
+      this.requireRunning()
+      await this.claim(name, address)
     }
     await this.start('backend', this.config.backend, 'resume')
   }
 
   async settle() {
     for (const [name, worker] of this.workers) {
-      if (name !== 'backend') await worker.link.request({ type: 'settled' })
+      this.requireRunning()
+      if (name !== 'backend') await worker.request({ type: 'settled' })
     }
   }
 
@@ -135,23 +191,30 @@ export class Supervisor {
     for (const name of names) {
       const worker = this.workers.get(name)
       this.workers.delete(name)
-      worker?.link.close()
+      void worker?.detach()
     }
+  }
+
+  retire() {
+    this.state = 'retired'
+    this.detach([...this.workers.keys()])
   }
 
   async rollback() {
     if (this.state !== 'transferring') return
     this.log('更新没成，还是旧版本')
-    const workers: [string, Address][] = []
-    for (const [name, worker] of this.workers) workers.push([name, worker.address])
-    for (const [name, address] of workers) {
-      // Reclaim before closing the previous connection: the new guard may never have reached this worker.
-      const worker = await Managed.attach(address)
-      this.detach([name])
-      this.track(name, worker)
+    for (const [name, worker] of [...this.workers]) {
+      if (this.state !== 'transferring') return
+      try {
+        await this.claim(name, worker.address)
+      } catch (error) {
+        this.log(`${name} 无法接回：${failure(error)}`)
+        this.detach([name])
+      }
     }
+    if (this.state !== 'transferring') return
     this.state = 'running'
-    await this.start('backend', this.config.backend, 'resume')
+    await this.start('backend', this.config.backend, 'resume', true)
     await this.settle()
   }
 }

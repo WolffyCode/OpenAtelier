@@ -26,6 +26,7 @@ export interface Context {
   mode: 'fresh' | 'resume'
   args: string[]
   input: unknown
+  updateFailed: boolean
   onOpen(handler: (event: Opening) => Promise<Decision>): void
 }
 
@@ -41,6 +42,6 @@ export type Command =
   | { type: 'open'; next: Address; version: string; versions: Launch['versions'] }
   | { type: 'commit' }
 
-export type Offer = Opened | { state: 'transfer'; workers: [string, Address][] }
-export type Control = { type: 'claim' | 'handover' | 'settled' } | Opening
+export type Offer = Opened | { state: 'retry' } | { state: 'transfer'; workers: [string, Address][] }
+export type Control = { type: 'claim' | 'handover' | 'settled' | 'stop' } | Opening
 export interface Boot extends Omit<Context, 'onOpen'> { path: string; program: string }

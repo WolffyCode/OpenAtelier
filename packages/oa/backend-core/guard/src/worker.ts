@@ -1,23 +1,34 @@
 import { pathToFileURL } from 'node:url'
-import { failure, listen, ready, startup } from './channel.ts'
+import { listen } from './channel.ts'
+import { failure, GuardError } from './errors.ts'
+import { ready, startup } from './launch.ts'
 import { Ownership } from './ownership.ts'
-import { identity } from './process.ts'
+import { identity, stopMs } from './process.ts'
 import type { Boot, Worker } from './types.ts'
+
+const startupMs = 60_000
 
 async function run() {
   const { path, program, ...context } = await startup<Boot>()
-  const worker: Worker = await import(pathToFileURL(program).href)
-  const owner = new Ownership(() => void finish())
+  const owner = new Ownership(finish)
   const server = await listen(path, socket => owner.accept(socket))
-  const started = worker.start({ ...context, onOpen(handler) { owner.onOpen = handler } })
-  async function finish() {
+  let worker: Worker | undefined
+  function finish() {
     if (!server.listening) return
     server.close()
-    await started
-    await worker.stop()
-    process.exit(process.exitCode ?? 0)
+    setTimeout(() => process.exit(1), stopMs)
+    void owner.started.then(() => worker?.stop()).then(() => process.exit(process.exitCode ?? 0), () => process.exit(1))
   }
-  await started
+  async function start() {
+    const module: Worker = await import(pathToFileURL(program).href)
+    worker = module
+    await worker.start({ ...context, onOpen(handler) { owner.onOpen = handler } })
+  }
+  const timeout = Promise.withResolvers<never>()
+  const timer = setTimeout(() => timeout.reject(new GuardError('启动超过 60 秒')), startupMs)
+  owner.started = Promise.race([start(), timeout.promise]).finally(() => clearTimeout(timer))
+  // The claim may arrive after import fails. Keep the failure for the claimant.
+  void owner.started.catch(() => { process.exitCode = 1 })
   ready({ ...identity(process.pid), path })
 }
 

@@ -5,3 +5,7 @@
 A program is an absolute Node module path exporting `start(context)` and `stop()`. Resolve start at readiness and stop after cleanup. Arguments and input travel on private pipes, not the command line. Supply only the intended environment. The guard writes local socket addresses and process identities under `run/guard` and failure categories under `logs/guard.log`. It doesn't capture application output.
 
 Run `pnpm test` for lifecycle checks and `pnpm stress` for repeated socket handovers.
+
+Only the last guard to claim a worker controls it. The listener opens before the program starts. A claim ends the ten-second orphan grace; the separate readiness deadline is sixty seconds. An explicit stop remains effective during handover. A stopped name is reusable only after exit. `context.updateFailed` tells the resumed backend whether its predecessor rolled back an update.
+
+The stress suite uses both short socket tests and real guard processes with the production deadlines. Each real launch has an independent birth trace. Test barriers suspend selected protocol transitions. The missing-announcement case suppresses delivery of the handover message; all claims, commits, signals, workers and login-independent zsh processes are real.

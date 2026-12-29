@@ -22,6 +22,8 @@ test('同名只起一个，双击唤醒，退出先停服务再停后台', async
     assert.ok(!cmd.includes(app.key) && !cmd.includes('bootstrap-'))
   }
   assert.equal(signal({ ...app.host, started: 'other' }, 'SIGKILL'), false)
+  assert.ok(alive(app.host))
+  assert.deepEqual(await app.client.get('host'), app.host)
   await app.client.quit()
   await until(app.empty)
   assert.deepEqual(app.events().filter(row => row.event === 'stop').map(row => row.name).sort(), ['backend', 'host', 'service'])
@@ -49,11 +51,14 @@ test('三次崩溃停手，重新双击再试，登录接着用，环境不进�
   assert.ok(!log.includes(app.key) && !log.includes('bootstrap-') && log.includes('三次'))
   const fail = join(config.root, 'fail')
   writeFileSync(fail, '')
-  await assert.rejects(app.launch())
+  await assert.rejects(app.launch(), /oa:error.denied/)
   rmSync(fail)
   await app.launch()
   assert.deepEqual(app.events().filter(row => row.name === 'backend' && row.event === 'start').map(row => row.mode),
     ['fresh', 'resume', 'resume', 'resume', 'resume'])
+  const afterFailure = readFileSync(join(config.root, 'logs', 'guard.log'), 'utf8')
+  assert.match(afterFailure, /backend.*oa:error.denied/)
+  assert.ok(!afterFailure.includes(app.key))
   await client.stop('service')
   assert.equal(await client.get('service'), null)
 })
@@ -84,6 +89,7 @@ test('更新取消、失败接回、成功接手', async (t) => {
   rmSync(cancel)
   await assert.rejects(app.launch({ ...next, backend: { ...next.backend, program: join(next.root, 'missing') } }))
   await until(() => app.client.get('backend'))
+  assert.ok(app.events().some(row => row.event === 'rollback'))
   assert.deepEqual(await app.client.get('host'), app.host)
   const updated = await app.launch(next)
   try {
@@ -111,4 +117,15 @@ test('只有后台自身收到退出信号时重启；其他进程退出后由�
   assert.notDeepEqual(ids[0], app.service)
   await app.client.quit()
   await until(app.empty)
+})
+
+test('崩溃时间窗在六万毫秒处滑动，手工重试清零', async () => {
+  const { Crashes } = await import('../src/supervisor.ts')
+  const crashes = new Crashes()
+  assert.equal(crashes.record(0), false)
+  assert.equal(crashes.record(59_999), false)
+  assert.equal(crashes.record(60_000), false)
+  assert.equal(crashes.record(60_001), true)
+  crashes.reset()
+  assert.equal(crashes.record(60_002), false)
 })

@@ -2,26 +2,38 @@ import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFileSync, existsSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { barrier, trace } from './trace.ts'
 import { join } from 'node:path'
 import { identity, type Context } from '../src/index.ts'
 
 let shell: ChildProcess | undefined
+let directory: string
+let role: string
 let record: (event: string) => void
 
-export async function start({ args: [name], root, mode, input, onOpen }: Context) {
+export async function start({ args: [name], root, mode, input, onOpen, updateFailed }: Context) {
+  directory = root
+  role = name!
+  await barrier(root, name + '-before-start')
   assert.equal(input, 'bootstrap-' + name)
   assert.ok(process.env.TEST_TOKEN)
   assert.equal(root, process.env.HOME)
   if (name === 'host') {
     shell = spawn('/bin/zsh', ['-f', '-s'], { stdio: ['pipe', 'ignore', 'ignore'] })
     await once(shell, 'spawn')
+    trace(root, 'zsh', identity(shell.pid!))
   }
   const entry = { name, mode, identity: identity(process.pid), shell: shell && identity(shell.pid!) }
   record = event => appendFileSync(join(root, 'events'), JSON.stringify({ ...entry, event }) + '\n')
   record('start')
-  if (existsSync(join(root, 'fail'))) throw new Error('startup failure')
+  if (updateFailed) record('rollback')
+  await barrier(root, name + '-start')
+  if (name === 'slow') await delay(11_000)
+  if (existsSync(join(root, 'fail'))) throw Object.assign(new Error(process.env.TEST_TOKEN), { code: 'oa:error.denied' })
   onOpen(async (event) => {
     record(event.type)
+    await barrier(root, event.type)
     if (existsSync(join(root, 'cancel'))) return null
     return { stop: [] }
   })
@@ -29,8 +41,11 @@ export async function start({ args: [name], root, mode, input, onOpen }: Context
 
 export async function stop() {
   record('stop')
-  if (!shell) return
-  const exited = once(shell, 'exit')
-  shell.stdin!.end('exit\n')
-  await exited
+  await barrier(directory, role + '-stop')
+  if (shell) {
+    const exited = once(shell, 'exit')
+    shell.stdin!.end('exit\n')
+    await exited
+  }
+  record('stopped')
 }

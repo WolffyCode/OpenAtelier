@@ -1,5 +1,7 @@
 import { isAbsolute } from 'node:path'
-import { Channel, endpoint, launch } from './channel.ts'
+import { Channel, endpoint } from './channel.ts'
+import { GuardError } from './errors.ts'
+import { launch } from './launch.ts'
 import type { Identity } from './process.ts'
 import type { Command, Launch, Opened, Program } from './types.ts'
 
@@ -7,11 +9,18 @@ export { alive, identity, processes, signal, type Identity, type ProcessRow } fr
 export type { Context, Decision, Launch, Opened, Opening, Program, Worker } from './types.ts'
 
 /** Launch only after configuration has verified the private data root. */
-export function launchGuard(config: Launch) {
-  if (!isAbsolute(config.root)) throw new Error('OA_DATA_ROOT 必须是绝对路径')
+export async function launchGuard(config: Launch) {
+  if (!isAbsolute(config.root)) throw new GuardError('OA_DATA_ROOT 必须是绝对路径')
   endpoint(config.root)
   const entry = new URL(`./daemon.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
-  return launch<Opened>(entry, config, config.backend.env)
+  const { child, opened, exited } = launch<Opened>(entry, config, config.backend.env, config.root)
+  try {
+    const result = await opened
+    if (result.state === 'focused' || result.state === 'cancelled') await exited
+    return result
+  } finally {
+    child.unref()
+  }
 }
 
 export function guardClient(path: string) {

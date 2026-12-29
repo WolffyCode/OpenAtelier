@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { alive } from './process.ts'
 import type { Address } from './types.ts'
 
@@ -17,9 +17,29 @@ export class Lease {
 
   private entry(address: Address) { return join(this.directory, basename(address.path)) }
 
+  private reapCandidates() {
+    const run = dirname(this.directory)
+    for (const name of readdirSync(run)) {
+      if (!/^[a-f0-9]{8}\.sock\.pending$/.test(name)) continue
+      const directory = join(run, name)
+      const path = join(run, name.slice(0, -'.pending'.length))
+      try {
+        const address: Address = JSON.parse(readFileSync(join(directory, basename(path)), 'utf8'))
+        if (address.path !== path || alive(address)) continue
+        rmSync(path, { force: true })
+        rmSync(directory, { recursive: true, force: true })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+    }
+  }
+
   acquire(): Address | undefined {
-    mkdirSync(this.candidate, { mode: 0o700 })
-    writeFileSync(join(this.candidate, basename(this.self.path)), JSON.stringify(this.self), { mode: 0o600 })
+    this.reapCandidates()
+    mkdirSync(this.candidate, { mode: 0o700, recursive: true })
+    const file = join(this.candidate, basename(this.self.path))
+    writeFileSync(file + '.tmp', JSON.stringify(this.self), { mode: 0o600 })
+    renameSync(file + '.tmp', file)
     for (;;) {
       try {
         renameSync(this.candidate, this.directory)
@@ -33,11 +53,15 @@ export class Lease {
         const owner: Address = JSON.parse(readFileSync(join(this.directory, name), 'utf8'))
         if (alive(owner)) return owner
         this.release(owner)
+        rmSync(owner.path, { force: true })
+        rmSync(owner.path + '.pending', { recursive: true, force: true })
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
     }
   }
+
+  holds(address: Address) { return existsSync(this.entry(address)) }
 
   transfer(next: Address) {
     const path = this.entry(next)

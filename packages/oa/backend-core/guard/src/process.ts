@@ -1,6 +1,10 @@
 // Adapted from OpenAtelier 4255987620, packages/subprocess/subprocess-local/src/process-inspector.ts (MIT, see NOTICE).
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
+import { GuardError } from './errors.ts'
+
+export const stopMs = 5000
+const checkExitMs = 25
 
 export interface Identity {
   pid: number
@@ -23,10 +27,10 @@ export function processes(pid?: number): Map<number, ProcessRow> {
   if (result.error) throw result.error
   const rows = new Map<number, ProcessRow>()
   if (pid !== undefined && result.status === 1 && !result.stderr && !result.stdout.trim()) return rows
-  if (result.status !== 0) throw new Error('读取进程表失败')
+  if (result.status !== 0) throw new GuardError('读取进程表失败')
   for (const line of result.stdout.trim().split('\n')) {
     const [id, parent, tty, foreground, group, state, ...rest] = line.trim().split(/\s+/)
-    if (!tty || !state || rest.length < 5) throw new Error('进程表格式不对')
+    if (!tty || !state || rest.length < 5) throw new GuardError('进程表格式不对')
     if (state.startsWith('Z')) continue
     rows.set(Number(id), {
       pid: Number(id), parent: Number(parent), tty, group: Number(group), foreground: Number(foreground),
@@ -38,7 +42,7 @@ export function processes(pid?: number): Map<number, ProcessRow> {
 
 export function identity(pid: number): Identity {
   const row = processes(pid).get(pid)
-  if (!row) throw new Error('进程已经退出')
+  if (!row) throw new GuardError('进程已经退出')
   return { pid, started: row.started }
 }
 
@@ -57,13 +61,16 @@ export function signal(target: Identity, name: NodeJS.Signals): boolean {
 }
 
 export async function waitForExit(target: Identity) {
-  const deadline = performance.now() + 5000
+  while (alive(target)) await delay(checkExitMs)
+}
+
+export async function enforceStop(target: Identity) {
+  const deadline = performance.now() + stopMs
   while (alive(target)) {
     if (performance.now() >= deadline) {
       signal(target, 'SIGKILL')
-      break
+      return waitForExit(target)
     }
-    await delay(25)
+    await delay(checkExitMs)
   }
-  while (alive(target)) await delay(25)
 }

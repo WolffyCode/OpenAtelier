@@ -39,6 +39,7 @@ async function scenario(name: typeof cases[number]) {
       if (name === '先断后接') await delay(grace / 3)
       if (name !== '交接无人接' && name !== '强制退出') {
         let current = await claim()
+        if (!old.socket.destroyed) await assert.rejects(old.request({ type: 'stop' }), /更换/)
         if (name === '旧看守接回') {
           current.close()
           await delay(grace / 3)
@@ -57,7 +58,7 @@ async function scenario(name: typeof cases[number]) {
         assert.ok(alive(target))
       }
     }
-    await exited
+    await Promise.race([exited, delay(2500, null, { ref: false }).then(() => assert.fail('交接结束后没有收尾'))])
     assert.equal(alive(target, processes()), false)
   } finally {
     for (const link of links) link.close()
