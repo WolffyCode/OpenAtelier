@@ -20,7 +20,7 @@ export const PLUGIN_GLYPHS = [
   'general/refresh', 'status/warning', 'status/error', 'status/info',
   'status/success', 'canvas-infinite', 'canvas-grow-right', 'canvas-grow-down',
   'canvas-fixed', 'session-new', 'canvas-default', 'side-bar', 'stack-cards',
-  'sync-cards', 'zoom-locked', 'general/layout', 'g-chat',
+  'sync-cards', 'zoom-locked', 'general/layout', 'g-chat', 'g-term',
   'spinner', 'general/chevronRight', 'image/fitContent', 'actions/checked',
   'general/show', 'general/up', 'general/openInToolWindow', 'oi/general/zoomIn',
   'oi/general/zoomOut', 'general/chevronLeft', 'oi/database/disconnect', 'drag-grip',

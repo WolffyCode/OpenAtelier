@@ -12,35 +12,38 @@ test('domains observe the same saved tabs as the page and never treat unreadable
   const bridge = {
     dataRoot, close: unused,
     backend: {
-      [methods.bootstrap]: unused, [methods.history]: unused, [methods.get]: unused, [methods.create]: unused,
+      [methods.bootstrap]: unused, [methods.providers]: unused, [methods.list]: unused,
+      [methods.history]: unused, [methods.get]: unused, [methods.create]: unused,
       [methods.send]: unused, [methods.cancel]: unused, [methods.watch]: unused, [methods.fetch]: unused, [methods.respond]: unused,
     },
   }
   function start() {
     const sources: Source<OpenTabs | null>[] = []
-    const assembled = capabilities(bridge, [tabs => {
+    const assembled = capabilities(bridge, undefined, [({ layout }) => {
+      const tabs = layout.openTabs()
       sources.push(tabs)
-      return [{ kind: 'feed', api: {
+      return { bindings: [{ kind: 'feed', api: {
         id: 'oa:sample.tabs', type: 'subscribe', permission: 'oa:agents.read', summary: 'test',
         input: { type: 'object' }, output: { type: 'integer' },
-      }, handle: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }]
+      }, handle: () => ({ getSnapshot: () => tabs.getSnapshot()?.revision ?? -1, subscribe: tabs.subscribe }) }] }
     }])
     assert.deepEqual(assembled.capabilities.map(row => row.api.id), ['oa:sample.tabs'])
     const source = sources[0]!
-    assert.equal(source.getSnapshot(), null)
     return { backend: assembled.backend, source }
   }
   const { backend, source } = start()
+  assert.deepEqual(source.getSnapshot(), { revision: 0, tabs: [] })
   const board = (id: string, hidden: boolean) => ({ hidden, canvas: {
     id, name: id, color: 'purple', mode: 'free', camera: { x: 0, y: 0, zoom: 1 }, closed: [],
     cards: [{ id: id + '-card', x: 0, y: 0, w: 800, h: 600, z: 1, selected: id + '-tab',
       tabs: [{ id: id + '-tab', kind: 'oa:sample', state: 'STATE' }] }],
   } })
-  const doc = { version: 1, primary: 'a', selected: 'a', muted: false, deleted: [], boards: [board('a', false), board('b', true)] }
+  const doc = { version: 1, primary: 'a', selected: 'a', deleted: [], boards: [board('a', false), board('b', true)] }
   const layout = JSON.stringify(doc)
   const first = await backend[methods.saveLayout]({ revision: 0, layout })
   assert.equal(parseLayout(first).boards.length, 2)
   assert.deepEqual(source.getSnapshot()?.tabs.map(tab => tab.id), ['a-tab', 'b-tab'])
+  assert.deepEqual(start().source.getSnapshot(), source.getSnapshot())
   let revision = first.revision
   for (const text of [
     JSON.stringify({ ...doc, boards: [] }), JSON.stringify({ ...doc, selected: 'missing' }),
