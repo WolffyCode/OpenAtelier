@@ -37,7 +37,10 @@ function missingCapability(manifest: PluginManifest, apis: ApiDeclaration[]) {
     if (!apis.some(api => api.permission === permission)) return `未知授权：${permission}`
   }
   for (const { api } of manifest.contributes) {
-    if (api && !api.startsWith('oa:user.') && !apis.some(entry => entry.id === api)) return `未知接口：${api}`
+    if (!api || api.startsWith('oa:user.')) continue
+    const entry = apis.find(item => item.id === api)
+    if (!entry) return `未知接口：${api}`
+    if (!manifest.permissions.includes(entry.permission)) return `缺少授权：${entry.permission}`
   }
 }
 

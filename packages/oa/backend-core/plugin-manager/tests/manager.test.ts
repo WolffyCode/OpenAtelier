@@ -101,6 +101,28 @@ test('built-ins are trusted only from assembly and official enablement survives 
   await assert.rejects(resumed.manage(apiIds.prefer, { slot: points.chatModel, id: chat.id }), denied)
 })
 
+test('a contribution needs the declared public API permission before installation', async (t) => {
+  const { stage, start } = fixture(t)
+  const api = chatApis.history
+  for (const [slug, permission] of [['wrong', 'oa:agents.write'], ['right', api.permission]] as const) {
+    stage(slug, {
+      permissions: [points.tiles, permission],
+      contributes: [{ id: `oa:user.${slug}.page`, kind: 'tab', point: points.tiles, api: api.id }],
+    })
+  }
+  const manager = await start()
+  const candidate = (id: string) => manager.catalog(true).plugins.find(plugin => plugin.manifest.id === id)!
+  const install = ({ manifest, digest }: ReturnType<typeof candidate>) =>
+    manager.manage(apiIds.install, { id: manifest.id, digest, grants: manifest.permissions })
+  const wrong = candidate('oa:user.wrong')
+  assert.equal(wrong.error, '缺少授权：oa:agents.read')
+  await assert.rejects(install(wrong), { ...denied, message: wrong.error })
+  const right = candidate('oa:user.right')
+  assert.equal(right.error, undefined)
+  await install(right)
+  assert.equal(candidate(right.manifest.id).state, 'disabled')
+})
+
 test('declared dependencies authorize only opened extension points and revoke transitively', async (t) => {
   const { stage, start } = fixture(t)
   const service = await start()
