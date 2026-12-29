@@ -28,7 +28,7 @@ export function explanation(reason: Unavailable, label: string) {
 export function unavailablePlate(why: Unavailable, glyph: string, label: string, only: boolean,
   close: () => void, recover?: { label:string;run():void }) {
   const words = explanation(why,label)
-  const closing = element('button','cannotOpenButton',only ? '关掉卡' : '关掉页签')
+  const closing = element('button','cannotOpenButton',only ? '关闭卡片' : '关闭页签')
   closing.onclick = close
   const actions = element('span','cannotOpenActions',closing)
   if (recover) {

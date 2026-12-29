@@ -1,0 +1,96 @@
+import type { CanvasController, CanvasRecord } from '@openatelier/frontend-canvas'
+import { element as el, menu } from '@openatelier/frontend-ui-base'
+import { button } from './panel.ts'
+
+const PERCENT = { least: 10, most: 200 }
+
+/** The zoom a canvas is drawn at. Only an infinite canvas has one of its own. */
+export function shownPercent({ mode, camera }: CanvasRecord) {
+  return mode === 'free' ? Math.round(camera.zoom * 100) : 100
+}
+
+/** @returns The percentage typed, moved to the nearest one allowed; undefined if it is not a number. */
+export function typedPercent(text: string) {
+  const digits = text.trim().replace(/[%％]$/u, '')
+  const percent = Number(digits)
+  if (!digits || !Number.isFinite(percent)) return
+  return Math.min(PERCENT.most, Math.max(PERCENT.least, percent))
+}
+
+/** A field with the zoom, which can be typed over. Enter and leaving the field apply it, Escape drops it. */
+function percentField(canvas: Pick<CanvasController, 'zoomTo'>, get: () => CanvasRecord) {
+  const field = el('input', 'oa-zoom-value')
+  field.inputMode = 'numeric'
+  field.setAttribute('aria-label', '缩放比例')
+  let isEdited = false
+  function show() {
+    if (!isEdited) field.value = shownPercent(get()) + '%'
+  }
+  function apply() {
+    if (!isEdited) return
+    isEdited = false
+    const percent = typedPercent(field.value)
+    if (percent === undefined) return show()
+    field.value = percent + '%'
+    canvas.zoomTo(percent / 100)
+  }
+  field.oninput = () => { isEdited = true }
+  field.onblur = apply
+  field.onpointerdown = (event) => {
+    if (document.activeElement === field) return
+    // The default action would put the caret where it was pressed and drop the selection.
+    event.preventDefault()
+    field.focus()
+    field.select()
+  }
+  field.onkeydown = (event) => {
+    if (event.isComposing || event.metaKey || event.ctrlKey) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Tab') return
+    if (event.key === 'Escape' && !isEdited) return
+    // The menu moves its selection with the same keys.
+    event.stopPropagation()
+    if (event.key === 'Enter') apply()
+    if (event.key === 'Escape') {
+      isEdited = false
+      show()
+    }
+    if (event.key === 'Enter' || event.key === 'Escape') {
+      event.preventDefault()
+      field.select()
+    }
+  }
+  show()
+  return { field, show, apply }
+}
+
+/**
+ * The menu of the zoom button.
+ * @param get - the canvas as it is now.
+ * @returns Shows a zoom that changed while the menu is open.
+ */
+export function zoomMenu(opener: HTMLElement, canvas: Pick<CanvasController, 'command' | 'zoomTo'>, get: () => CanvasRecord, closed: () => void) {
+  const { mode, focus } = get()
+  const isLocked = mode !== 'free'
+  const reason = isLocked ? '只有无限画布能缩放' : undefined
+  const noFocus = focus ? undefined : '没有焦点卡'
+  const cannotFocus = mode === 'fixed' ? '卡都在这一屏上' : noFocus
+  const decrease = button('缩小', () => canvas.command('zoomOut'), 'oi/general/zoomOut', 'oa-zoom-step')
+  const increase = button('放大', () => canvas.command('zoomIn'), 'oi/general/zoomIn', 'oa-zoom-step')
+  const { field, show, apply } = percentField(canvas, get)
+  const header = el('div', 'oa-zoom-bar', decrease, field, increase)
+  header.setAttribute('aria-disabled', String(isLocked))
+  decrease.disabled = increase.disabled = field.disabled = isLocked
+  opener.setAttribute('aria-expanded', 'true')
+  menu({ button: opener, minWidth: 248, header, onClose: () => {
+    opener.setAttribute('aria-expanded', 'false')
+    apply()
+    closed()
+  }, items: [
+    { label: '看全部', shortcut: '⇧⌘1', disabled: isLocked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
+    { label: '对准焦点卡', shortcut: '⇧⌘2', disabled: !!cannotFocus, note: cannotFocus, icon: 'general/locate',
+      run: () => canvas.command('revealFocused') },
+    { label: '回到 100%', shortcut: '⇧⌘0', disabled: isLocked, note: reason, icon: 'general/refresh',
+      run: () => canvas.command('actualSize') },
+  ] })
+  return show
+}
