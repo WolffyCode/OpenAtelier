@@ -31,6 +31,7 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     if (closing) throw new BackendError('oa:error.offline')
     const { provider, api, process } = manager.lookup(id)
     if (type !== api.type) throw new BackendError('oa:error.unsupported')
+    if (api.permission === 'oa:app.manage' && caller !== 'web') throw new BackendError('oa:error.forbidden')
     if (api.permission === 'oa:plugins.manage' && id !== apiIds.list && caller !== 'cli' && caller !== 'settings') throw new BackendError('oa:error.forbidden')
     if (caller === 'settings' && (provider.kind !== 'public' || api.permission !== 'oa:plugins.manage' || id === apiIds.list)) {
       throw new BackendError('oa:error.forbidden')
