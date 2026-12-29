@@ -1,0 +1,22 @@
+{
+  "name": "@openatelier/plugin-terminal",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node build.mjs",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-concurrency=1 tests/views/*.test.ts"
+  },
+  "dependencies": {
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0"
+  },
+  "devDependencies": {
+    "@types/pngjs": "6.0.5",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.65.2",
+    "pngjs": "7.0.0"
+  }
+}
