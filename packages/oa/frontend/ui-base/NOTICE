@@ -1,0 +1,34 @@
+IntelliJ Platform (Apache-2.0)
+------------------------------
+
+This product includes icons developed by JetBrains s.r.o. and contributors
+as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
+Copyright 2000-2026 JetBrains s.r.o. and contributors.
+
+The expui icons fileTypes/markdown, fileTypes/typeScript, general/add, general/chevronDown, general/chevronRight,
+general/close, general/copy, general/delete, general/edit,
+general/hide, general/history, general/layout, general/locate, general/locked, general/moreHorizontal, general/moreVertical,
+general/pin, general/refresh, general/search, general/settings, general/splitVertically, general/undo, github/comment,
+image/fitContent, nodes/folder, nodes/plugin, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
+OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing and theme colors, as are OpenIDEA's own
+general/archive, general/fullscreen, general/layers, general/newFile, general/web, general/windowRestore and
+toolwindows/agents.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+OpenAtelier is not affiliated with JetBrains s.r.o.
+IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
+
+OpenIDEA (Apache-2.0)
+---------------------
+
+The icons above were adapted from OpenIDEA, some of them its own, and the canvas uses its design token values.
+Copyright 2026 OpenIDEA contributors.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+One Dark Pro (MIT)
+------------------
+
+The dark colors of the interface, the code highlighting and the terminal are One Dark Pro's
+(https://github.com/Binaryify/OneDark-Pro), some of them lightened or darkened for contrast,
+as ported to OpenIDEA in One Dark Pro for OpenIDEA 0.0.3 by ffgenius, which carries the same notice.
+Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LICENSE-one-dark-pro-MIT.txt.

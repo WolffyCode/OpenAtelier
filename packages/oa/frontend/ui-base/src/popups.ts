@@ -1,0 +1,168 @@
+import { element, icon, position } from './dom.ts'
+
+export type MenuItem = {
+  label: string
+  icon?: string
+  run?: () => void
+  disabled?: boolean
+  checked?: boolean
+  shortcut?: string
+  danger?: boolean
+  children?: (MenuItem | null)[]
+}
+
+/** Wrap vertical selection, skipping disabled commands and separators. */
+export function nextIndex(available: boolean[], previous: number, direction: 1 | -1) {
+  for (let n = 1; n <= available.length; n++) {
+    const index = (previous + n * direction + available.length) % available.length
+    if (available[index]) return index
+  }
+  return -1
+}
+
+/** A single popup tree owns dismissal, nested selection and keyboard focus. */
+export function menu(options: { x: number; y: number; items: (MenuItem | null)[]; onClose?(): void }) {
+  const prior = document.activeElement
+  const lifetime = new AbortController()
+  const { signal } = lifetime
+  document.dispatchEvent(new Event('oa:menu.dismiss'))
+  const stack: HTMLElement[] = []
+  function pop(depth: number) {
+    while (stack.length > depth) stack.pop()?.remove()
+  }
+  function close() {
+    if (signal.aborted) return
+    const restore = stack.some(node => node.contains(document.activeElement))
+    lifetime.abort()
+    pop(0)
+    if (restore && prior instanceof HTMLElement) prior.focus({ preventScroll: true })
+    options.onClose?.()
+  }
+  function draw(items: (MenuItem | null)[], x: number, y: number, anchor?: HTMLElement) {
+    const depth = stack.length
+    const box = element('div', 'oa-menu')
+    box.setAttribute('role', 'menu')
+    box.dataset.oaModal = ''
+    box.tabIndex = -1
+    stack.push(box)
+    const rows: HTMLButtonElement[] = []
+    const available: boolean[] = []
+    const submenus: (() => void)[] = []
+    for (const item of items) {
+      if (!item) {
+        box.append(element('hr'))
+        continue
+      }
+      const image = item.checked ? 'actions/checked' : item.icon
+      const row = element('button', item.danger ? 'danger' : '', image ? icon(image) : element('i'), element('span', '', item.label))
+      if (item.shortcut) row.append(element('small', '', item.shortcut))
+      if (item.children) {
+        row.setAttribute('aria-haspopup', 'menu')
+        row.append(icon('general/chevronRight'))
+      }
+      if (item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
+      row.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox')
+      row.disabled = !!item.disabled
+      row.tabIndex = -1
+      const branch = () => {
+        if (item.disabled) return
+        pop(depth + 1)
+        if (!item.children) return
+        const rect = row.getBoundingClientRect()
+        draw(item.children, rect.right, rect.top - 4, row)
+      }
+      row.onpointerenter = () => {
+        row.focus({ preventScroll: true })
+        branch()
+      }
+      row.onclick = () => {
+        if (item.children) return branch()
+        close()
+        item.run?.()
+      }
+      box.append(row)
+      rows.push(row)
+      available.push(!row.disabled)
+      submenus.push(branch)
+    }
+    box.onkeydown = (event) => {
+      const row = rows.findIndex(button => button === document.activeElement)
+      switch (event.key) {
+        case 'Home': rows[nextIndex(available, -1, 1)]?.focus(); break
+        case 'End': rows[nextIndex(available, 0, -1)]?.focus(); break
+        case 'ArrowDown': rows[nextIndex(available, row, 1)]?.focus(); break
+        case 'ArrowUp': rows[nextIndex(available, Math.max(row, 0), -1)]?.focus(); break
+        case 'ArrowRight': submenus[row]?.(); break
+        case 'ArrowLeft':
+        case 'Escape':
+          if (!anchor) close()
+          else { pop(depth); anchor.focus() }
+          break
+        case 'Tab': close(); return
+        default: return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.body.append(box)
+    if (anchor && x + box.offsetWidth > window.innerWidth - 8) x = anchor.getBoundingClientRect().left - box.offsetWidth
+    position(box, x, y)
+    ;(rows[nextIndex(available, -1, 1)] ?? box).focus({ preventScroll: true })
+  }
+  document.addEventListener('oa:menu.dismiss', close, { signal })
+  document.addEventListener('pointerdown', (event) => {
+    if (!stack.some(node => event.composedPath().includes(node))) close()
+  }, { signal, capture: true })
+  window.addEventListener('resize', close, { signal })
+  window.addEventListener('blur', close, { signal })
+  draw(options.items, options.x, options.y)
+  return close
+}
+
+/** A reversible operation may supply one undo action. */
+export function toast(message: string, action?: { label: string; run(): void }, ms = 4000) {
+  const stack = document.querySelector('.oa-toasts') ?? element('section', 'oa-toasts')
+  if (!stack.isConnected) document.body.append(stack)
+  const box = element('div', 'oa-toast', message)
+  box.setAttribute('role', 'status')
+  const dismiss = () => {
+    clearTimeout(timer)
+    box.remove()
+    if (!stack.childElementCount) stack.remove()
+  }
+  const timer = setTimeout(dismiss, ms)
+  if (action) {
+    const button = element('button', '', action.label)
+    button.onclick = () => { dismiss(); action.run() }
+    box.append(button)
+  }
+  const close = element('button', '', icon('general/close', 14))
+  close.setAttribute('aria-label', '关闭')
+  close.onclick = dismiss
+  box.append(close)
+  stack.append(box)
+  return dismiss
+}
+
+/** Escape, backdrop or page teardown always decline a destructive action. */
+export function confirm(options: { title: string; body?: string; accept?: string; danger?: boolean }): Promise<boolean> {
+  const cancel = element('button', '', '取消')
+  const accept = element('button', options.danger ? 'danger' : 'accent', options.accept ?? '确定')
+  const dialog = element('dialog', 'oa-dialog', element('strong', '', options.title),
+    element('p', '', options.body ?? ''), element('footer', '', cancel, accept))
+  dialog.setAttribute('aria-label', options.title)
+  return new Promise((resolve) => {
+    const reject = () => dialog.close()
+    cancel.onclick = reject
+    accept.onclick = () => dialog.close('accept')
+    dialog.onclick = (event) => { if (event.target === dialog) reject() }
+    dialog.onclose = () => {
+      document.removeEventListener('oa:dialog.dismiss', reject)
+      dialog.remove()
+      resolve(dialog.returnValue === 'accept')
+    }
+    document.addEventListener('oa:dialog.dismiss', reject)
+    document.body.append(dialog)
+    dialog.showModal()
+  })
+}

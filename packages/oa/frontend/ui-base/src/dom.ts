@@ -1,0 +1,49 @@
+import { drawings } from './drawings.ts'
+
+/** Build a DOM node without interpreting product or provider text as markup. */
+export function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K, className = '', ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  node.className = className
+  node.append(...children)
+  return node
+}
+
+/** V2 geometry is static. A string supplied by a component can only select a known drawing. */
+export function icon(name: string, size = 16): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg'
+  const [grid, root, parts] = drawings[Object.hasOwn(drawings, name) ? name : 'status/warning']!
+  const node = document.createElementNS(ns, 'svg')
+  node.setAttribute('viewBox', '0 0 ' + grid + ' ' + grid)
+  node.setAttribute('width', String(size))
+  node.setAttribute('height', String(size))
+  node.setAttribute('aria-hidden', 'true')
+  node.dataset.oaIcon = name
+  for (const [key, value] of Object.entries(root)) node.setAttribute(key, value)
+  function append(parent: SVGElement, children: typeof parts) {
+    for (const [tag, attributes, nested] of children) {
+      const part = document.createElementNS(ns, tag)
+      for (const [key, value] of Object.entries(attributes)) part.setAttribute(key, value)
+      append(part, nested)
+      parent.append(part)
+    }
+  }
+  append(node, parts)
+  return node
+}
+
+/** Fit a popup to the visible window, preserving its requested position where possible. */
+export function position(node: HTMLElement, x: number, y: number) {
+  const { width, height } = node.getBoundingClientRect()
+  node.style.left = Math.max(8, Math.min(x, window.innerWidth - width - 8)) + 'px'
+  node.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + 'px'
+}
+
+/** Each mounting owner removes only its own stylesheet. */
+export function installStyle(source: string) {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(source)
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  return () => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(other => other !== sheet) }
+}
