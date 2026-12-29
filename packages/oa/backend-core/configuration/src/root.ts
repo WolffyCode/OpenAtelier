@@ -1,6 +1,6 @@
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { BackendError } from '@openatelier/contracts-backend'
 
 export class DataRootError extends BackendError {}
@@ -23,13 +23,27 @@ function refuse(root: string, reason: string): never {
   throw new DataRootError('oa:error.forbidden', `${root}：${reason}。请用 OA_DATA_ROOT 指向空目录或本渠道的数据目录。`)
 }
 
+// A sibling keeps the unclaimed root empty. A hard link publishes all bytes at once without replacing a winner.
+function publishMarker(root: string, path: string) {
+  const temporary = mkdtempSync(join(dirname(root), '.oa-root-'))
+  try {
+    const file = join(temporary, 'oa-root.json')
+    writeFileSync(file, JSON.stringify(marker) + '\n', { flag: 'wx', mode: 0o600 })
+    if (readdirSync(root).length) return
+    try { linkSync(file, path) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  } finally { rmSync(temporary, { recursive: true, force: true }) }
+}
+
 function verify(root: string) {
   const path = join(root, 'oa-root.json')
-  const stat = lstatSync(path, { throwIfNoEntry: false })
+  let stat = lstatSync(path, { throwIfNoEntry: false })
   if (!stat) {
-    if (readdirSync(root).length) refuse(root, '非空目录缺少 oa-root.json')
-    writeFileSync(path, JSON.stringify(marker) + '\n', { flag: 'wx', mode: 0o600 })
-    return
+    if (!readdirSync(root).length) publishMarker(root, path)
+    // A concurrent launch may have populated the directory before the listing or won the link race.
+    stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat) refuse(root, '非空目录缺少 oa-root.json')
   }
   if (!stat.isFile()) refuse(root, 'oa-root.json 不是普通文件')
   let stored

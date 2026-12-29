@@ -28,6 +28,7 @@ const backendClient = '@openatelier/frontend-backend-client'
 const test = 'node --test --test-concurrency=2 tests/*.test.ts'
 /** Views are tested in the headless Chromium of playwright-core. */
 const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
+const browserHarness = '@openatelier/frontend-browser-test'
 const viewTest = 'node --test --test-concurrency=1 tests/views/*.test.ts'
 const chat = '@openatelier/plugin-chat'
 const model = chat + '/model'
@@ -97,6 +98,7 @@ const packages = {
       'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
       'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
       'tests/login-output.test.ts': ['node:child_process'],
+      'tests/root.test.ts': ['node:child_process', 'node:module'],
     },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
@@ -157,6 +159,13 @@ const packages = {
     tests: [...nodeTests, contract, plugin],
     test,
   },
+  'frontend/browser-test': {
+    name: browserHarness,
+    devDependencies: browserTests,
+    imports: ['node:test', ...Object.keys(browserTests)],
+    tests: nodeTests,
+    test,
+  },
   'frontend/ui-base': {
     ...frontend(ui, [plugin]),
     devDependencies: browserTests,
@@ -165,8 +174,8 @@ const packages = {
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': {
     ...frontend(canvas, [contract, ui, card], true),
-    devDependencies: browserTests,
-    tests: [contract, ui, card, ...nodeTests, 'vitest', ...Object.keys(browserTests)],
+    devDependencies: { [browserHarness]: 'workspace:*' },
+    tests: [contract, ui, card, ...nodeTests, 'vitest', browserHarness],
     test: 'vitest run --maxWorkers=2 && ' + viewTest,
   },
   'frontend/plugin-kernel': {
@@ -176,8 +185,8 @@ const packages = {
   },
   'frontend/shell': {
     ...frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
-    devDependencies: browserTests,
-    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, ...Object.keys(browserTests)],
+    devDependencies: { [browserHarness]: 'workspace:*' },
+    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, browserHarness],
     test: test + ' && ' + viewTest,
   },
   'plugins/chat': {
