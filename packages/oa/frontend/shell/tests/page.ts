@@ -12,7 +12,7 @@ const plugins = createPluginHost({ add() { throw new Error('No plugin here') }, 
 const layout = parseLayout({ revision: 0, layout: null })
 window.shell = { layout }
 mountShell(document.body, {
-  scope: { instanceId: 'instance', workspaceId: 'workspace' }, layout, plugins,
+  scope: { instanceId: 'instance', workspaceId: 'workspace' }, layout, plugins, quit: unused,
   api: { invoke: unused, subscribe: () => new PluginFeed<never>(() => { /* Nothing to release. */ }) },
   change(next) { window.shell.layout = next },
   navigate() { /* The address stays. */ },
