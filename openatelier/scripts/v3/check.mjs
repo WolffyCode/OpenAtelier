@@ -148,7 +148,12 @@ const packages = {
   },
   'frontend/ui-base': frontend(ui, [plugin]),
   'frontend/card': frontend(card, [contract, ui], true),
-  'frontend/canvas': frontend(canvas, [contract, ui, card], true),
+  'frontend/canvas': {
+    ...frontend(canvas, [contract, ui, card], true),
+    devDependencies: { esbuild: '0.25.12', 'playwright-core': '1.65.2' },
+    tests: [contract, ui, card, ...nodeTests, 'vitest', 'esbuild', 'playwright-core'],
+    test: 'vitest run --maxWorkers=2 && node --test --test-concurrency=1 tests/views/*.test.ts',
+  },
   'frontend/plugin-kernel': {
     ...frontend(kernel, [contract, plugin, ui, canvas]),
     imports: [contract, plugin, ui],
