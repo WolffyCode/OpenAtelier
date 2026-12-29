@@ -15,8 +15,47 @@ function count(image: PNG, color: string, x: number, y: number, width: number, h
   return total
 }
 
+// Red ranges from zero on the background to 131 on a fully covered foreground pixel.
+function ink(image: PNG, row: number, col: number, cells: number) {
+  let coverage = 0
+  let strokes = 0
+  for (let y = 4 + row * 34; y < 4 + (row + 1) * 34; y++) {
+    for (let x = 10 + col * 14; x < 10 + (col + cells) * 14; x++) {
+      const alpha = image.data[(y * image.width + x) * 4]! / 0x83
+      coverage += alpha
+      if (alpha > 0.5) strokes++
+    }
+  }
+  return { coverage: Math.round(coverage), strokes }
+}
+
 for (const gpu of [true, false]) {
   const renderer = gpu ? 'webgl' : 'dom'
+  test(`${renderer}: outline cursor before the first focus`, async (t) => {
+    const page = await openPage()
+    t.after(() => page.close())
+    const focused = await page.evaluate(async (gpu) => {
+      const input = document.createElement('input')
+      input.style.position = 'absolute'
+      document.body.append(input)
+      input.focus()
+      let changes = 0
+      input.onblur = () => changes++
+      const view = window.screenView = new window.TerminalScreen(document.body, { gpu, onText() {}, onSize() {} })
+      await view.screen(123, 36, 'ab\r\n')
+      return [document.activeElement === input, changes]
+    }, gpu)
+    assert.deepEqual(focused, [true, 0])
+    const image = PNG.sync.read(await page.screenshot())
+    const outline = count(image, '839496', 10, 38, 14, 34)
+    console.log(renderer, 'outline', outline)
+    assert.ok(outline > 0)
+    assert.equal(count(image, '002b36', 13, 41, 8, 28), 224)
+    await page.evaluate(() => window.screenView.output('\x1b[?25l'))
+    const hidden = PNG.sync.read(await page.screenshot())
+    assert.equal(count(hidden, '002b36', 10, 38, 14, 34), 476)
+  })
+
   test(`${renderer}: cell metrics, ANSI, bold, selection, cursor and queries`, async (t) => {
     const page = await openPage()
     t.after(() => page.close())
@@ -26,11 +65,14 @@ for (const gpu of [true, false]) {
       const view = window.screenView = new window.TerminalScreen(document.body, {
         gpu, onText: text => replies.push(text), onSize: (cols, rows) => sizes.push([cols, rows]),
       })
+      await view.screen(123, 36, '')
       view.terminal.focus()
       const queries = ['[c', '[>c', '[6n', '[?6n', '[5n', '[?2026$p', '[4$p', 'P$qm\x1b\\', ']11;?\x07',
         ']10;?\x07', ']12;?\x07', ']4;1;?\x07', '[>q', '[?u', '[18t']
       const strip = Array.from({ length: 16 }, (_, i) => `\x1b[${i < 8 ? 30 + i : 82 + i}m████`).join('')
-      await view.output(queries.map(query => '\x1b' + query).join('') + strip + '\r\n\x1b[1m' + strip + '\r\n\x1b[0m████\r\nWORD    W\b')
+      const sample = 'Claude Code 终端测试'
+      await view.output(queries.map(query => '\x1b' + query).join('') + strip + '\r\n\x1b[1m' + strip +
+        '\r\n\x1b[0m████\r\nWORD    W\r\n' + sample + '\r\n\x1b[1m' + sample + '\x1b[0m\x1b[4;9H')
       view.terminal.select(0, 3, 4)
       await window.nextFrame()
       await window.nextFrame()
@@ -50,6 +92,13 @@ for (const gpu of [true, false]) {
     for (const row of [0, 1]) {
       const samples = colors.map((color, i) => pixels(color, i * 4, row, 4))
       assert.ok(samples.every(n => n > 0), renderer + ' ANSI pixel counts: ' + samples.join(', '))
+    }
+    for (const [col, length] of [[0, 11], [12, 8]] as const) {
+      const regular = ink(image, 4, col, length)
+      const bold = ink(image, 5, col, length)
+      console.log(renderer, col === 0 ? 'Latin' : 'Chinese', { regular, bold })
+      assert.ok(regular.coverage > 0 && bold.coverage >= regular.coverage * 1.3)
+      assert.ok(bold.strokes >= regular.strokes * 1.3)
     }
     assert.equal(count(image, '002b36', 0, 0, 1742, 4), 1742 * 4)
     assert.ok(pixels('839496', 0, 2, 4) > 0)
@@ -142,6 +191,7 @@ test('50 MiB in one write, measured through the final rendered frame', async (t)
   t.after(() => page.close())
   const result = await page.evaluate(async () => {
     const view = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize() {} })
+    await view.screen(123, 36, '')
     const size = 50 * 1024 * 1024
     const row = '\x1b[32mserver\x1b[0m src/session.ts \x1b[1mfunction\x1b[0m handle(request) { return next(request) } // 中文注释\r\n'
     const lineSize = new TextEncoder().encode(row).length
@@ -225,6 +275,7 @@ test('changing the font remeasures leading and reports the new grid', async (t) 
   const sizes = await page.evaluate(async () => {
     const reported: number[][] = []
     const view = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize: (cols, rows) => reported.push([cols, rows]) })
+    await view.screen(123, 36, '')
     view.setFont('Menlo', 14)
     await window.nextFrame()
     const grid = document.querySelector('.xterm-screen')!.getBoundingClientRect()
@@ -233,4 +284,30 @@ test('changing the font remeasures leading and reports the new grid', async (t) 
   })
   assert.deepEqual(sizes.cell, [8, 17])
   assert.deepEqual(sizes.reported, [[123, 36], [107, 36]])
+})
+
+test('only host sizes reflow output and apply in stream order', async (t) => {
+  const page = await openPage()
+  t.after(() => page.close())
+  const result = await page.evaluate(async () => {
+    const sizes: number[][] = []
+    const view = new window.TerminalScreen(document.body, { gpu: true, onText() {}, onSize: (cols, rows) => sizes.push([cols, rows]) })
+    await view.screen(80, 24, '')
+    document.body.style.width = '700px'
+    await window.nextFrame()
+    await window.nextFrame()
+    const terminal = view.terminal
+    const before = [terminal.cols, terminal.rows]
+    const first = view.output('A'.repeat(81))
+    const size = view.size(98, 36)
+    const next = view.output('B')
+    await Promise.all([first, size, next])
+    const buffer = terminal.buffer.active
+    return { sizes, before, after: [terminal.cols, terminal.rows], row: buffer.cursorY, col: buffer.cursorX,
+      text: buffer.getLine(buffer.cursorY)?.translateToString(true) }
+  })
+  assert.deepEqual(result.sizes, [[123, 36], [98, 36]])
+  assert.deepEqual(result.before, [80, 24])
+  assert.deepEqual(result.after, [98, 36])
+  assert.deepEqual([result.row, result.col, result.text], [1, 2, 'AB'])
 })

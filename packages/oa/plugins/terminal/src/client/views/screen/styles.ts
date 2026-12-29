@@ -3,6 +3,7 @@ import base from '@xterm/xterm/css/xterm.css'
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${base}
 .oa-terminal-screen {
+  -webkit-font-smoothing: antialiased;
   position: relative;
   box-sizing: border-box;
   width: 100%; height: 100%;

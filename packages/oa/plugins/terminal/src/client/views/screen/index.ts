@@ -51,14 +51,17 @@ export class TerminalScreen {
       drawBoldTextInBrightColors: false, allowProposedApi: true,
     })
     silenceQueries(terminal)
+    // xterm 6.0 waits for first focus to initialize even the inactive cursor. Visible panes must not steal focus.
+    const { coreService } = (terminal as Terminal & { _core: { coreService: { isCursorInitialized: boolean } } })._core
+    coreService.isCursorInitialized = true
     terminal.open(this.element)
     this.removeStyles = installStyles(this.element.querySelector<HTMLElement>('.xterm-screen')!)
     this.columns = alignColumns(terminal)
     if (options.gpu) enableGPU(terminal)
     terminal.onData(options.onText)
-    this.observer = new ResizeObserver(() => this.fit())
+    this.observer = new ResizeObserver(() => this.reportSize())
     this.observer.observe(this.element)
-    this.fit()
+    this.reportSize()
   }
 
   /** @param family - Primary family. @param size - Font size in CSS pixels. */
@@ -66,17 +69,16 @@ export class TerminalScreen {
     this.cell = measure(family, size)
     const { fontFamily, fontSize, lineHeight } = this.cell
     this.terminal.options = { fontFamily, fontSize, lineHeight }
-    this.fit()
+    this.reportSize()
   }
 
-  private fit() {
+  private reportSize() {
     const style = getComputedStyle(this.element)
     const cols = Math.floor((this.element.clientWidth - 2 * parseFloat(style.paddingLeft)) / this.cell.width)
     const rows = Math.floor((this.element.clientHeight - 2 * parseFloat(style.paddingTop)) / this.cell.height)
     if (cols < 1 || rows < 1) return
     if (cols === this.measured?.cols && rows === this.measured.rows) return
     this.measured = { cols, rows }
-    this.terminal.resize(cols, rows)
     this.options.onSize(cols, rows)
   }
 
@@ -88,6 +90,14 @@ export class TerminalScreen {
       this.terminal.resize(cols, rows)
     })
     return this.output(text)
+  }
+
+  /** @param cols - Host columns. @param rows - Host rows. @returns Completion after preceding writes. */
+  size(cols: number, rows: number) {
+    this.pending = this.pending.then(() => {
+      if (!this.disposed) this.terminal.resize(cols, rows)
+    })
+    return this.pending
   }
 
   /** @param text - Ordered program output. @returns Paint completion. */
