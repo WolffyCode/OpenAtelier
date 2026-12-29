@@ -82,7 +82,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       case 'maximize': commit(patchCard(focus(canvas,id),id,{ maximized: !card.maximized })); break
       case 'newTab': {
         const tab = newTab()
-        commit(patchCard(focus(canvas,id),id,{ ...withTabs(card,[tab],tab.id), collapsed: false }))
+        commit(focus(patchCard(canvas,id,{ ...withTabs(card,[tab],tab.id), collapsed: false }),id))
         break
       }
       case 'collapse': commit(patchCard(canvas,id,{ collapsed: !card.collapsed })); break
@@ -163,6 +163,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const card = cardId ? cardAt(current(),cardId) : undefined
     if (card && target.closest('.body') && !target.closest('.gridArea')) return
     event.preventDefault()
+    if (card) commit(focus(current(),card.id))
     const tabId = target.closest<HTMLElement>('[data-tab]')?.dataset.tab
     const page = stage.element.getBoundingClientRect()
     const point = worldPointAt(stage.geo().camera,{ x: event.clientX-page.left, y: event.clientY-page.top })

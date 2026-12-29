@@ -258,8 +258,9 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
     slot.inert = tier !== 'normal'
     body.hidden = face
     handles.forEach((handle) => { handle.hidden = !!card.maximized || face })
-    if (tier === 'view') frame.append(cover)
-    else cover.remove()
+    if (tier === 'view') {
+      if (!cover.isConnected) frame.append(cover)
+    } else cover.remove()
     if (!face) { summary.remove(); lastSummary = ''; return }
     summary.style.setProperty('--oa-face-zoom', String(zoom))
     summary.style.setProperty('--oa-face-kind', paletteVar(chosen.color))
@@ -296,6 +297,7 @@ function lineFor(kind: string | undefined, focused: boolean) {
 export function gridBody(tiles: { label: string; glyph: string; color: string; run(): void }[]) {
   const row = element('div', 'gridTiles')
   row.style.setProperty('--oa-grid-count', String(tiles.length))
+  row.style.setProperty('--oa-grid-compact-columns', String(Math.min(3,tiles.length)))
   const grid = element('div', 'grid', row)
   for (const tile of tiles) {
     const glyph = element('div', 'gridGlyph tile', icon(tile.glyph, 24))

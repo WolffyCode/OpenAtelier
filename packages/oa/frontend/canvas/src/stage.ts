@@ -7,7 +7,7 @@ import { cameraInExtent } from './extent.ts'
 import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter } from './layout/camera.ts'
 import { cameraDestination, planFlight } from './layout/camera-flight.ts'
 import { placeNear } from './layout/placement.ts'
-import { type Camera, type WorldRect } from './layout/world.ts'
+import { worldPointAt, type Camera, type WorldRect, type Point } from './layout/world.ts'
 import { addCard, cardAt, focus, geometry, inMode, patchCard, patchTab, tabAt } from './model.ts'
 import { overlays } from './overlays.ts'
 import { stageStyle } from './styles.ts'
@@ -28,6 +28,12 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   root.append(surface)
   const area = () => ({ width: Math.max(1,stage.clientWidth), height: Math.max(1,stage.clientHeight) })
   let canvas = inMode(options.canvas,area())
+  let pointer: Point | undefined
+  stage.addEventListener('pointermove', (event) => {
+    const box = stage.getBoundingClientRect()
+    pointer = { x:event.clientX-box.left, y:event.clientY-box.top }
+  }, { signal })
+  stage.addEventListener('pointerleave', () => { pointer = undefined }, { signal })
   let frame = 0
   let flight = 0
   let transient: Camera | undefined
@@ -165,7 +171,11 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
         else commit(focus(canvas))
         return
       case 'reopenCard': controls.undo(); return
-      case 'newCard': open({ kind:'oa:grid' }); return
+      case 'newCard': {
+        const g = geo()
+        commit(addCard(canvas,g,newTab(),undefined,pointer && worldPointAt(g.camera,pointer)))
+        return
+      }
       case 'minimap': overlay.show(canvas,geo()); return
       case 'arrange': arrange(); return
       case 'zoomIn': case 'zoomOut':

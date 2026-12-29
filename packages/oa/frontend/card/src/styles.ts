@@ -105,9 +105,6 @@ export const cardStyle = `
     0 6px 14px -6px rgba(0, 0, 0, .7);
 }
 
-.glyph {
-  transform: scale(var(--oa-plugin-glyph-scale));
-}
 .card {
 
   --oa-alias-bg-base: var(--oa-alias-bg-layer-1);
