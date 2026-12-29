@@ -1,5 +1,5 @@
 /** The canvas as the shell mounts it, with tabs that hold what a user can lose: typed text, a caret and a scroll position. */
-import { installStyle, menu, theme } from '@openatelier/frontend-ui-base'
+import { installStyle, menu, settingSelect, theme } from '@openatelier/frontend-ui-base'
 import { createCanvas, mountCanvas, type CanvasController, type CanvasRecord } from '../src/index.ts'
 
 interface Scene {
@@ -15,7 +15,14 @@ interface Scene {
   sync(change: Partial<CanvasRecord>): void
   maximize(id: string, isMaximized: boolean): void
 }
-declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean): void; openFieldMenu(): void } }
+declare global {
+  interface Window {
+    scene: Scene
+    openScene(isMinimapFollowing?: boolean): void
+    openFieldMenu(): void
+    openChoices(): void
+  }
+}
 
 const tab = (id: string) => ({ id, kind: 'oa:sample' as const, name: id })
 
@@ -95,4 +102,18 @@ window.openFieldMenu = () => {
   field.onblur = () => { applied.push(field.value) }
   menu({ x: 100, y: 100, header: field, items: ['看全部', '回到 100%'].map(label => ({ label, run: () => { applied.push(label) } })) })
   Object.assign(window, { applied })
+}
+
+/** A settings choice above a heading and a number field, neither of which belongs to its menu. */
+window.openChoices = () => {
+  const choice = settingSelect({ value: 'Monaco', onChange() {}, items: ['Monaco', 'Menlo'].map(value => ({ value, label: value })) })
+  choice.field.id = 'choice'
+  const heading = document.createElement('h1')
+  heading.textContent = '编辑器'
+  const other = document.createElement('input')
+  other.id = 'other'
+  const form = document.createElement('div')
+  form.style.cssText = 'position:fixed;inset:0;z-index:100;background:#222;padding:200px 40px'
+  form.append(choice.element, heading, other)
+  document.body.append(form)
 }

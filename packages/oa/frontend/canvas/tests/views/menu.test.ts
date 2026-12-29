@@ -23,3 +23,22 @@ test('without a field in use, the row under the pointer has the focus', async (t
   await page.locator('.oa-menu button').last().hover()
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), '回到 100%')
 })
+
+test('a press outside a choice menu keeps the keyboard on its button, or moves it to the field pressed', async (t) => {
+  const { page, box, count } = await openCanvas()
+  t.after(() => page.close())
+  await page.evaluate(() => { window.openChoices() })
+  const press = async (selector: string) => {
+    const at = await box(selector)
+    await page.mouse.click(at.x + 20, at.y + at.height / 2)
+  }
+  const focused = () => page.evaluate(() => document.activeElement!.id)
+  await press('#choice')
+  assert.equal(await count('.oa-choice-menu'), 1)
+  await press('h1')
+  assert.deepEqual([await count('.oa-menu'), await focused()], [0, 'choice'])
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await count('.oa-choice-menu'), 1)
+  await press('#other')
+  assert.deepEqual([await count('.oa-menu'), await focused()], [0, 'other'])
+})
