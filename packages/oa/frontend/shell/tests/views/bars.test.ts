@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import type { BarEdge } from '../../src/bar-layout.ts'
+import { DEFAULT_BAR_LAYOUT, type BarEdge } from '../../src/bar-layout.ts'
 import { openShell } from '../browser.ts'
 
 const CANVAS = 'oa:canvas.list'
@@ -93,13 +93,13 @@ test('a carried button does not open, and opens at the next press', async (t) =>
   assert.equal(await page.locator('[data-oa-notice-center]').count(), 1)
 })
 
-test('a change to the canvas waits until the button is let go', async (t) => {
+test('resize does not rebuild a populated bar during its drag', async (t) => {
   const { page, lift, slots, drawn } = await open(t)
-  await lift(BELL, OVER.left)
+  await lift(BELL, OVER.bottom)
   await page.evaluate(() => { window.dispatchEvent(new Event('resize')) })
   assert.equal(await slots(), 1)
   await page.mouse.up()
-  assert.deepEqual(await drawn('left'), [BELL])
+  assert.deepEqual(await drawn('bottom'), [BELL, ZOOM])
 })
 
 test('the canvas button is a drop-down across and an icon down the sides, and its list opens towards the canvas', async (t) => {
@@ -174,3 +174,191 @@ test('the minimap follows a pan only while its button is on a bar', async (t) =>
   await page.locator(at(MINIMAP)).waitFor()
   assert.equal(await pan(), 1)
 })
+
+test('switching canvas cancels the drag before release and changes neither arrangement', async (t) => {
+  const { page, lift, slots, drawn } = await open(t)
+  await page.locator(at(CANVAS)).click({ button: 'right' })
+  await page.getByText('从栏里拿掉').click()
+  await page.keyboard.press('Meta+Shift+KeyE')
+  const before = await page.evaluate(() => window.shell.layout.boards)
+  await lift(CANVAS, OVER.bottom)
+  await page.keyboard.press('Meta+Shift+KeyJ')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  assert.equal(await slots(), 0)
+  assert.equal(await page.locator('.oa-bar-lifted').count(), 0)
+  await page.mouse.move(...OVER.left)
+  await page.mouse.up()
+  assert.deepEqual(await drawn('top'), [])
+  assert.deepEqual(await page.evaluate(() => window.shell.layout.boards), before)
+})
+
+test('the visible neighbours locate the drop in the complete order, including folded buttons', async (t) => {
+  const { page, carry, lift, drawn, box } = await open(t)
+  await carry(SETTINGS, [90, 20])
+  await carry(BELL, [120, 20])
+  await carry(ZOOM, [151, 20])
+  assert.deepEqual(await drawn('top'), [SETTINGS, BELL, ZOOM, CANVAS])
+  await page.setViewportSize({ width: 265, height: 800 })
+  await page.locator('.oa-bar-overflow').waitFor()
+  assert.deepEqual(await drawn('top'), [ZOOM, CANVAS])
+  for (const x of [116, 90]) {
+    await lift(CANVAS, [x, 20])
+    const slot = await box('.oa-bar-slot')
+    await page.mouse.up()
+    assert.deepEqual(await box(at(CANVAS)), slot)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.locator(at(SETTINGS)).waitFor()
+  assert.deepEqual(await drawn('top'), [SETTINGS, BELL, CANVAS, ZOOM])
+})
+
+test('the side slot reserves exactly the bottom bar that will remain after release', async (t) => {
+  const { page, lift, box } = await open(t)
+  for (const [id, x] of [[BELL, 15], [ZOOM, 1265]] as const) {
+    await lift(id, [x, 710])
+    const slot = await box('.oa-bar-slot')
+    await page.mouse.up()
+    assert.deepEqual(await box(at(id)), slot)
+  }
+})
+
+test('Escape cancels the drag but the release over its source still cannot click it', async (t) => {
+  const { page, lift, middle } = await open(t)
+  const [x, y] = await middle(at(CANVAS))
+  await lift(CANVAS, [x + 10, y])
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  assert.equal(await page.locator('.oa-cv-menu').count(), 0)
+  await page.locator(at(CANVAS)).click()
+  assert.equal(await page.locator('.oa-cv-menu').count(), 1)
+})
+
+test('the open canvas list follows its button when the window shrinks', async (t) => {
+  const { page, carry, box } = await open(t)
+  await carry(CANVAS, [1050, 780])
+  await page.locator(at(CANVAS)).click()
+  const list = await page.locator('.oa-cv-menu').elementHandle()
+  await page.setViewportSize({ width: 840, height: 550 })
+  await page.waitForFunction(() => document.querySelector('[data-bar="bottom"]')!.getBoundingClientRect().bottom === 550)
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  const button = await box(at(CANVAS))
+  const menu = (await list.boundingBox())!
+  assert.equal(menu.x + menu.width, button.x + button.width)
+  assert.equal(menu.y + menu.height, button.y - 6)
+})
+
+test('the empty top bar shows its own drop frame clear of the window controls', async (t) => {
+  const { page, carry, lift, box } = await open(t)
+  await carry(CANVAS, OVER.left)
+  await lift(BELL, [600, 400])
+  const frame = '.oa-bar-dropFrame[data-oa-drop-frame="top"]'
+  assert.deepEqual(await page.locator(frame).allTextContents(), ['放到顶栏'])
+  assert.ok((await box(frame)).x >= 84)
+  await page.mouse.move(...OVER.top)
+  const slot = await box(frame + '[data-on] .oa-bar-slot')
+  await page.mouse.up()
+  assert.deepEqual(await box(at(BELL)), slot)
+})
+
+test('switching away immediately removes the previous canvas minimap', async (t) => {
+  const { page } = await open(t)
+  await page.keyboard.press('Meta+Shift+KeyE')
+  await page.locator(at(SETTINGS)).click({ button: 'right' })
+  await page.getByText('画布设计…').click()
+  await page.locator('.oa-editor-tile[data-button="oa:canvas.minimap"]').click()
+  await page.locator('.oa-editor-edge[data-bar="left"] [data-segment="start"] .oa-editor-target').click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Meta+Shift+ArrowRight')
+  const minimap = page.locator('[data-oa-minimap]')
+  await minimap.waitFor()
+  await page.keyboard.press('Meta+Shift+KeyJ')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  assert.equal(await minimap.count(), 0)
+})
+
+test('at corners the nearer edge wins, ties keep the edge and the lifted icon stays inside', async (t) => {
+  const { page, lift, box } = await open(t)
+  await lift(BELL, OVER.top)
+  for (const [x, y, edge] of [
+    [1, 1, 'top'], [1, 25, 'left'], [20, 19, 'left'], [25, 1, 'top'], [1279, 1, 'top'],
+    [1279, 34, 'right'], [1260, 781, 'right'], [1250, 799, 'bottom'], [1, 799, 'bottom'], [1, 766, 'left'],
+  ] as const) {
+    await page.mouse.move(x, y)
+    const held = await box('.oa-bar-lifted')
+    assert.ok(held.x >= 0 && held.x + held.width <= 1280 && held.y >= 0 && held.y + held.height <= 800)
+    assert.equal(await page.locator('.oa-bar-lifted').getAttribute('data-over'), edge)
+  }
+  await page.mouse.up()
+})
+
+for (const source of ['bar', 'editor']) {
+  test(`the ${source} targets the next visible button without displacing disabled plugins`, async (t) => {
+    const { page, lift, box, drawn } = await open(t)
+    const hidden = 'oa:user.notes.disabled'
+    const between = 'oa:user.notes.other'
+    const right = { start: [hidden, SETTINGS, between, BELL], end: [] }
+    await page.evaluate((bars) => {
+      window.shell.layout.boards[0]!.bars = bars
+      window.dispatchEvent(new Event('resize'))
+    }, { ...DEFAULT_BAR_LAYOUT, right })
+    assert.deepEqual(await drawn('right'), [SETTINGS, BELL])
+    if (source === 'bar') {
+      const bell = await box(at(BELL))
+      await lift(ZOOM, [bell.x + 10, bell.y + 4])
+      const slot = await box('.oa-bar-slot')
+      assert.equal(slot.y, bell.y)
+      await page.mouse.up()
+      assert.deepEqual(await box(at(ZOOM)), slot)
+    } else {
+      await page.locator(at(SETTINGS)).click({ button: 'right' })
+      await page.getByText('画布设计…').click()
+      await page.locator(`.oa-editor-tile[data-button="${ZOOM}"]`).click()
+      await page.locator(`.oa-editor-icon[data-button="${BELL}"]`).click({ position: { x: 8, y: 3 } })
+      await page.keyboard.press('Escape')
+    }
+    assert.deepEqual(await drawn('right'), [SETTINGS, ZOOM, BELL])
+    assert.deepEqual(await page.evaluate(() => window.shell.layout.boards[0]!.bars!.right.start),
+      [hidden, SETTINGS, between, ZOOM, BELL])
+  })
+}
+
+test('dragging outside each window edge clears the slot; only returning inside can place a button', async (t) => {
+  const { page, slots, lift } = await open(t)
+  const original = await page.evaluate(() => window.shell.layout.boards)
+  for (const [edge, x, y] of [
+    ['top', 400, -1], ['right', 1280, 160], ['bottom', 400, 800], ['left', -1, 160],
+  ] as const) {
+    await lift(BELL, OVER[edge])
+    assert.equal(await slots(), 1, edge)
+    await page.mouse.move(x, y)
+    assert.equal(await slots(), 0, edge)
+    assert.equal(await page.locator('.oa-bar-dropFrame[data-on]').count(), 0, edge)
+    await page.mouse.move(...OVER[edge])
+    assert.equal(await slots(), 1, edge)
+    await page.mouse.move(x, y)
+    await page.mouse.up()
+    assert.deepEqual(await page.evaluate(() => window.shell.layout.boards), original, edge)
+  }
+})
+
+for (const folded of [true, false]) {
+  test(`a short window previews the drop on ${folded ? 'More' : 'the button that stays visible'}`, async (t) => {
+    const { page, carry, lift, box } = await open(t)
+    if (folded) {
+      await carry(SETTINGS, OVER.top)
+      await carry(ZOOM, OVER.right)
+    }
+    await page.setViewportSize({ width: 1280, height: 176 })
+    await lift(folded ? SETTINGS : ZOOM, OVER.right)
+    const slot = await box('.oa-bar-slot')
+    await page.mouse.up()
+    assert.deepEqual(await box(folded ? '.oa-bar-overflow' : at(ZOOM)), slot)
+    if (folded) {
+      await page.locator('.oa-bar-overflow').click()
+      assert.ok(await page.getByText('设置', { exact: true }).isVisible())
+    }
+  })
+}

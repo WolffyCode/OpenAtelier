@@ -214,8 +214,10 @@ export function boardPicker({ get, set, tone, panels, selector, mark, unfinished
       } else return
       event.preventDefault()
     }
-    panels.open('oa:canvas.list', box, selector)
-    placeInward(box, selector)
+    const signal = panels.open('oa:canvas.list', box, selector)
+    const place = () => placeInward(box, selector)
+    place()
+    window.addEventListener('resize', place, { signal })
     highlight(selected)
   }
 

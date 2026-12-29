@@ -1,31 +1,36 @@
 import { element as el, icon } from '@openatelier/frontend-ui-base'
-import { BAR_EDGES, type BarEdge, type BarSpot } from './bar-layout.ts'
+import { isSide, type BarEdge, type BarSpot } from './bar-layout.ts'
 
 /** How near to an edge of the window a button counts as over its bar. */
 const REACH_PX = { cross: 46, side: 50 }
+/** In a corner a small change of direction should not flip the target. */
+const TIE_PX = 5
 /** A press that moves less is a click. */
 const CLICK_PX = 4
 const SHIFT = { duration: 160, easing: 'cubic-bezier(.2, 0, 0, 1)' }
-const NAMES: Record<BarEdge, string> = { top: '放到顶栏', left: '放到左栏', right: '放到右栏', bottom: '放到底栏' }
-
-export const isSide = (edge: BarEdge) => edge === 'left' || edge === 'right'
 
 type DragHost = {
-  /** What a button looks like on a bar, to show it where it would land. */
-  face(id: string, edge: BarEdge): Node[]
   glyph(id: string): string
-  /** A button was picked up. */
   lifted(): void
+  preview(id: string, spot?: BarSpot): void
   place(id: string, spot: BarSpot): void
-  /** Changes to the bars wait until the button is let go. */
   released(): void
 }
 
-function edgeAt(x: number, y: number): BarEdge | undefined {
-  if (y < REACH_PX.cross) return 'top'
-  if (innerHeight - y < REACH_PX.cross) return 'bottom'
-  if (x < REACH_PX.side) return 'left'
-  if (innerWidth - x < REACH_PX.side) return 'right'
+function inside(x: number, y: number) {
+  return x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
+}
+
+function edgeAt(x: number, y: number, previous?: BarEdge): BarEdge | undefined {
+  if (!inside(x, y)) return
+  const dx = Math.min(x, innerWidth - x)
+  const dy = Math.min(y, innerHeight - y)
+  const side = x < innerWidth / 2 ? 'left' : 'right'
+  const cross = y < innerHeight / 2 ? 'top' : 'bottom'
+  if (dx >= REACH_PX.side) return dy < REACH_PX.cross ? cross : undefined
+  if (dy >= REACH_PX.cross) return side
+  if (Math.abs(dx - dy) <= TIE_PX && (previous === side || previous === cross)) return previous
+  return dx < dy ? side : cross
 }
 
 /** The middle of a button where it is laid out, whatever animation still moves it there. */
@@ -36,109 +41,115 @@ function middleOf(node: HTMLElement, side: boolean) {
 
 /** Carry a bar button to another place. The place it would land in opens while the pointer is over it. */
 export function barDrag(root: HTMLElement, area: HTMLElement, host: DragHost) {
-  let drag: AbortController | undefined
+  let drag: { cancel(): void; dispose(): void } | undefined
   let isLifted = false
 
   function start(event: PointerEvent, node: HTMLElement, id: string) {
     if (event.button !== 0 || drag) return
-    drag = new AbortController()
-    const { signal } = drag
+    const pointer = new AbortController()
+    const { signal } = pointer
     const lifted = el('div', 'oa-bar-lifted', icon(host.glyph(id)))
-    const slot = el('div', 'oa-bar-slot')
-    const frames = new Map<BarEdge, HTMLElement>()
-    let shifts: Animation[] = []
     let spot: BarSpot | undefined
+    let cancelled = false
+    const shifts: Animation[] = []
     const swallow = (click: MouseEvent) => { click.stopImmediatePropagation(); click.preventDefault() }
 
     function lift() {
       isLifted = true
       host.lifted()
-      node.style.opacity = '.25'
       node.addEventListener('click', swallow, { capture: true })
-      for (const edge of BAR_EDGES) {
-        if (area.querySelector(`[data-bar="${edge}"]`)) continue
-        const frame = el('div', 'oa-bar-dropFrame', el('span', '', NAMES[edge]))
-        frame.dataset.oaDropFrame = edge
-        frames.set(edge, frame)
-      }
-      root.append(...frames.values(), lifted)
+      root.append(lifted)
+    }
+    function stopShifts() {
+      for (const shift of shifts) shift.cancel()
+      shifts.length = 0
     }
     /** Move the others aside, each from where it is drawn now. */
-    function shift(change: () => void) {
-      const buttons = [...area.querySelectorAll<HTMLElement>('[data-id]')].filter(button => button !== node)
-      const before = buttons.map(button => button.getBoundingClientRect())
-      for (const running of shifts) running.cancel()
-      change()
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-      shifts = buttons.flatMap((button, index) => {
-        const was = before[index]!
-        const now = button.getBoundingClientRect()
-        if (was.left === now.left && was.top === now.top) return []
-        return button.animate([{ translate: `${was.left - now.left}px ${was.top - now.top}px` }, { translate: '0px 0px' }], SHIFT)
-      })
-    }
     function show(next: BarSpot | undefined) {
-      const isSame = spot?.edge === next?.edge && spot?.segment === next?.segment && spot?.index === next?.index
-      if (isSame) return
+      const before = new Map<HTMLElement, DOMRect>()
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        for (const button of area.querySelectorAll<HTMLElement>('[data-id]')) {
+          if (button !== node) before.set(button, button.getBoundingClientRect())
+        }
+      }
+      stopShifts()
       spot = next
       lifted.dataset.over = next?.edge ?? ''
-      for (const [edge, frame] of frames) frame.toggleAttribute('data-on', edge === next?.edge)
-      shift(() => {
-        slot.remove()
-        node.style.display = next ? 'none' : ''
-        if (!next) return
-        slot.replaceChildren(...host.face(id, next.edge))
-        slot.dataset.segment = next.segment
-        const group = area.querySelector(`[data-bar="${next.edge}"] [data-segment="${next.segment}"]`)
-        if (!group) { frames.get(next.edge)?.append(slot); return }
-        const others = [...group.querySelectorAll('[data-id]')].filter(button => button !== node)
-        group.insertBefore(slot, others[next.index] ?? group.querySelector(':scope > .oa-bar-overflow'))
-      })
+      host.preview(id, next)
+      for (const [button, was] of before) {
+        if (!button.isConnected) continue
+        const now = button.getBoundingClientRect()
+        if (was.left === now.left && was.top === now.top) continue
+        const translate = `${was.left - now.left}px ${was.top - now.top}px`
+        shifts.push(button.animate([{ translate }, { translate: '0px 0px' }], SHIFT))
+      }
     }
     function spotAt(x: number, y: number): BarSpot | undefined {
-      const edge = edgeAt(x, y)
+      const edge = edgeAt(x, y, spot?.edge)
       if (!edge) return
       const side = isSide(edge)
       const point = side ? y : x
       const segment = point < (side ? innerHeight : innerWidth) / 2 ? 'start' : 'end'
-      const others = [...area.querySelectorAll<HTMLElement>(`[data-bar="${edge}"] [data-segment="${segment}"] [data-id]`)]
-      const index = others.filter(button => button !== node && point > middleOf(button, side)).length
-      return { edge, segment, index }
+      const others = area.querySelectorAll<HTMLElement>(`[data-bar="${edge}"] [data-segment="${segment}"] [data-id]`)
+      for (const button of others) {
+        if (button.dataset.id !== id && point <= middleOf(button, side)) return { edge, segment, before: button.dataset.id }
+      }
+      return { edge, segment }
     }
-    function finish(isPlaced: boolean) {
-      drag?.abort()
-      drag = undefined
-      if (!isLifted) return
+    function endPreview() {
+      stopShifts()
       isLifted = false
-      const target = spot
-      for (const running of shifts) running.cancel()
-      for (const part of [slot, lifted, ...frames.values()]) part.remove()
-      node.style.opacity = node.style.display = ''
-      // The release may still be followed by a click on the button.
-      setTimeout(() => node.removeEventListener('click', swallow, { capture: true }))
-      if (isPlaced && target) host.place(id, target)
-      host.released()
+      lifted.remove()
     }
+    function cancel() {
+      cancelled = true
+      endPreview()
+    }
+    function dispose() {
+      pointer.abort()
+      drag = undefined
+      endPreview()
+      node.removeEventListener('click', swallow, { capture: true })
+    }
+    drag = { cancel, dispose }
     window.addEventListener('pointermove', (move) => {
-      if (move.pointerId !== event.pointerId) return
+      if (cancelled || move.pointerId !== event.pointerId) return
       const { clientX: x, clientY: y } = move
-      if (!isLifted) {
+      const first = !isLifted
+      if (first) {
         if (Math.hypot(x - event.clientX, y - event.clientY) < CLICK_PX) return
         lift()
       }
-      lifted.style.left = x + 'px'
-      lifted.style.top = y + 'px'
-      show(spotAt(x, y))
+      lifted.style.setProperty('--held-x', x + 'px')
+      lifted.style.setProperty('--held-y', y + 'px')
+      const next = spotAt(x, y)
+      if (first || spot?.edge !== next?.edge || spot?.segment !== next?.segment || spot?.before !== next?.before) show(next)
     }, { signal })
-    window.addEventListener('pointerup', (up) => { if (up.pointerId === event.pointerId) finish(true) }, { signal })
+    window.addEventListener('pointerup', (up) => {
+      if (up.pointerId !== event.pointerId) return
+      pointer.abort()
+      drag = undefined
+      // Escape and canvas changes end the preview, not the physical press that can still click.
+      setTimeout(() => node.removeEventListener('click', swallow, { capture: true }))
+      if (!isLifted) return
+      endPreview()
+      if (spot && inside(up.clientX, up.clientY)) host.place(id, spot)
+      host.released()
+    }, { signal })
     window.addEventListener('keydown', (key) => {
-      if (key.key !== 'Escape') return
+      if (cancelled || key.key !== 'Escape') return
       key.preventDefault()
       key.stopPropagation()
-      finish(false)
+      cancel()
+      host.released()
     }, { signal, capture: true })
-    window.addEventListener('blur', () => finish(false), { signal })
-    window.addEventListener('pointercancel', () => finish(false), { signal })
+    function lost() {
+      const redraw = isLifted
+      dispose()
+      if (redraw) host.released()
+    }
+    window.addEventListener('blur', lost, { signal })
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === event.pointerId) lost() }, { signal })
   }
-  return { start, isLifted: () => isLifted, dispose: () => drag?.abort() }
+  return { start, isLifted: () => isLifted, cancel: () => drag?.cancel(), dispose: () => drag?.dispose() }
 }

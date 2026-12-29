@@ -15,6 +15,8 @@ export type BarSegment = 'start' | 'end'
 export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
 export type BarLayout = Readonly<Record<BarEdge, BarRow>>
 
+export const isSide = (edge: BarEdge) => edge === 'left' || edge === 'right'
+
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']
 /** A bar's parts in the order they run along it. */
@@ -52,11 +54,11 @@ function filteredLayout(layout: BarLayout, keep: (id: string) => boolean): BarLa
   return { top: rowOf(layout.top), left: rowOf(layout.left), right: rowOf(layout.right), bottom: rowOf(layout.bottom) }
 }
 
-/** Where one button is: an edge, an end of its bar and its position there. */
+/** Place before this neighbour in the stored segment, or at the end when there is none. */
 export interface BarSpot {
   readonly edge: BarEdge
   readonly segment: BarSegment
-  readonly index: number
+  readonly before?: string
 }
 
 /**
@@ -67,8 +69,11 @@ export interface BarSpot {
 export function spotOf(layout: BarLayout, id: string): BarSpot | undefined {
   for (const edge of BAR_EDGES) {
     for (const segment of BAR_SEGMENTS) {
-      const index = layout[edge][segment].indexOf(id)
-      if (index !== -1) return { edge, segment, index }
+      const row = layout[edge][segment]
+      const index = row.indexOf(id)
+      if (index < 0) continue
+      const before = row[index + 1]
+      return before ? { edge, segment, before } : { edge, segment }
     }
   }
   return undefined
@@ -85,17 +90,17 @@ export function withoutButton(layout: BarLayout, id: string): BarLayout {
 }
 
 /**
- * Put a button at a spot, taking it from where it was; an index past the end puts it last.
+ * Move a button without disturbing the order of folded or unavailable neighbours.
  * @param layout - where the buttons go.
  * @param id - the button.
- * @param spot - where it goes, counted among the buttons there once it has left its old place.
+ * @param spot - where it goes.
  * @returns the new layout.
  */
 export function withButtonAt(layout: BarLayout, id: string, spot: BarSpot): BarLayout {
   const without = withoutButton(layout, id)
-  const ids = without[spot.edge][spot.segment]
-  const index = Math.max(0, Math.min(spot.index, ids.length))
-  const placed = [...ids.slice(0, index), id, ...ids.slice(index)]
+  const placed = [...without[spot.edge][spot.segment]]
+  const anchor = spot.before ? placed.indexOf(spot.before) : -1
+  placed.splice(anchor < 0 ? placed.length : anchor, 0, id)
   return { ...without, [spot.edge]: { ...without[spot.edge], [spot.segment]: placed } }
 }
 
