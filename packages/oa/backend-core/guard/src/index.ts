@@ -1,0 +1,32 @@
+import { isAbsolute } from 'node:path'
+import { Channel, endpoint, launch } from './channel.ts'
+import type { Identity } from './process.ts'
+import type { Command, Launch, Opened, Program } from './types.ts'
+
+export { alive, identity, processes, signal, type Identity, type ProcessRow } from './process.ts'
+export type { Context, Decision, Launch, Opened, Opening, Program, Worker } from './types.ts'
+
+/** Launch only after configuration has verified the private data root. */
+export function launchGuard(config: Launch) {
+  if (!isAbsolute(config.root)) throw new Error('OA_DATA_ROOT 必须是绝对路径')
+  endpoint(config.root)
+  const entry = new URL(`./daemon.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
+  return launch<Opened>(entry, config, config.backend.env)
+}
+
+export function guardClient(path: string) {
+  async function send<T>(request: Command) {
+    const channel = new Channel(path)
+    try {
+      return await channel.request<T>(request)
+    } finally {
+      channel.close()
+    }
+  }
+  return {
+    start: (name: string, spec: Program) => send<Identity>({ type: 'start', name, spec }),
+    get: (name: string) => send<Identity | null>({ type: 'get', name }),
+    stop: (name: string) => send<void>({ type: 'stop', name }),
+    quit: () => send<void>({ type: 'quit' }),
+  }
+}
