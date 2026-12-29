@@ -57,7 +57,12 @@ class TestPrompt {
     this.cwd = join(process.cwd(), title)
     const close = shell.close
     shell.close = async () => {
-      if (existsSync(join(this.cwd, 'deny-close'))) throw new Error('模拟收尾失败')
+      const attempts = join(this.cwd, 'attempts')
+      const first = !existsSync(attempts)
+      appendFileSync(attempts, 'close\n')
+      if (existsSync(join(this.cwd, 'deny-close')) || (first && existsSync(join(this.cwd, 'fail-once')))) {
+        throw new Error('模拟收尾失败')
+      }
       return close()
     }
     // Keep test identities after the production record has been deleted by close or recovery.

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import { checkExitMs, stopMs } from '@openatelier/backend-core-guard'
 import type { Records } from './records.ts'
 import type { Palette, TerminalCreate, TerminalReply } from '../protocol.ts'
 import { Session, type ShellHost } from './session.ts'
@@ -64,7 +66,7 @@ export class Registry {
   }
 
   private finish(id: string) {
-    void this.close(id).catch(() => this.records.log('终端收尾失败'))
+    void this.close(id, true).catch(() => this.records.log('终端收尾失败'))
   }
 
   private countdown(id: string, slot: Slot) {
@@ -100,13 +102,38 @@ export class Registry {
     return session.info
   }
 
-  async close(id: string) {
+  private async retire(session: Session) {
+    const deadline = AbortSignal.timeout(stopMs)
+    const expired = new Promise<false>(resolve => deadline.addEventListener('abort', () => resolve(false), { once: true }))
+    async function retry() {
+      while (!deadline.aborted) {
+        try {
+          await session.close()
+          return true
+        } catch {
+          // Retry without waiting for a layout change. The same deadline covers all attempts.
+          await delay(checkExitMs)
+        }
+      }
+      return false
+    }
+    if (await Promise.race([retry(), expired])) return
+    this.records.log('终端收尾超时，已释放编号')
+    void session.release().catch(() => this.records.log('终端画面释放失败'))
+  }
+
+  async close(id: string, automatic = false) {
     const slot = this.slots.get(id)
     if (!slot) return
     if (slot.closing) return slot.closing
     clearTimeout(slot.timer)
     delete slot.timer
-    slot.closing = slot.session.close().then(() => {
+    const shutdown = automatic ? this.retire(slot.session) : slot.session.close().catch((error) => {
+      // Shutdown can take over a manual close while its first attempt is in flight.
+      if (this.stopping) return this.retire(slot.session)
+      throw error
+    })
+    slot.closing = shutdown.then(() => {
       this.slots.delete(id)
     }).finally(() => {
       delete slot.closing
@@ -118,7 +145,7 @@ export class Registry {
 
   async dispose() {
     this.stopping = true
-    const results = await Promise.allSettled([...this.slots.keys()].map(id => this.close(id)))
+    const results = await Promise.allSettled([...this.slots.keys()].map(id => this.close(id, true)))
     const failures = results.filter(result => result.status === 'rejected')
     if (failures.length) {
       this.records.log('终端收尾失败')

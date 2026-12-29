@@ -29,6 +29,7 @@ export class Session {
   private failure?: string
   private finalScreen?: Extract<TerminalDown, { type: 'screen' }>
   private closing = false
+  private disposed?: Promise<void>
 
   constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: Palette, full: boolean, changed: () => void) {
     const { id, title, cwd, cols, rows, shell } = options
@@ -108,9 +109,19 @@ export class Session {
       // Until the shell accepts shutdown the existing screen must remain usable on retry.
       if (this.info.state === 'running') await this.shell?.close()
     } catch (error) {
-      this.closing = false
+      if (!this.disposed) this.closing = false
       throw error
     }
+    await (this.disposed ??= this.dispose())
+  }
+
+  release() {
+    this.closing = true
+    this.shell?.release()
+    return this.disposed ??= this.dispose()
+  }
+
+  private async dispose() {
     this.unsubscribe?.()
     this.prompt?.dispose()
     await this.shadow?.dispose()
