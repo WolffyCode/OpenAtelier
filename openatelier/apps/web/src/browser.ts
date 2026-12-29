@@ -12,12 +12,8 @@ function mount() {
   }
   const opening = beginSession()
   if (!opening) return
-  const management = openManagement(ticket)
-  const dispose = openPage(document.body, opening, management.client)
-  window.addEventListener('pagehide', () => {
-    management.close()
-    dispose()
-  }, { once: true })
+  const dispose = openPage(document.body, opening, openManagement(ticket))
+  window.addEventListener('pagehide', dispose, { once: true })
 }
 
 mount()

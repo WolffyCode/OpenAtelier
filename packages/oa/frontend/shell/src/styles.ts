@@ -1,9 +1,9 @@
 import { pluginStyles } from './plugin-styles.ts'
 import { surfaces } from './surfaces.ts'
-import { popupStyle, theme } from '@openatelier/frontend-ui-base'
+import { popupStyle, settingsStyle, theme } from '@openatelier/frontend-ui-base'
 
 /** V2 Web has no native window controls. The canvas selector starts at the browser inset. */
-export const shellStyles = theme + popupStyle + `
+export const shellStyles = theme + popupStyle + settingsStyle + `
 @font-face {font-family:'Inter Var';src:url(/fonts/inter-latin-wght-normal.woff2);font-weight:100 900;font-display:swap}
 @font-face {font-family:'JetBrains Mono Var';src:url(/fonts/jetbrains-mono-latin-wght-normal.woff2);font-weight:100 800;font-display:swap}
 :root {

@@ -1,9 +1,24 @@
 /** The socket belongs to the page. All retained models share it. */
 import { BackendError, publicError, type PublicError } from '@openatelier/contracts-backend'
 import { connectBackend, type BackendConnection } from '@openatelier/frontend-backend-client'
-import type { AttachedModel as Card } from '@openatelier/frontend-plugin-kernel'
+import type { AttachedModel as Card, Business } from '@openatelier/frontend-plugin-kernel'
 
 const delays = [500, 1500, 4000, 8000]
+
+export type PageApi = Pick<Business, 'invoke' | 'subscribe'>
+
+/** The shell outlives a socket, and never calls on behalf of a plugin. */
+export function pageApi(current: () => PageApi | undefined): PageApi {
+  function active() {
+    const api = current()
+    if (!api) throw new BackendError('oa:error.offline')
+    return api
+  }
+  return {
+    async invoke(id, input) { return active().invoke(id, input) },
+    subscribe(id, input) { return active().subscribe(id, input) },
+  }
+}
 
 /** A fresh negotiation replaces any outstanding attempt, never an established connection. */
 export class PageConnection {
@@ -110,6 +125,8 @@ export class PageConnection {
   }
 
   private schedule() {
+    // The page may have closed the connection when it heard of the loss.
+    if (this.closed) return
     const delay = delays[this.retries++]
     if (delay !== undefined) this.retry = setTimeout(() => void this.open(connectBackend()), delay)
   }

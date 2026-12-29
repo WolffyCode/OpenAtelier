@@ -9,13 +9,14 @@ type ExtensionPage = {
   owner: string
   label: string
   glyph: string
-  color: string
+  color?: string
   signal: AbortSignal
   mount(root: HTMLElement): { dispose(): void }
 }
 export type SettingsHost = {
   panels: Panels
   management: Omit<PluginControls, 'settings' | 'submit'>
+  general: ExtensionPage['mount']
   pages(): ExtensionPage[]
 }
 
@@ -43,6 +44,9 @@ export function settingsNav(host: SettingsHost, refresh: () => void) {
   const panel = el('div', 'oa-settings-panel', nav, main)
   const box = el('div', 'oa-settings-layer', shade, panel)
   const signal = host.panels.open(canvas, box)
+  const general: ExtensionPage = {
+    id: 'oa:app.general', owner: 'oa:core', label: '通用', glyph: 'general/settings', signal, mount: host.general,
+  }
   let page: { dispose(): void; signal: AbortSignal } | undefined
   let market: ReturnType<typeof gallery> | undefined
   let systemOpen = true
@@ -154,10 +158,11 @@ export function settingsNav(host: SettingsHost, refresh: () => void) {
     }
     function toggleSystem() { systemOpen = !systemOpen; draw() }
     function togglePlugins() { pluginsOpen = !pluginsOpen; draw() }
-    if (found || matches('画布设计') || pages.some(p => matches(p.label))) {
+    if (found || matches(general.label) || matches('画布设计') || pages.some(p => matches(p.label))) {
       row('oa:app.system', '系统', 1, toggleSystem, undefined, undefined, toggleSystem, expanded)
     }
     if (expanded) {
+      if (system || matches(general.label)) row(general.id, general.label, 2, () => openPage(general), general.glyph)
       if (system || matches('画布设计')) row(canvas, '画布设计', 2, () => openPage(), 'canvas-default')
       if (found) {
         row(plugins, '界面插件', 2, () => {

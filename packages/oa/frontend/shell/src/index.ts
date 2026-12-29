@@ -15,16 +15,20 @@ import { search } from './search.ts'
 import { face, groups, contributedCommands } from './extensions.ts'
 import { commands } from './commands.ts'
 import { zoomMenu } from './zoom-menu.ts'
+import { mountGeneral } from './general.ts'
 import { PluginSettings } from './plugin-settings.ts'
 import { notices } from './notices.ts'
 
 export { shellStyles } from './styles.ts'
+export { isClient } from './commands.ts'
 export { parseLayout, LayoutWriter, type Layout } from './layout.ts'
 
 type Options = {
   layout: Layout
   change(layout: Layout): void
   api: Pick<Business, 'invoke' | 'subscribe'>
+  /** Stop the application. Resolves when this page is about to go, and rejects if everything goes on. */
+  quit(): Promise<void>
   management: PluginManagement
   plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
@@ -205,6 +209,7 @@ export function mountShell(root: HTMLElement, options: Options) {
       },
     },
     extensions: () => plugins.at(points.bars, focused()).map(face),
+    general: root => mountGeneral(root, options),
     pages: () => plugins.at(points.settings, focused()).map(item => ({
       ...face(item), signal: item.signal, mount: root => plugins.renderExtension(root, item),
     })),
