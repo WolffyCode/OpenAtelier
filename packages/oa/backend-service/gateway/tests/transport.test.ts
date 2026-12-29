@@ -253,6 +253,10 @@ test('layout and history use the authenticated workspace and never grant agent a
   assert.deepEqual(await backend[methods.saveLayout](save), { ...save, revision: 1 })
   assert.deepEqual(await backend[methods.history](), { agents: [{ id: a, title: null, provider: 'codex' }] })
   await assert.rejects(backend[methods.cancel](a), denied)
+  const load = f.backend[methods.loadLayout]
+  f.backend[methods.loadLayout] = async () => ({ ...initial, workspaceId: 'another' })
+  await assert.rejects(backend[methods.loadLayout](), { code: 'oa:error.invalid' })
+  f.backend[methods.loadLayout] = load
   f.backend[methods.bootstrap] = async () => { throw new Error('offline') }
   assert.deepEqual(await backend[methods.loadLayout](), initial)
   f.backend[methods.bootstrap] = async () => f.summary

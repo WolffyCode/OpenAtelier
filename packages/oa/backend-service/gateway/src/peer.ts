@@ -78,8 +78,8 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
       if (!Array.isArray(args) || args.length > 1) throw new BackendError('oa:error.invalid')
       const input = args.length ? args[0] : {}
       if (row?.kind === 'duplex') {
-        const port = plugins.connect(method, input, {
-          send(item) { if (!signal.aborted) emit({ type: 'oa:stream.item', subscriptionId, item }) },
+        const port = plugins.connect(method, input, signal, {
+          send(item) { emit({ type: 'oa:stream.item', subscriptionId, item }) },
           end(error) { finish(subscriptionId, error && publicError(error)) },
           get buffered() { return ws.bufferedAmount },
         })
