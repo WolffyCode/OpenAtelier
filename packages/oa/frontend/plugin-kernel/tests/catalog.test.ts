@@ -255,3 +255,17 @@ test('the mounted view can only close its own tab and loses the callback on disp
   assert.deepEqual(closed, ['second'])
   host.dispose()
 })
+
+test('a running view-only plugin needs no model to close, but disabling it protects its saved state', async () => {
+  const trial = harness()
+  const tab = { kind: 'oa:user.notes.page', id: 'reference', state: { saved: true } } as const
+  const plugin = record('notes', [{ kind: 'tab', id: tab.kind, point: points.tiles, text: 'notes' }], [points.tiles])
+  await trial.send([plugin])
+  assert.deepEqual(trial.host.unfinished(tab), [])
+  await trial.send([{ ...plugin, enabled: false, state: 'disabled' }])
+  assert.deepEqual(trial.host.unfinished(tab), ['这个页签的插件没在运行，关掉会丢掉它存的内容。'])
+  await trial.send([plugin])
+  assert.deepEqual(trial.host.unfinished(tab), [])
+  assert.deepEqual(tab.state, { saved: true })
+  await trial.dispose()
+})

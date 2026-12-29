@@ -68,6 +68,7 @@ export interface CanvasOptions {
   extraMenu?(): (MenuItem | null)[]
   barsHidden?(): boolean
   links?(tab: TabRecord): LinkItem[]
+  shortcut(id: `oa:${string}`): string | undefined
 }
 
 export interface CanvasController {

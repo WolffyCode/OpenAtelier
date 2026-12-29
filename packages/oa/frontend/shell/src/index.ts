@@ -268,6 +268,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     menu: (card, tab) => plugins.menus(tab ? points.tabMenu : points.cardMenu,
       tab ?? card.tabs.find(item => item.id === card.selected)),
     extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],
+    shortcut: keys.shortcut,
   })
   return {
     restore(next: Layout) { publish(next, false) },
