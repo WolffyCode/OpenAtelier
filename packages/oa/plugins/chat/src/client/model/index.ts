@@ -24,13 +24,17 @@ function available(state: ChatState, id: Provider | null): boolean {
   return !!state.bootstrap?.providers.some(provider => provider.id === id && provider.available)
 }
 
+function historyOnly(agent: AgentSnapshotPayload | null) {
+  return agent?.status === 'closed' && !agent.persistence?.sessionId
+}
+
 function checkedAgent(agent: AgentSnapshotPayload, state: ChatState) {
   const selection = state.bootstrap?.providers.find(item => item.id === (state.provider ?? agent.provider))
   if (agent.id !== state.target?.agentId || agent.workspaceId !== state.target.workspaceId ||
     agent.cwd !== state.bootstrap?.workspace?.cwd || !selection || !matchesProvider(selection, agent)) {
     throw new BackendError('oa:error.forbidden')
   }
-  if (agent.archivedAt || agent.status === 'closed') throw new BackendError('oa:error.unavailable')
+  if (agent.archivedAt) throw new BackendError('oa:error.unavailable')
   return selection
 }
 
@@ -66,7 +70,7 @@ export function createChatModel(options: {
   function publish(change: Partial<ChatState>): void {
     if (disposed) return
     const next = { ...state, ...change }
-    const ready = next.connection === 'oa:ready' && (!next.target || !!next.agent)
+    const ready = next.connection === 'oa:ready' && (!next.target || !!next.agent) && !historyOnly(next.agent)
     next.canSend = ready && !next.syncing && !next.sending && !next.pending && !next.running &&
       !next.stopping && !next.permissions.length && available(next, next.provider) && !next.agent?.providerUnavailable &&
       !!next.draft.trim() && next.draft.length <= 1048576
@@ -119,11 +123,6 @@ export function createChatModel(options: {
   async function observe(client: Backend, agentId: string, owner: number): Promise<void> {
     try {
       const selection = checkedAgent(state.agent!, state)
-      const cursor = state.cursor
-      const stream = cursor
-        ? client[methods.watch]([agentId], { cursors: { [agentId]: cursor } })
-        : client[methods.watch]([agentId])
-      watch = stream
       let acknowledged = false
       let needsAgent = false
       const validateAgent = (agent: AgentSnapshotPayload) => checkedAgent(agent, state)
@@ -138,6 +137,16 @@ export function createChatModel(options: {
         })
       }, (error) => { if (owner === generation) disconnect(error) })
       timeline = sync
+      if (historyOnly(state.agent)) {
+        publish({ error: publicError(new BackendError('oa:error.unavailable', '仅可查看历史记录，无法继续此对话。')) })
+        if (owner === generation) sync.resume()
+        return
+      }
+      const cursor = state.cursor
+      const stream = cursor
+        ? client[methods.watch]([agentId], { cursors: { [agentId]: cursor } })
+        : client[methods.watch]([agentId])
+      watch = stream
       for await (const item of stream) {
         if (owner !== generation) return
         timelineFrame('oa:model.chat', agentId, item)
@@ -228,6 +237,26 @@ export function createChatModel(options: {
     if (connection && !connection.ended?.aborted && !state.sending) await load(connection)
   }
 
+  async function refreshProviders(): Promise<void> {
+    const source = connection
+    const initial = state.bootstrap
+    const owner = generation
+    if (!source || !current(source) || !initial?.workspace || state.connection !== 'oa:ready') return
+    try {
+      const bootstrap = await source.client[methods.bootstrap]()
+      if (owner !== generation || !current(source) || state.bootstrap !== initial) return
+      if (bootstrap.status !== 'oa:ready' || bootstrap.instanceId !== initial.instanceId ||
+          bootstrap.workspace?.id !== initial.workspace.id || bootstrap.workspace.cwd !== initial.workspace.cwd) {
+        throw new BackendError('oa:error.forbidden')
+      }
+      if (state.agent) checkedAgent(state.agent, { ...state, bootstrap })
+      const provider = state.provider ?? bootstrap.providers.find(p => p.available)?.id ?? null
+      publish({ bootstrap, provider })
+    } catch (error) {
+      if (owner === generation && current(source) && state.bootstrap === initial) disconnect(error)
+    }
+  }
+
   async function send(): Promise<void> {
     const { draft, provider, bootstrap, agent } = state
     const client = connection?.client
@@ -306,7 +335,7 @@ export function createChatModel(options: {
   async function respond(requestId: string, decision: PermissionDecision): Promise<void> {
     const source = connection
     const prompt = state.permissions.find(p => p.request.id === requestId)
-    if (disposed || !source || !state.agent || state.connection !== 'oa:ready' || state.stopping ||
+    if (disposed || !source || !state.agent || historyOnly(state.agent) || state.connection !== 'oa:ready' || state.stopping ||
       !prompt?.supported || prompt.responding || !['allow', 'deny'].includes(decision.behavior) ||
       Object.keys(decision).length !== 1) return
     const agentId = state.agent.id
@@ -342,7 +371,7 @@ export function createChatModel(options: {
     connect(client, ended) {
       return load({ client, ended, receipts: [] })
     },
-    refresh, send, stop, respond,
+    refresh, refreshProviders, send, stop, respond,
     setProvider(provider) {
       if (!state.target && available(state, provider)) publish({ provider })
     },

@@ -51,6 +51,8 @@ export interface ChatModel {
   respond(requestId: string, decision: PermissionDecision): Promise<void>
   /** Recheck the same target without replaying any command. */
   refresh(): Promise<void>
+  /** Recheck the current catalog without replacing the observation, receipts or pending command. */
+  refreshProviders(): Promise<void>
   /** Release only this observation. */
   dispose(): Promise<void>
 }
