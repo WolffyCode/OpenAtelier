@@ -1,5 +1,5 @@
 import {
-  terminalApis, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalUp,
+  BackendError, terminalApis, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalUp,
 } from '@openatelier/contracts-backend'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import type { Business } from '@openatelier/frontend-plugin-kernel'
@@ -256,7 +256,17 @@ export class TerminalModel {
   }
 
   private async acknowledge(stream: Attachment, sequence: number, drawn: Promise<boolean>) {
-    if (await drawn && this.stream === stream) this.send({ type: 'processed', sequence })
+    // The kernel handles a failed view. It did not process the frame.
+    try {
+      if (!await drawn) return
+    } catch { return }
+    if (this.stream !== stream) return
+    try {
+      this.send({ type: 'processed', sequence })
+    } catch (error) {
+      // The channel can close before receive() reads its end.
+      if (!(error instanceof BackendError && error.code === 'oa:error.conflict')) throw error
+    }
   }
 
   /** Keys typed while disconnected are lost on purpose. Sent later, they could reach another program. */
