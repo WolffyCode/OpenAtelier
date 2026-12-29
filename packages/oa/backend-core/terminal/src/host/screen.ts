@@ -108,12 +108,22 @@ export class Shadow {
     return this.tail
   }
 
+  private frame(): Extract<TerminalDown, { type: 'screen' }> {
+    // Flatten the serializer's rope: retaining its per-cell fragments costs much more than the frame.
+    this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize() + modeSuffix(this.emulator)).toString()
+    return { type: 'screen', ...this.size, sequence: this.sequence, text: this.serialized }
+  }
+
   private snapshot(watcher: Watcher) {
-    watcher.screen(() => {
-      // Flatten the serializer's rope: retaining its per-cell fragments costs much more than the frame.
-      this.serialized ??= Buffer.from(this.colors.prefix() + this.serializer.serialize() + modeSuffix(this.emulator)).toString()
-      return { type: 'screen', ...this.size, sequence: this.sequence, text: this.serialized }
-    }, watcher === this.owner)
+    watcher.screen(() => this.frame(), watcher === this.owner)
+  }
+
+  /** Called after PTY exit. Cancel an unfinished escape so the diagnostic is always ordinary text. */
+  async finalScreen(reason: string) {
+    this.boundary.release(chunk => this.append(chunk))
+    this.append('\x18\r\n' + reason)
+    await this.drain()
+    return this.frame()
   }
 
   async attach(send: (frame: TerminalDown) => void): Promise<Attachment> {

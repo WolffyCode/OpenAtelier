@@ -65,13 +65,16 @@ function files(root: string) {
 }
 
 export async function readEndpoints(root: string) {
-  const result: (Identity & TerminalEndpoint)[] = []
+  const result: (Identity & TerminalEndpoint & { ids: string[] })[] = []
   const rows = await readProcesses()
   for (const file of files(root)) {
     if (file.endsWith('.pending')) continue
     try {
-      const endpoint = endpointOf(file, parse(file))
-      if (endpoint && alive(endpoint, rows)) result.push(endpoint)
+      const record = parse(file)
+      const endpoint = endpointOf(file, record)
+      if (!endpoint || !alive(endpoint, rows)) continue
+      const ids = record.shells.filter(shell => validId(shell?.id)).map(shell => shell.id)
+      result.push({ ...endpoint, ids })
     } catch { log(root, '跳过无法读取的终端登记') }
   }
   return result

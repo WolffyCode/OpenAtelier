@@ -39,9 +39,13 @@ test('只列活着的连接，登记与 socket 同名，口令和 shell 列表�
   writeFileSync(join(run, 'aaaaaaaa.json'), '{')
   const dead = { ...JSON.parse(readFileSync(records.path, 'utf8')), path: join(run, 'bbbbbbbb.sock'), started: 'Tue Jan 01 00:00:00 2019' }
   writeFileSync(join(run, 'bbbbbbbb.json'), JSON.stringify(dead))
+  const file = JSON.parse(readFileSync(records.path, 'utf8'))
+  file.shells = [{ id: 'first' }, { id: '../other' }, null, { id: 'second' }]
+  writeFileSync(records.path, JSON.stringify(file))
   const list = await readEndpoints(app.root)
   assert.equal(list.length, 1)
   const [entry] = list
+  assert.deepEqual(entry?.ids, ['first', 'second'])
   assert.ok(entry?.token === token && entry.path === endpoint.path && !('shells' in entry))
   assert.ok(!readFileSync(join(app.root, 'logs', 'terminal.log'), 'utf8').includes(token))
   assert.ok(existsSync(join(run, 'bbbbbbbb.json')))

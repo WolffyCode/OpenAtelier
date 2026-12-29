@@ -35,3 +35,23 @@ test('换配色后查询用新底色，程序指定过的颜色仍优先', async
   const result = await received(/REPLY=([a-f0-9]+);/)
   assert.equal(Buffer.from(result[1]!, 'hex').toString(), '\x1b]10;rgb:1111/2222/3333\x1b\\\x1b]11;rgb:4545/6767/8989\x1b\\')
 })
+
+test('启动失败末屏保留最后一段输出，原因只写一次', async (t) => {
+  const app = await setup()
+  const { writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  writeFileSync(join(app.home, '.zshrc'), 'printf \'STARTUP-ERROR\'; exit 1\n')
+  const shell = app.open('failed')
+  const shadow = new Shadow(shell.terminal, palette, 100, null)
+  t.after(async () => {
+    await shadow.dispose()
+    await app.dispose()
+  })
+  const exit = await shell.done
+  assert.ok(exit.reason)
+  const last = await shadow.finalScreen(exit.reason)
+  assert.equal(last.type, 'screen')
+  assert.ok(last.text.includes('STARTUP-ERROR'))
+  assert.ok(last.text.indexOf(exit.reason) > last.text.indexOf('STARTUP-ERROR'))
+  assert.equal(last.text.split(exit.reason).length, 2)
+})
