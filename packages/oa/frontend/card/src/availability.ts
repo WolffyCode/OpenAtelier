@@ -5,11 +5,20 @@ export type Unavailable =
   | { kind: 'no-plugin' | 'needs-plugin'; label: string }
   | { kind: 'broken-state' | 'missing' }
   | { kind: 'not-supported-yet'; reason: string }
+  | { kind: 'plugin-disabled'; official: boolean; label: string }
   | { kind: 'failed' }
+
+function unsupported(detail: string) {
+  return { glyph:'general/hide', title:'这一版还画不了这种内容', detail }
+}
 
 export function explanation(reason: Unavailable, label: string) {
   switch (reason.kind) {
+    case 'plugin-disabled':
     case 'no-plugin':
+      if (reason.kind === 'plugin-disabled' && reason.official) {
+        return unsupported('「'+reason.label+'」插件已停用')
+      }
       return { glyph:'nodes/plugin', title:'没有这个插件：「'+reason.label+'」', detail:'里面的东西还在，装回来就能接着用' }
     case 'needs-plugin':
       return { glyph:'nodes/plugin', title:'「'+reason.label+'」插件被卸掉了', detail:'里面的东西还在，装回来就能接着用' }
@@ -18,7 +27,7 @@ export function explanation(reason: Unavailable, label: string) {
     case 'missing':
       return { glyph:'general/search', title:label+'找不到了', detail:'可能在别的设备上删了，或者后台重装过' }
     case 'not-supported-yet':
-      return { glyph:'general/hide', title:'这一版还画不了这种内容', detail:reason.reason }
+      return unsupported(reason.reason)
     case 'failed':
       return { glyph:'status/warning', title:'没建成，请重试', detail:'这一步没成，可以再试一次' }
   }

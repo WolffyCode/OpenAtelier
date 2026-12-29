@@ -160,10 +160,13 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     for (const tab of tabs) copies.set(identity(tab),(copies.get(identity(tab)) ?? 0) + 1)
     for (const tab of tabs) {
       const current = statuses.get(tab.id)
+      const problem = views.get(tab.id)?.problem
+      let status = replied.has(tab.id) ? '回了话' : current?.status || ''
+      if (problem) status = problem.reason.kind === 'plugin-disabled' ? '插件已停用' : '打不开'
       const tile = options.tiles?.find(item => item.kind === tab.kind)
       labels.set(tab.id, {
         title: tab.name || current?.title || tile?.label || '新页签',
-        status: views.get(tab.id)?.problem ? '打不开' : replied.has(tab.id) ? '回了话' : current?.status || '',
+        status,
         copies: copies.get(identity(tab))!,
         glyph: tile?.glyph ?? 'general/layout', color: tile?.color ?? 'graphite',
       })
