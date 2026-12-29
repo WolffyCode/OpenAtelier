@@ -6,7 +6,8 @@ import { destination, ruleFor } from '../src/links.ts'
 import { resizedRect } from '../src/gestures.ts'
 import { edgeDotsOf } from '../src/layout/edge.ts'
 import { NO_INSETS } from '../src/layout/world.ts'
-import type { LinkItem } from '../src/types.ts'
+import { dropTargets } from '../src/drop.ts'
+import type { LinkItem, Tile } from '../src/types.ts'
 
 const area = { width: 1280, height: 900 }
 const initial = createCanvas('画布')
@@ -103,5 +104,43 @@ describe('canvas lifecycle', () => {
     ],initial.camera,area,NO_INSETS)
     expect(marks).toHaveLength(1)
     expect(marks[0]?.cards).toEqual(['two','one'])
+  })
+})
+
+describe('component-owned merging', () => {
+  const component: Tile = {
+    kind:'oa:chat',label:'对话',glyph:'g-chat',color:'sky',
+    same: (present,incoming) => !!present.target && present.target.agentId === incoming.target?.agentId,
+  }
+  const duplicate = newTab({ ...first, name:'另一个视图', draft:'不替换已有的' })
+  const twin = addCard(a,geometry(a,area),duplicate,left)
+  const from = twin.cards[1]!.id
+  it('keeps the resident view of the same agent on both a whole-card and a single-tab merge', () => {
+    for (const tabId of [undefined, duplicate.id]) {
+      const result = transfer(twin,from,left.id,tabId,undefined,[component])
+      expect(result.cards).toHaveLength(1)
+      expect(result.cards[0]!.tabs).toEqual([first])
+      expect(result.cards[0]!.selected).toBe(first.id)
+      expect(isCanvas(result)).toBe(true)
+    }
+  })
+  it('keeps both views when identity is uncertain or no declaration allows a merge', () => {
+    expect(transfer(twin,from,left.id).cards[0]!.tabs).toHaveLength(2)
+    expect(transfer(twin,from,left.id,undefined,undefined,[{ ...component,same(){throw Error()} }]).cards[0]!.tabs).toHaveLength(2)
+    const another = patchTab(twin,duplicate.id,{ hostId:'other' })
+    expect(transfer(another,from,left.id,undefined,undefined,[component]).cards[0]!.tabs).toHaveLength(2)
+    const drafts = patchTab(patchTab(twin,duplicate.id,{ target:undefined }),first.id,{ target:undefined })
+    expect(transfer(drafts,from,left.id,undefined,undefined,[component]).cards[0]!.tabs).toHaveLength(2)
+  })
+  it('does not de-duplicate on a reorder within the same card', () => {
+    const paired = transfer(twin,from,left.id)
+    const reordered = transfer(paired,left.id,left.id,duplicate.id,first.id,[component])
+    expect(reordered.cards[0]!.tabs).toEqual([duplicate,first])
+  })
+  it('delivers files only to the selected view of the hit card, or lists choices in foreground order', () => {
+    expect(dropTargets(b,()=>true,right.id)).toEqual([second.id])
+    expect(dropTargets(b,tab => tab === first.id,right.id)).toEqual([])
+    expect(dropTargets(b,()=>true)).toEqual([second.id, first.id])
+    expect(dropTargets(transfer(b,right.id,left.id),()=>true,left.id)).toEqual([second.id])
   })
 })

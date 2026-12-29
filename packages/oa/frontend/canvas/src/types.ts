@@ -1,4 +1,4 @@
-import type { CardRecord, TabRecord } from '@openatelier/frontend-card'
+import type { CardRecord, TabRecord, Unavailable } from '@openatelier/frontend-card'
 import type { MenuItem } from '@openatelier/frontend-ui-base'
 import type { CanvasBounds, CanvasMode } from './extent.ts'
 import type { WorldRect } from './layout/world.ts'
@@ -25,6 +25,7 @@ export type CanvasCommand = 'newCard' | 'newTab' | 'closeCard' | 'closeTab' | 'r
 
 export interface ComponentEvents {
   status(title: string, status: string): void
+  unavailable?(reason?: Unavailable, recover?: { label: string; run(): void }): void
   update(patch: Partial<TabRecord>): void
   open(scene: string, initial: Partial<TabRecord>, background?: boolean): void
 }
@@ -45,9 +46,17 @@ export interface LinkItem {
   accepts: (target: TabRecord) => boolean
 }
 
+export interface Tile {
+  kind: 'oa:chat'
+  label: string
+  glyph: string
+  color: string
+  same?(present: TabRecord, incoming: TabRecord): boolean
+}
+
 export interface CanvasOptions {
   canvas: CanvasRecord
-  tiles?: Array<{ kind: 'oa:chat'; label: string; glyph: string; color: string }>
+  tiles?: Tile[]
   change(next: CanvasRecord): void
   mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents): ComponentView
   history(tab?: TabRecord): void
@@ -63,5 +72,6 @@ export interface CanvasController {
   command(name: CanvasCommand): void
   reveal(cardId: string, tabId?: string): void
   zoomTo(zoom: number): void
+  chooseFiles(files: File[], x: number, y: number): void
   status(ids: ReadonlySet<string>, title: string, status: string): void
 }

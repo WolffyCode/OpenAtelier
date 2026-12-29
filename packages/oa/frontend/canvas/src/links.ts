@@ -1,6 +1,6 @@
 import { newTab, withTabs, type CardRecord, type LinkRule, type TabRecord } from '@openatelier/frontend-card'
 import { element, icon, paletteVar, toast } from '@openatelier/frontend-ui-base'
-import { addCard, cardAt, focus, patchCard, patchTab, tabAt } from './model.ts'
+import { addCard, cardAt, focus, matchingTab, patchCard, patchTab, tabAt } from './model.ts'
 import { linkLineShape } from './layout/link-lines.ts'
 import { placePopup } from './layout/popup-placement.ts'
 import { svg } from './overlays.ts'
@@ -26,7 +26,7 @@ export function ruleFor(tab: TabRecord, item: LinkItem): LinkRule {
   return { choice:'new' }
 }
 
-export function bindings(stage: Stage) {
+export function bindings(stage: Stage, lifetime: AbortSignal) {
   const { current, views, commit } = stage
   const lines = svg('svg',{ class:'link-lines' })
   const over = svg('svg',{ class:'link-linesOverCards' })
@@ -36,6 +36,28 @@ export function bindings(stage: Stage) {
   const hint = element('div','link-pickStrip')
   let asked: string | undefined
   let hovered: string | undefined
+  let onHead: string | undefined
+  let all = false
+  let selected: string | undefined
+  const toolbar = element('div','link-lineBar')
+  function key(event: KeyboardEvent) {
+    if (event.altKey === all) return
+    all = event.altKey
+    render()
+  }
+  window.addEventListener('keydown',key,{ signal:lifetime })
+  window.addEventListener('keyup',key,{ signal:lifetime })
+  window.addEventListener('blur',() => { all = false; hovered = onHead = undefined; render() },{ signal:lifetime })
+  stage.element.addEventListener('pointerover',(event) => {
+    const target = event.target instanceof Element && event.target.closest('[data-oa-card-head]')
+    const id = target ? target.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard : undefined
+    if (id === onHead) return
+    onHead = id
+    render()
+  },{ signal:lifetime })
+  stage.element.addEventListener('pointerdown',(event) => {
+    if (selected && event.target instanceof Element && !event.target.closest('.link-lineBar,.link-lineHit')) close()
+  },{ signal:lifetime })
   let source: { tab: string; item: LinkItem } | undefined
   let intent: AbortController | undefined
   const items = (tab: TabRecord) => (stage.options.links?.(tab) ?? []).filter(item => item.id.startsWith('oa:'))
@@ -52,8 +74,7 @@ export function bindings(stage: Stage) {
     if (!item.accepts(tab)) return
     const card = destination(current(),rule)
     if (card) {
-      const same = card.tabs.find(other => tab.target && other.target?.agentId === tab.target.agentId
-        && other.target.instanceId === tab.target.instanceId && other.target.workspaceId === tab.target.workspaceId)
+      const same = matchingTab(card.tabs,tab,stage.options.tiles)
       const selected = same?.id ?? tab.id
       const next = same ? current() : patchCard(current(),card.id,withTabs(card,[tab],background ? card.selected : selected))
       commit(background ? next : focus(next,card.id,selected))
@@ -74,7 +95,9 @@ export function bindings(stage: Stage) {
     commit(patchTab(current(),id,{ links }))
   }
   function close() {
-    const active = !!(asked || source)
+    const active = !!(asked || source || selected)
+    selected = undefined
+    toolbar.remove()
     intent?.abort()
     panelNode.remove()
     hint.remove()
@@ -202,6 +225,7 @@ export function bindings(stage: Stage) {
     over.replaceChildren()
     const clip = svg('clipPath',{ id:'oa-link-covers-' + canvas.id })
     let slot = 0
+    let barShown = false
     for (const card of canvas.cards) {
       const frame = views.frames.get(card.id)?.frame
       frame?.removeAttribute('data-oa-link-mark')
@@ -216,9 +240,18 @@ export function bindings(stage: Stage) {
         if (!target || target.id === card.id) continue
         record(card.id,target.id)
         record(target.id,card.id)
-        if (![card.id,target.id].some(id => asked === id || hovered === id)) continue
+        const key = JSON.stringify([card.id,tab.id,item.id,target.id])
+        const show = all || target.id === canvas.focus || target.id === onHead || selected === key || hovered === card.id
+        if (!show && asked !== card.id && asked !== target.id) continue
         if (target.maximized || card.maximized) continue
         const to = geo.screen(target)
+        if (asked === card.id) {
+          const destination = views.frames.get(target.id)?.frame
+          if (destination) {
+            destination.dataset.oaLinkMark = 'panel-target'
+            destination.style.setProperty('--link-color',paletteVar(item.color))
+          }
+        }
         const shape = linkLineShape(from,to,slot++)
         const g = svg('g')
         g.style.setProperty('--link-color', paletteVar(item.color))
@@ -229,6 +262,26 @@ export function bindings(stage: Stage) {
         const top = g.cloneNode(true) as SVGGElement
         top.setAttribute('clip-path','url(#'+clip.id+')')
         over.append(top)
+        const hit = svg('path',{ class:'link-lineHit',d:shape.path })
+        const tip = svg('title')
+        tip.textContent = title(tab)+' → '+title(target.tabs[0]!)+' · '+item.label
+        hit.append(tip)
+        hit.onpointerdown = event => event.stopPropagation()
+        hit.onclick = (event) => { event.stopPropagation(); selected = key; render() }
+        g.append(hit)
+        if (selected === key) {
+          barShown = true
+          g.dataset.selected = ''
+          const toSource = element('button','link-lineBarItem','回到来源')
+          const cut = element('button','link-lineBarItem link-lineCut',icon('general/close',12),'断开联动')
+          cut.dataset.oaLinkLineCut = ''
+          cut.onclick = () => { close(); change(tab.id,item,{ choice:'new' }) }
+          toSource.onclick = () => { close(); stage.reveal(card.id,tab.id) }
+          toolbar.replaceChildren(element('span','link-lineBarItem',item.label),element('span','link-lineBarSeparator'),toSource,cut)
+          toolbar.style.left = Math.min(geo.box.w-100, Math.max(100,shape.middle.x))+'px'
+          toolbar.style.top = Math.min(geo.box.h-30,Math.max(0,shape.middle.y-40))+'px'
+          stage.element.append(toolbar)
+        }
       }
     }
     for (const card of canvas.cards) {
@@ -250,7 +303,14 @@ export function bindings(stage: Stage) {
         clip.append(svg('rect',{ x,y,width:w,height:h }))
       }
     }
+    if (!barShown) toolbar.remove()
     if (slot) over.prepend(clip)
   }
-  return { panel,pick,open,render,close }
+  function linked(card: CardRecord, tabs: TabRecord[]) {
+    const out = tabs.some(tab => items(tab).some(item => targetOf(tab,item)))
+    const incoming = tabs.length === card.tabs.length && current().cards.some(other =>
+      other.tabs.some(tab => items(tab).some(item => targetOf(tab,item)?.id === card.id)))
+    return out || incoming
+  }
+  return { panel,pick,open,render,close,linked }
 }

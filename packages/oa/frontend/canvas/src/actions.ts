@@ -15,7 +15,8 @@ export interface Stage {
   reveal(cardId: string, tabId?: string, aim?: boolean): void
 }
 
-export function cardActions(stage: Stage, links: (cardId: string, tabId?: string) => void) {
+export function cardActions(stage: Stage, links: (cardId: string, tabId?: string) => void,
+  linked: (card: CardRecord, tabs: TabRecord[]) => boolean) {
   const { views, current, commit, reveal } = stage
   let popup: (() => void) | undefined
   const undos = new Set<() => void>()
@@ -41,10 +42,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       return []
     })
     const name = full ? cardName(card) : title(closing[0]!)
-    if (full && current().cards.some(other => other.tabs.some(tab =>
-      Object.values(tab.links ?? {}).some(rule => rule.choice === 'existing' && rule.cardId === card.id)))) {
-      warnings.push('关掉以后，指向这张卡的联动将断开。')
-    }
+    if (linked(card,closing)) warnings.push('关掉以后，这几条联动将断开，其他卡片保留。')
     const owner = current().id
     const tabIds = card.tabs.map(tab => tab.id).join('/')
     if (warnings.length) {
@@ -126,10 +124,15 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const run = (name: CardAction) => () => action(card.id,name)
     if (tab) {
       const multi = card.tabs.length > 1
-      items.push({ label: '页签特有', disabled: true },
-        { label: '联动设置…', run: () => links(card.id,tab.id) },
-        { label: '重命名页签…', run: () => rename(card,tab) },
-        { label: '复制页签', run: () => {
+      const kind = stage.options.tiles?.find(tile => tile.kind === tab.kind)?.label ?? '新页签'
+      items.push({ label:'页签特有', heading:true, icon:views.labels.get(tab.id)?.glyph,
+        tip:'只管这一个页签：'+kind+'「'+title(tab)+'」' })
+      if (stage.options.links?.(tab).length || linked(card,[tab])) {
+        items.push({ label:'联动设置…', run:() => links(card.id,tab.id) },null)
+      }
+      const only = multi ? undefined : '只有一个页签'
+      items.push({ label: multi ? '重命名页签…' : '重命名…', icon:'general/edit', run: () => rename(card,tab) },
+        { label: '复制页签', icon:'general/copy', run: () => {
           const live = cardAt(current(),card.id)
           const source = live?.tabs.find(t => t.id === tab.id)
           if (!live || !source) return
@@ -137,22 +140,27 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
           const before = live.tabs[live.tabs.indexOf(source) + 1]?.id
           commit(patchCard(current(),card.id,{ ...withTabs(live,[copy],copy.id,before), collapsed: false }))
         } },
-        { label: '拆成新卡', disabled: !multi || card.maximized, run: () => commit(detach(current(),stage.geo(),tab.id)) },
+        { label:'拆成新卡', icon:'general/splitVertically', disabled:!multi || !!card.pinned,
+          note:only ?? (card.pinned ? '已固定' : undefined),run:() => commit(detach(current(),stage.geo(),tab.id)) },
         null,
-        { label: '关闭页签', run: () => action(card.id,'closeTab',tab.id) },
-        { label: '关闭其他页签', disabled: !multi, run: () => void close(card,tab.id,true) }, null)
+        { label:'关闭页签', icon:'general/close', run:() => action(card.id,'closeTab',tab.id) },
+        { label:'关闭其他页签', note:only,disabled:!multi,run:() => void close(card,tab.id,true) },null)
     }
-    items.push({ label: '卡片公共', disabled: true },
-      { label: card.pinned ? '取消固定' : '固定', icon: card.pinned ? 'pin-filled' : 'general/pin', disabled: card.maximized,
-        run: run('pin') },
-      { label: '卡片联动…', icon: 'link-chain', run: run('link') },
-      { label: '新增页签', icon: 'general/add', run: run('newTab') },
-      { label: card.maximized ? '还原' : '放大', icon: card.maximized ? 'restore-arrows' : 'max-arrows', run: run('maximize') },
-      { label: '对准这张卡', icon: 'general/locate', disabled: !!card.pinned || card.maximized,
-        run: () => reveal(card.id,undefined,true) })
-    if (card.tabs.length > 1) items.push({ label: card.collapsed ? '展开页签条' : '收起页签条', run: run('collapse') },
-      { label: '重命名卡片…', run: () => rename(card) })
-    items.push(null,{ label: '关闭卡片', icon: 'general/close', run: run('closeCard') })
+    items.push({ label:'卡片公共',heading:true,icon:'oi/general/layers',tip:'跟着整张卡走，每个页签都一样' })
+    if (!card.maximized) items.push({
+      label:card.pinned ? '取消固定' : '固定卡片',icon:card.pinned ? 'pin-filled' : 'general/pin',run:run('pin'),
+    })
+    const badge = views.frames.get(card.id)?.head.querySelector('.link-count')?.textContent
+    const reason = card.maximized ? '放大着' : card.pinned ? '已固定' : undefined
+    items.push({ label:'卡片联动…', icon:'link-chain', note:badge ? '已联动 '+badge : undefined,run:run('link') },
+      { label:'新增页签', icon:'general/add', run:run('newTab') },
+      { label:card.maximized ? '还原' : '放大',icon:card.maximized ? 'restore-arrows' : 'max-arrows',
+        shortcut:tab ? undefined : '⇧⌘↩', run:run('maximize') },
+      { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,shortcut:tab ? undefined : '⇧⌘2',
+        run:() => reveal(card.id,undefined,true) })
+    if (card.tabs.length > 1) items.push(null,{ label:card.collapsed ? '展开页签条' : '收起页签条', run:run('collapse') },
+      { label:'重命名卡片…', icon:'general/edit',run:() => rename(card) })
+    if (!card.maximized) items.push(null,{ label:'关闭卡片',icon:'general/close', shortcut:tab ? undefined : '⌥⇧⌘W',run:run('closeCard') })
     return items
   }
 
@@ -173,7 +181,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       ...stage.options.extraMenu?.() ?? [],
     ]
     popup?.()
-    popup = menu({ x: event.clientX, y: event.clientY, items })
+    popup = menu({ x: event.clientX, y: event.clientY, items, minWidth: tabId ? 264 : undefined })
   }
 
   return { action, context, undo, dispose() { popup?.(); undos.forEach(remove => remove()); undos.clear() } }

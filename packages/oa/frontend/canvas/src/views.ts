@@ -1,11 +1,20 @@
-import { createFrame, gridBody, type CardAction, type TabLabel, type TabRecord } from '@openatelier/frontend-card'
+import { archivedStrip, unavailablePlate, type Unavailable, createFrame, gridBody,
+  type CardAction, type TabLabel, type TabRecord } from '@openatelier/frontend-card'
 import { element } from '@openatelier/frontend-ui-base'
 import type { CanvasOptions, CanvasRecord, ComponentEvents, ComponentView } from './types.ts'
 import { zoomTier, type ZoomTier } from './layout/camera.ts'
 import { rectsOverlap } from './layout/world.ts'
 import type { Geometry } from './model.ts'
 
-type View = { body: HTMLElement; instance?: ComponentView; kind: string; shown: boolean }
+interface View {
+  body: HTMLElement
+  instance?: ComponentView
+  kind: string
+  shown: boolean
+  problem?: { reason: Unavailable; recover?: { label:string;run():void } }
+  archived?: boolean
+  errorKey?: string
+}
 interface Events {
   action(id: string, name: CardAction, tab?: string): void
   change(id: string, patch: Partial<TabRecord>): void
@@ -24,11 +33,12 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   const labels = new Map<string, TabLabel>()
   const views = new Map<string, View>()
   const statuses = new Map<string, { title: string; status: string }>()
+  const replied = new Set<string>()
+  let reading: string | undefined
   const pictures = new Map<string, HTMLCanvasElement>()
   let tier: ZoomTier = 'normal'
   function release(id: string, view: View) {
     views.delete(id)
-    statuses.delete(id)
     view.instance?.dispose()
     view.body.remove()
   }
@@ -36,6 +46,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     for (const id of ids) {
       const old = statuses.get(id)
       if (old?.status === state && old.title === title) continue
+      if (state || id === reading) replied.delete(id)
+      else if (old?.status === '执行中') replied.add(id)
       statuses.set(id,{ title,status:state })
       events.invalidate()
     }
@@ -59,11 +71,13 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     body.append(host)
     const live = () => views.get(tab.id) === view
     const actions: ComponentEvents = {
-      status(title, status) {
+      status(title, value) {
+        if (live()) status(new Set([tab.id]),title,value)
+      },
+      unavailable(reason, recover) {
         if (!live()) return
-        const prior = statuses.get(tab.id)
-        if (prior?.title === title && prior.status === status) return
-        statuses.set(tab.id, { title, status })
+        view.problem = reason ? { reason,recover } : undefined
+        view.errorKey = undefined
         events.invalidate()
       },
       update(patch) { if (live()) events.change(tab.id, patch) },
@@ -73,13 +87,11 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       view.instance = options.mount(host, tab, actions)
     } catch {
       actions.status(tab.name || '对话', '打不开')
-      const retry = element('button', 'button', '重试')
-      retry.onclick = () => {
+      view.problem = { reason:{ kind:'failed' }, recover:{ label:'重试',run:() => {
         if (!live()) return
         release(tab.id, view)
         events.invalidate()
-      }
-      body.replaceChildren(element('div','cannotOpen',element('div','cannotOpenPlate','无法打开对话',retry)))
+      } } }
     }
     return view
   }
@@ -88,6 +100,9 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     const tabs = canvas.cards.flatMap(card => card.tabs)
     const alive = new Set(tabs.map(tab => tab.id))
     for (const [id, view] of views) if (!alive.has(id)) release(id, view)
+    for (const id of statuses.keys()) if (!alive.has(id)) { statuses.delete(id); replied.delete(id) }
+    reading = canvas.cards.find(card => card.id === canvas.focus)?.selected
+    if (reading) replied.delete(reading)
     const ids = new Set(canvas.cards.map(card => card.id))
     for (const [id, frame] of frames) if (!ids.has(id)) {
       frame.dispose()
@@ -100,21 +115,28 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const current = statuses.get(tab.id)
       const tile = options.tiles?.find(item => item.kind === tab.kind)
       labels.set(tab.id, {
-        title: tab.name || current?.title || tile?.label || '新增页签',
-        status: current?.status || '', copies: copies.get(identity(tab))!,
+        title: tab.name || current?.title || tile?.label || '新页签',
+        status: views.get(tab.id)?.problem ? '打不开' : replied.has(tab.id) ? '回了话' : current?.status || '',
+        copies: copies.get(identity(tab))!,
         glyph: tile?.glyph ?? 'general/layout', color: tile?.color ?? 'graphite',
       })
     }
     tier = zoomTier(geo.camera.zoom,tier)
     const full = canvas.cards.find(card => card.maximized)
     const visible = new Set<string>()
+    const retained = new Set<string>()
+    const { w,h } = geo.box
+    const buffer = { x:-w/2, y:-h/2, w:w*2, h:h*2 }
     for (const card of canvas.cards) {
       let frame = frames.get(card.id)
       const rect = geo.screen(card)
-      if ((full && full !== card) || !rectsOverlap(geo.box, rect)) {
-        frame?.frame.remove()
+      if (!card.pinned && !card.maximized && !rectsOverlap(buffer,rect)) {
+        frame?.dispose()
+        frames.delete(card.id)
         continue
       }
+      for (const tab of card.tabs) retained.add(tab.id)
+      if (full && full !== card) { frame?.frame.remove(); continue }
       if (!frame) {
         frame = createFrame(card.id,(name,tab) => events.action(card.id,name,tab),pictures)
         frames.set(card.id, frame)
@@ -131,12 +153,33 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       if (shown === 'summary' || shown === 'block') continue
       visible.add(card.selected)
       const view = attach(active)
+      const label = labels.get(active.id)!
+      const archived = label.status === '已归档'
+      if (view.archived !== archived) {
+        view.archived = archived
+        view.body.querySelector('[data-oa-status-strip=archived]')?.remove()
+        if (archived) view.body.append(archivedStrip())
+      }
+      const key = [card.id,card.tabs.length,view.problem?.reason.kind].join('/')
+      if (key !== view.errorKey) {
+        view.errorKey = key
+        view.body.querySelector('[data-oa-cannot-open]')?.remove()
+        const host = view.body.querySelector<HTMLElement>('[data-oa-content]')
+        if (host) host.hidden = !!view.problem
+        if (view.problem) {
+          view.body.append(unavailablePlate(view.problem.reason,label.glyph,label.title,card.tabs.length === 1,
+            () => events.action(card.id,'closeTab',active.id),view.problem.recover))
+        }
+      }
       const moved = view.body.parentNode !== frame.body
       if (moved) frame.body.replaceChildren(view.body)
       if (moved || !view.shown) view.instance?.onShow?.()
       view.shown = true
     }
-    for (const [id,view] of views) if (!visible.has(id)) view.shown = false
+    for (const [id,view] of views) {
+      if (!retained.has(id)) release(id,view)
+      else if (!visible.has(id)) view.shown = false
+    }
   }
 
   function dispose() {
@@ -145,6 +188,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     frames.clear()
     labels.clear()
     pictures.clear()
+    statuses.clear()
+    replied.clear()
   }
   return { frames, views, labels, render, status, dispose }
 }

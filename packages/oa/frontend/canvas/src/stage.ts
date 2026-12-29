@@ -15,6 +15,7 @@ import { createViews } from './views.ts'
 import type { CanvasCommand, CanvasController, CanvasOptions, CanvasRecord } from './types.ts'
 import { bindings } from './links.ts'
 import { gestures } from './gestures.ts'
+import { fileDrops } from './drop.ts'
 
 /** Mount a canvas inside the shell's usable area. Dispose ends subscriptions, never agents. */
 export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasController {
@@ -28,6 +29,12 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   root.append(surface)
   const area = () => ({ width: Math.max(1,stage.clientWidth), height: Math.max(1,stage.clientHeight) })
   let canvas = inMode(options.canvas,area())
+  let lockedTips = 0
+  function canZoom() {
+    if (canvas.mode === 'free') return true
+    if (lockedTips++ < 3) toast('这张画布固定 100%')
+    return false
+  }
   let pointer: Point | undefined
   stage.addEventListener('pointermove', (event) => {
     const box = stage.getBoundingClientRect()
@@ -47,8 +54,9 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     invalidate,
   })
   const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal }
-  const links = bindings(owner)
-  const controls = cardActions(owner,links.panel)
+  const drops = fileDrops(owner, signal)
+  const links = bindings(owner,signal)
+  const controls = cardActions(owner,links.panel,links.linked)
   const drag = gestures(owner,overlay,preview,interrupt,links.pick,signal)
   function draw() {
     if (signal.aborted) return
@@ -82,6 +90,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     if (changed || next.mode !== canvas.mode) {
       interrupt()
       drag.cancel()
+      drops.close()
       links.close()
       controls.dispose()
       if (changed) views.dispose()
@@ -159,7 +168,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     commit({ ...canvas,cards })
   }
   function zoomTo(zoom: number) {
-    if (canvas.mode !== 'free' || !Number.isFinite(zoom) || canvas.cards.some(card => card.maximized)) return
+    if (!canZoom() || !Number.isFinite(zoom) || canvas.cards.some(card => card.maximized)) return
     move(zoomAroundCenter(geo().camera,area(),zoom))
   }
   function command(name: CanvasCommand) {
@@ -182,7 +191,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
         zoomTo(nextZoomStep(geo().camera.zoom,name === 'zoomIn' ? 1 : -1)); return
       case 'actualSize': zoomTo(1); return
       case 'fitAll': {
-        if (card?.maximized) return
+        if (card?.maximized || canvas.mode !== 'free') return
         const g = geo()
         const destination = cameraFitting(canvas.cards.filter(c => !c.pinned).map(g.world),area())
         if (destination) move(destination)
@@ -199,7 +208,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
         overlay.show(canvas,g)
         return
       }
-      case 'revealFocused': if (card) reveal(card.id,undefined,true); return
+      case 'revealFocused': if (card && canvas.mode !== 'fixed') reveal(card.id,undefined,true); return
       case 'newTab': case 'closeCard': case 'closeTab': case 'pin': case 'maximize':
         if (card) controls.action(card.id,name)
         return
@@ -215,7 +224,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   function wheel(event: WheelEvent) {
     if (!(event.ctrlKey || (event.metaKey && event.shiftKey))) return
     event.preventDefault()
-    if (canvas.mode !== 'free' || canvas.cards.some(card => card.maximized)) return
+    if (!canZoom() || canvas.cards.some(card => card.maximized)) return
     const camera = geo().camera
     interrupt()
     const rect = stage.getBoundingClientRect()
@@ -231,7 +240,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   observer.observe(stage)
   draw()
   if (canvas !== options.canvas) options.change(canvas)
-  return { sync, open, command, reveal, zoomTo, status:views.status, dispose() {
+  return { sync, open, command, reveal, zoomTo, status:views.status, chooseFiles:drops.choose, dispose() {
     if (signal.aborted) return
     life.abort()
     observer.disconnect()
@@ -240,6 +249,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     cancelAnimationFrame(frame)
     links.close()
     controls.dispose()
+    drops.close()
     overlay.dispose()
     views.dispose()
     surface.remove()

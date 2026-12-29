@@ -27,6 +27,7 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void) {
   let popup: (() => void) | undefined
   let last = ''
   function show(canvas: CanvasRecord, geo: Geometry, moved?: { id: string; rect: WorldRect }) {
+    if (canvas.mode === 'fixed') return
     clearTimeout(rest)
     clearTimeout(fade)
     map.dataset.oaMinimap = 'shown'

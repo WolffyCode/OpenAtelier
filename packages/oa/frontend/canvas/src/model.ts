@@ -3,7 +3,7 @@ import { baseFor, cameraInExtent, extentOf } from './extent.ts'
 import { fitScaleOf, shownRectOf, storedFieldsOf } from './layout/fit-scale.ts'
 import { clampIntoBounds, placeBeside, placeHeadAt, placeInViewCentre, planFitInto } from './layout/placement.ts'
 import { viewportOf, type AreaSize, type Point, type WorldRect } from './layout/world.ts'
-import type { CanvasRecord } from './types.ts'
+import type { CanvasRecord, Tile } from './types.ts'
 
 /** World and screen transforms share the usable area inside the bars. */
 export function geometry(canvas: CanvasRecord, area: AreaSize) {
@@ -122,14 +122,35 @@ export function reopen(canvas: CanvasRecord, id = canvas.closed.at(-1)?.id) {
   return focus({ ...canvas, closed, cards: [...canvas.cards, card] }, card.id)
 }
 
+export function matchingTab(tabs: TabRecord[], incoming: TabRecord, tiles?: Tile[]) {
+  const declaration = tiles?.find(tile => tile.kind === incoming.kind)
+  if (!declaration?.same) return
+  for (const existing of tabs) {
+    if (existing.kind !== incoming.kind || existing.hostId !== incoming.hostId) continue
+    try {
+      if (declaration.same(existing,incoming)) return existing
+    } catch {
+      // Uncertain identity must never cause the incoming view to be discarded.
+      return
+    }
+  }
+}
+
 /** A drop resolves against live records, never stale drag snapshots which might omit a newly arrived target. */
-export function transfer(canvas: CanvasRecord, from: string, to: string, tabId?: string, before?: string): CanvasRecord {
+export function transfer(canvas: CanvasRecord, from: string, to: string, tabId?: string, before?: string, tiles?: Tile[]): CanvasRecord {
   const source = cardAt(canvas, from)
   const target = cardAt(canvas, to)
   if (!source || !target || (!tabId && (from === to || source.pinned))) return canvas
   const moving = source.tabs.filter(tab => !tabId || tab.id === tabId)
   if (!moving.length || moving.some(tab => tab.id === before)) return canvas
-  const updated = withTabs(target, moving, tabId ?? source.selected, before)
+  const additions: TabRecord[] = []
+  let selected = tabId ?? source.selected
+  for (const tab of moving) {
+    const same = from === to ? undefined : matchingTab([...target.tabs, ...additions],tab,tiles)
+    if (!same) additions.push(tab)
+    else if (tab.id === selected) selected = same.id
+  }
+  const updated = withTabs(target, additions, selected, before)
   const left = tabId ? withoutTab(source, tabId) : undefined
   const cards = canvas.cards.flatMap((card) => {
     if (card.id === to) return [updated]

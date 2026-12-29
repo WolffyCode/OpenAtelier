@@ -1,3 +1,4 @@
+import { explanation } from '../src/availability.ts'
 import { describe, expect, it } from 'vitest'
 import { GRID_SIZE, MIN_SIZE, mostUrgent, newTab, withoutTab, withTabs, type CardRecord } from '../src/records.ts'
 
@@ -40,4 +41,13 @@ it('follows V2 urgency for the whole frame, preserving source order at equal pri
   expect(mostUrgent([current,first,second])).toBe(first)
   expect(mostUrgent([first,current,failure])).toBe(failure)
   expect(mostUrgent([{ status:'' },undefined])).toBeUndefined()
+})
+
+it('distinguishes missing, incompatible and unsupported component failures', () => {
+  expect(explanation({ kind:'missing' },'对话').title).toBe('对话找不到了')
+  expect(explanation({ kind:'broken-state' },'对话').detail).toContain('原来的东西没动')
+  expect(explanation({ kind:'not-supported-yet',reason:'x' },'对话').detail).toBe('x')
+  for (const kind of ['no-plugin','needs-plugin'] as const) {
+    expect(explanation({ kind,label:'A' },'B').title).toContain('「A」')
+  }
 })

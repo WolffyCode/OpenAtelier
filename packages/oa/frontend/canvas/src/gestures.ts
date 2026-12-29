@@ -8,7 +8,7 @@ import { cameraInExtent } from './extent.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds } from './layout/placement.ts'
 import { snapMove, snapResize, type SnapGuide } from './layout/snap.ts'
 import { rectsOverlap, worldPointAt, type Camera, type Point, type WorldRect } from './layout/world.ts'
-import { cardAt, detach, focus, patchCard, transfer, type Geometry } from './model.ts'
+import { cardAt, detach, focus, matchingTab, patchCard, transfer, type Geometry } from './model.ts'
 import { drawGuides, type overlays } from './overlays.ts'
 
 /** The opposite edge is stationary, including when the minimum dimension is reached. */
@@ -60,7 +60,9 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     return { x:event.clientX - box.left, y:event.clientY - box.top }
   }
   function clearTarget() {
-    frame(drag?.target)?.removeAttribute('data-merge-target')
+    const target = frame(drag?.target)
+    target?.removeAttribute('data-merge-target')
+    target?.querySelectorAll('[data-oa-tab-merging]').forEach(node => node.removeAttribute('data-oa-tab-merging'))
     marker.remove()
   }
   function cancel() {
@@ -94,7 +96,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element) || drag) return
     blockClick = false
     const target = event.target
-    if (target.closest('.link-panel,.edge-dot,.link-lineBar')) return
+    if (target.closest('.link-panel,.edge-dot,.link-lineBar,.link-lineHit')) return
     const id = target.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
     const card = id ? cardAt(current(),id) : undefined
     if (pick(id)) { event.preventDefault(); event.stopPropagation(); blockClick = true; return }
@@ -126,6 +128,15 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     active.target = to
     if (to !== source.id) frame(to)?.setAttribute('data-merge-target','')
     const nodes = [...head.querySelectorAll<HTMLElement>('[data-tab]')].filter(node => node.dataset.tab !== active.tab)
+    const target = cardAt(current(),to)
+    if (source.id !== to && target) {
+      const incoming = source.tabs.filter(tab => !active.tab || tab.id === active.tab)
+      const matches = incoming.map(tab => matchingTab(target.tabs,tab,owner.options.tiles)).filter(Boolean)
+      for (const match of matches) {
+        nodes.find(node => node.dataset.tab === match?.id)?.setAttribute('data-oa-tab-merging','')
+      }
+      if (matches.length === incoming.length) return
+    }
     const boxes = nodes.map(node => ({ id:node.dataset.tab!, ...screenBoxOf(node) }))
     active.before = insertionBefore(boxes,event.clientX) ?? undefined
     const ref = nodes.find(node => node.dataset.tab === active.before)
@@ -253,7 +264,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     const canvas = current()
     const live = cardAt(canvas,card.id)
     if (!live) return
-    if (target) commit(transfer(canvas,card.id,target,tab,active.before))
+    if (target) commit(transfer(canvas,card.id,target,tab,active.before,owner.options.tiles))
     else if (tab) {
       const next = detach(canvas,geo,tab,worldPointAt(geo.camera,point(event)))
       commit(next)

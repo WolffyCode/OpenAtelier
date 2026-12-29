@@ -102,7 +102,11 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
       const point = more.getBoundingClientRect()
       popup?.()
       popup = menu({ x: point.left, y: point.bottom + 4, items: [
-        ...card.tabs.map(tab => ({ label: labels.get(tab.id)!.title, checked: tab.id === card.selected, run: () => run('select', tab.id) })),
+        { heading:true, label:'这张卡的 '+card.tabs.length+' 个页签' },
+        ...card.tabs.map(tab => ({
+          label: labels.get(tab.id)!.title, checked: tab.id === card.selected, icon:labels.get(tab.id)!.glyph,
+          note: labels.get(tab.id)!.status, run: () => run('select', tab.id),
+        })),
         null, { label: card.collapsed ? '展开页签条' : '收起页签条', run: () => run('collapse') },
       ] })
     }, 'tabsMore', 12)
@@ -136,7 +140,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
         badge.dataset.oaSyncBadge = String(label.copies)
         button.append(badge)
       }
-      if (label.status) button.append(statusMark(label.status, selected))
+      if (label.status) button.append(statusMark(label.status, selected && !multi))
       if (multi || !card.maximized) {
         const close = control('关闭页签', 'general/close', () => run('closeTab', tab.id), 'tabClose', 14)
         close.dataset.oaTabClose = ''
