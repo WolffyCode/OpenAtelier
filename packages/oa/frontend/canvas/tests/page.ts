@@ -1,5 +1,5 @@
 /** The canvas as the shell mounts it, with tabs that hold what a user can lose: typed text, a caret and a scroll position. */
-import { installStyle, theme } from '@openatelier/frontend-ui-base'
+import { installStyle, menu, theme } from '@openatelier/frontend-ui-base'
 import { createCanvas, mountCanvas, type CanvasController, type CanvasRecord } from '../src/index.ts'
 
 interface Scene {
@@ -15,7 +15,7 @@ interface Scene {
   sync(change: Partial<CanvasRecord>): void
   maximize(id: string, isMaximized: boolean): void
 }
-declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean): void } }
+declare global { interface Window { scene: Scene; openScene(isMinimapFollowing?: boolean): void; openFieldMenu(): void } }
 
 const tab = (id: string) => ({ id, kind: 'oa:sample' as const, name: id })
 
@@ -62,7 +62,7 @@ window.openScene = (isMinimapFollowing = false) => {
   })
   const controller = mountCanvas(root, {
     minimapFollows: () => isMinimapFollowing,
-    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [], shortcut: () => '',
+    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [],
     change(next) { scene.saved = next; controller.sync(next) },
     mount(host, record) {
       const box = content(record.id)
@@ -86,4 +86,13 @@ window.openScene = (isMinimapFollowing = false) => {
     },
   }
   window.scene = scene
+}
+
+/** A menu with a field above its rows, as the zoom button opens. Values are applied as the field is left. */
+window.openFieldMenu = () => {
+  const applied: string[] = []
+  const field = document.createElement('input')
+  field.onblur = () => { applied.push(field.value) }
+  menu({ x: 100, y: 100, header: field, items: ['看全部', '回到 100%'].map(label => ({ label, run: () => { applied.push(label) } })) })
+  Object.assign(window, { applied })
 }

@@ -20,7 +20,6 @@ type Commands = {
   history(): void
   toggle(): void
   settings(): void
-  mode(next: CanvasMode): void
 }
 
 export function isClient() {
@@ -66,7 +65,6 @@ export function commands(host: Commands) {
   bind('oa:card.pin', '固定 / 取消固定', command('pin'))
   bind(ids.minimap, '小地图', command('minimap'))
   bind('oa:canvas.arrange', '整理卡片', command('arrange'))
-  for (const item of modes) bind(item.id, item.label, () => host.mode(item.mode), undefined, undefined, item.glyph)
   registry.register({ id: 'oa:canvas.keypadIn', key: shift('NumpadAdd'), run: command('zoomIn'), editing: true })
   registry.register({ id: 'oa:canvas.keypadOut', key: shift('NumpadSubtract'), run: command('zoomOut'), editing: true })
   registry.register({ id: 'oa:canvas.escape', key: { code: 'Escape', primary: false }, run: command('escape') })
