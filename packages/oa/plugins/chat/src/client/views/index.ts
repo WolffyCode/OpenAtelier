@@ -29,7 +29,8 @@ export function chatStatus(state: ChatState): string {
   if (state.requests.pending.length) return '等你批准'
   if (state.timeline.running) return '执行中'
   if (state.composer.sending && !state.session.agent) return '正在开'
-  if (state.session.error || state.composer.error || state.choices.error || state.timeline.turn?.type === 'turn_failed') return '出错'
+  if (state.session.error || state.composer.error || state.choices.error || state.timeline.error ||
+    state.timeline.turn?.type === 'turn_failed') return '出错'
   return ''
 }
 

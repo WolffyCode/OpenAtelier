@@ -173,7 +173,7 @@ test('reconnect checks identity, resumes from the last cursor and ignores supers
   assert.equal(second.sends.length, 0)
 })
 
-test('foreign data, updates before acknowledgement and invalid pages terminate observation without leaking content', async () => {
+test('foreign or early pushes terminate the observation but invalid history pages leave it connected', async () => {
   for (const scenario of ['before', 'foreign', 'error', 'missing-end']) {
     const f = fixture({ [methods.fetch]: async () => page([], {
       error: scenario === 'error' ? 'private' : null, hasNewer: scenario === 'missing-end',
@@ -185,10 +185,15 @@ test('foreign data, updates before acknowledgement and invalid pages terminate o
     if (scenario === 'foreign') feed.agentId = 'foreign'
     feed.live(1, answer('private'))
     await flush()
-    assert.equal(model.getSnapshot().session.connection, 'oa:offline')
-    assert.ok(model.getSnapshot().session.error)
-    if (scenario === 'error') assert.equal(model.getSnapshot().session.error?.message, 'private')
+    const { session, timeline } = model.getSnapshot()
+    const invalidPush = scenario === 'before' || scenario === 'foreign'
+    assert.equal(session.connection, invalidPush ? 'oa:offline' : 'oa:ready')
+    assert.equal(feed.releases, invalidPush ? 1 : 0)
+    if (invalidPush) assert.equal(session.error?.code, scenario === 'before' ? 'oa:error.invalid' : 'oa:error.forbidden')
+    else assert.equal(session.error, null)
+    if (scenario === 'error') assert.equal(timeline.error?.message, 'private')
     else assert.doesNotMatch(JSON.stringify(model.getSnapshot()), /private/)
+    if (scenario === 'missing-end') assert.equal(timeline.error?.code, 'oa:error.invalid')
     await model.dispose()
     assert.equal(feed.releases, 1)
   }
@@ -222,16 +227,17 @@ test('replacement invalidates an older history answer even if it resolves after 
   assert.deepEqual(rows(state()).map(r => r.item), [prompt('valid')])
 })
 
-test('a gap that cannot advance ends in a bounded failure and retains the last confirmed cursor', async () => {
+test('a gap that cannot advance ends in a bounded failure and retains the last confirmed cursor', async (t) => {
   let calls = 0
-  const { feed, state } = await opened({ [methods.fetch]: async () => {
+  const { feed, state, model } = await opened({ [methods.fetch]: async () => {
     calls++
     return page([], { direction: calls === 1 ? 'tail' : 'after' })
   } })
+  t.after(model.dispose)
   feed.live(3, answer('late'))
   await flush()
   assert.equal(calls, 3)
-  assert.equal(state().session.error?.code, 'oa:error.unavailable')
+  assert.equal(state().timeline.error?.code, 'oa:error.unavailable')
   assert.deepEqual(state().timeline.cursor, cursor(0))
   assert.deepEqual(rows(state()), [])
 })
@@ -263,14 +269,15 @@ test('an initial tail conflicting with buffered live data is rechecked before an
   assert.equal(state().timeline.syncing, false)
 })
 
-test('a persistent epoch conflict stops after one fresh read without accepting the conflicting tail', async () => {
+test('a persistent epoch conflict stops after one fresh read without accepting the conflicting tail', async (t) => {
   const first = Promise.withResolvers<Page>()
   let calls = 0
-  const { feed, state } = await opened({ [methods.fetch]: async () => {
+  const { feed, state, model } = await opened({ [methods.fetch]: async () => {
     if (++calls === 1) return first.promise
     if (calls > 2) throw new BackendError('oa:error.internal')
     return page([entry(1, answer('still old'))])
   } })
+  t.after(model.dispose)
   feed.live(1, answer('new'), 'two')
   await flush()
   first.resolve(page([entry(1, answer('old'))]))
@@ -279,22 +286,23 @@ test('a persistent epoch conflict stops after one fresh read without accepting t
   assert.equal(state().timeline.cursor, null)
   assert.deepEqual(rows(state()), [])
   assert.equal(state().timeline.syncing, false)
-  assert.equal(state().session.error?.code, 'oa:error.unavailable')
-  assert.equal(feed.releases, 1)
+  assert.equal(state().timeline.error?.code, 'oa:error.unavailable')
+  assert.equal(feed.releases, 0)
 })
 
-test('an invalid after cursor and an unchanged tail cannot loop while recovering buffered rows', async () => {
+test('an invalid after cursor and an unchanged tail cannot loop while recovering buffered rows', async (t) => {
   const reads: FetchOptions[] = []
-  const { state, feed } = await opened({ [methods.fetch]: async (_id, options) => {
+  const { state, feed, model } = await opened({ [methods.fetch]: async (_id, options) => {
     reads.push(options!)
     if (reads.length > 4) throw new BackendError('oa:error.internal')
     if (options!.direction === 'after') return page([], { direction: 'after', staleCursor: true })
     return page([entry(1, prompt('one'))])
   } })
+  t.after(model.dispose)
   feed.live(3, answer('gap'))
   await flush()
   assert.deepEqual(reads, [tail, after(1), tail, after(1)])
-  assert.equal(state().session.error?.code, 'oa:error.unavailable')
+  assert.equal(state().timeline.error?.code, 'oa:error.unavailable')
   assert.deepEqual(rows(state()).map(r => r.item), [prompt('one')])
   assert.equal(state().timeline.syncing, false)
 })
@@ -454,4 +462,51 @@ test('five hundred reverse-ordered events before the first page arrive without a
   assert.equal(state().timeline.live.length, 500)
   assert.deepEqual(state().timeline.cursor, cursor(500))
   assert.deepEqual(rows(state()).map(row => row.item), [answer(Array.from({ length: 500 }, (_, i) => (i + 1) + ' ').join(''))])
+})
+
+test('catch-up failure only retries history while a send and a plan are in flight', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const receipt = Promise.withResolvers<import('@openatelier/contracts-backend').AgentMessageReceipt>()
+  const failure = { name: 'HistoryError', message: '原始错误', code: 'BUSY', information: { transient: true } }
+  let reads = 0
+  const sent: string[] = []
+  const { feed, state, model, feeds } = await opened({
+    [methods.send]: async (_, text) => { sent.push(text); return receipt.promise },
+    [methods.fetch]: async () => {
+      if (++reads === 1) return page([entry(1, prompt('start'))])
+      if (reads === 2) throw failure
+      return page([entry(2, answer('甲'))], { direction: 'after' })
+    },
+  })
+  t.after(model.dispose)
+  const plan = { id: 'p', kind: 'plan', provider: 'codex', name: 'Plan' } as const
+  feed.event({ type: 'permission_requested', provider: 'codex', request: plan })
+  await flush()
+  model.commands.composer.setText('only once')
+  const sending = model.commands.composer.send()
+  const before = state()
+  feed.live(3, answer('乙'))
+  await flush()
+  assert.equal(state().session, before.session)
+  assert.equal(state().session.connection, 'oa:ready')
+  assert.equal(state().composer, before.composer)
+  assert.equal(state().composer.sending, true)
+  assert.equal(state().composer.text, '')
+  assert.equal(state().requests, before.requests)
+  assert.deepEqual(state().timeline.error, failure)
+  assert.equal(feed.releases, 0)
+  const response = { messageId: 'sent' }
+  receipt.resolve(response)
+  await sending
+  assert.equal(state().composer.receipt, response)
+  model.commands.composer.setText('second')
+  await model.commands.composer.send()
+  assert.deepEqual(sent, ['only once', 'second'])
+  assert.equal(reads, 2)
+  t.mock.timers.tick(1500)
+  await flush()
+  assert.equal(reads, 3)
+  assert.equal(feeds.length, 1)
+  assert.equal(state().timeline.error, null)
+  assert.deepEqual(rows(state()).map(row => row.item), [prompt('start'), answer('甲乙')])
 })

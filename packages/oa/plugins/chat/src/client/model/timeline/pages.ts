@@ -1,9 +1,9 @@
-import { BackendError, methods } from '@openatelier/contracts-backend'
+import { BackendError, methods, remoteError } from '@openatelier/contracts-backend'
 import type { Args, Backend, FetchAgentTimelinePayload as Page } from '@openatelier/contracts-backend'
 import type { LiveItem, TimelineState } from '../types.ts'
 
 type FetchOptions = NonNullable<Args<typeof methods.fetch>[1]>
-type Window = Pick<TimelineState, 'pages' | 'live' | 'cursor' | 'syncing'>
+type Window = Pick<TimelineState, 'pages' | 'live' | 'cursor' | 'syncing' | 'error'>
 export const pageOptions = { projection: 'projected', wholeTurns: true, limit: 40 } as const
 
 function covered(page: Page, seq: number) {
@@ -26,12 +26,13 @@ export class Timeline {
   private readonly agentId: string
   private readonly backend: Backend
   private readonly publish: (window: Window, page?: Page) => void
-  private readonly fail: (error: unknown) => void
+  private retryTimer?: ReturnType<typeof setTimeout>
+  private error: Window['error'] = null
   private readonly retired: Set<string>
   private readonly rewinds: Map<string, number>
 
   constructor(agentId: string, backend: Backend, initial: Window, retired: Set<string>, rewinds: Map<string, number>,
-    publish: (window: Window, page?: Page) => void, fail: (error: unknown) => void) {
+    publish: (window: Window, page?: Page) => void) {
     this.agentId = agentId
     this.backend = backend
     this.pages = initial.pages
@@ -41,10 +42,10 @@ export class Timeline {
     this.retired = retired
     this.rewinds = rewinds
     this.publish = publish
-    this.fail = fail
   }
 
   clear() {
+    clearTimeout(this.retryTimer)
     this.ticket = undefined
     this.buffer.clear()
   }
@@ -66,6 +67,7 @@ export class Timeline {
     this.live = []
     this.epoch = epoch
     this.position = null
+    this.error = null
     this.retry = this.recheckingTail = false
   }
 
@@ -122,10 +124,11 @@ export class Timeline {
   }
 
   private emit(page?: Page) {
-    this.publish({ pages: this.pages, live: this.live, cursor: this.position, syncing: !!this.ticket }, page)
+    this.publish({ pages: this.pages, live: this.live, cursor: this.position, syncing: !!this.ticket, error: this.error }, page)
   }
 
   private read() {
+    clearTimeout(this.retryTimer)
     const options: FetchOptions = this.position
       ? { ...pageOptions, direction: 'after', cursor: this.position }
       : { ...pageOptions, direction: 'tail' }
@@ -138,7 +141,12 @@ export class Timeline {
       const page = await this.backend[methods.fetch](this.agentId, options)
       if (this.ticket === options) this.accept(options, page)
     } catch (error) {
-      if (this.ticket === options) this.fail(error)
+      if (this.ticket !== options) return
+      this.ticket = undefined
+      this.error = remoteError(error)
+      this.retry = this.recheckingTail = false
+      this.retryTimer = setTimeout(() => this.resume(), 1500)
+      this.emit()
     }
   }
 
@@ -151,6 +159,7 @@ export class Timeline {
   }
 
   private finish(page?: Page) {
+    this.error = null
     if (page?.hasNewer || this.buffer.size) {
       if (!page && this.retry) throw new BackendError('oa:error.unavailable')
       this.retry = !page

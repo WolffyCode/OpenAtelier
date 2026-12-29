@@ -171,7 +171,7 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
   }
 
   return {
-    reconcile, commands: { refresh }, connect, created, fail, snapshot, settle,
+    reconcile, commands: { refresh }, connect, created, snapshot, settle,
     backend: () => read().session.connection === 'oa:ready' ? source?.client : undefined,
     reportConnectionFailure(error: NonNullable<SessionState['error']>) {
       if (!disposed && !source) write({ connection: 'oa:offline', error })

@@ -3,9 +3,9 @@ import type { AgentSnapshotPayload, AgentStreamEvent } from '@openatelier/contra
 import type { ChatPart } from '../types.ts'
 import { Timeline, pageOptions } from './pages.ts'
 
-export function timeline(fail: (reason: unknown) => void, recover: (agent: AgentSnapshotPayload) => void): ChatPart<'timeline'> {
+export function timeline(recover: (agent: AgentSnapshotPayload) => void): ChatPart<'timeline'> {
   return {
-    initial: { pages: [], live: [], cursor: null, syncing: false, running: false, turn: null,
+    initial: { pages: [], live: [], cursor: null, syncing: false, error: null, running: false, turn: null,
       older: { loading: false, error: null } },
     start({ read, write, backend }) {
       let observation: Timeline | undefined
@@ -57,7 +57,7 @@ export function timeline(fail: (reason: unknown) => void, recover: (agent: Agent
             olderTicket++
             write({ ...window, older: { loading: false, error: null } })
           } else write(window)
-        }, fail)
+        })
         observation.resume(current)
       }
 
@@ -65,7 +65,7 @@ export function timeline(fail: (reason: unknown) => void, recover: (agent: Agent
         olderTicket++
         observation?.clear()
         observation = undefined
-        write({ syncing: false, older: { loading: false, error: null } })
+        write({ syncing: false, error: null, older: { loading: false, error: null } })
       }
 
       async function loadOlder() {

@@ -29,6 +29,7 @@ export interface TimelineState {
   live: readonly LiveItem[]
   cursor: FetchAgentTimelineCursor | null
   syncing: boolean
+  error: RemoteError | null
   running: boolean
   turn: AgentStreamEvent | null
   turnId?: string

@@ -5,7 +5,7 @@ export function notice(model: ChatModel, reconnect: () => void) {
   const root = element('div', 'notice')
   root.setAttribute('role', 'status')
   let previous = ''
-  function update({ session, requests, choices, composer }: ChatState, decision: string) {
+  function update({ session, requests, choices, composer, timeline }: ChatState, decision: string) {
     const online = session.connection === 'oa:ready'
     const request = requests.pending[0]
     const failure = request && requests.failures[request.id]
@@ -24,7 +24,7 @@ export function notice(model: ChatModel, reconnect: () => void) {
       text = choices.error?.message ?? '提供方暂不可用'
       retry = () => { void model.commands.choices.refreshProviders() }
     }
-    const message = [decision, text, composer.unsent].filter(Boolean).join('\n')
+    const message = [decision, text, composer.unsent, timeline.error?.message].filter(Boolean).join('\n')
     const key = JSON.stringify([message, online, !!retry, composer.unsent])
     if (key === previous) return
     previous = key

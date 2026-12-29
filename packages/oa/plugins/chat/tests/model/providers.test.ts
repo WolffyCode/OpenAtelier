@@ -157,7 +157,7 @@ test('a foreign agent ID cannot initiate a follow-up read or advance the saved c
   await model.connect(f.backend)
   f.feeds[0]!.snapshot()
   await flush()
-  assert.equal(model.getSnapshot().session.error?.code, 'oa:error.forbidden')
+  assert.equal(model.getSnapshot().timeline.error?.code, 'oa:error.forbidden')
   assert.equal(model.getSnapshot().timeline.cursor, null)
   assert.equal(reads, 1)
   await model.dispose()
