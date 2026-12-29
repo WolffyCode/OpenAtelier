@@ -1,6 +1,6 @@
 import { pluginIcon, type PluginRecord } from '@openatelier/contracts-plugin'
 import { element as el, icon, menu, toast } from '@openatelier/frontend-ui-base'
-import { category, description, filtered, visiblePlugins, verbs, type PluginTab, type Selection } from './plugin-settings.ts'
+import { category, description, filtered, pluginSource, visiblePlugins, verbs, type PluginTab, type Selection } from './plugin-settings.ts'
 import { chooseFiles, collectFiles } from './plugin-import.ts'
 import { pluginConfirmation, pluginDetail } from './plugin-detail.ts'
 import { blocked, pluginButton, pluginTint, problem, retryButton, tile, toggle, type PluginControls } from './plugin-parts.ts'
@@ -37,7 +37,7 @@ function pluginCard(item: PluginRecord, tab: PluginTab, open: () => void, contro
     mark.classList.add('oa-market-overlapping')
     const text = el('div', 'oa-market-text', title, about)
     const meta = el('div', 'oa-market-meta', el('span', 'oa-market-author', el('span', '',
-      manifest.author ?? (item.kind === 'official' ? '随应用提供' : '本机插件目录'))))
+      manifest.author ?? pluginSource(item))))
     const action = el('span', 'oa-market-main')
     if (item.state === 'available') {
       const install = pluginButton('安装', open)
@@ -128,7 +128,7 @@ export function gallery(host: Host, first: PluginTab) {
   const results = el('div')
   const page = el('div', 'oa-market-page', bar, message, finder, chips, results)
   page.dataset.oaPluginSettings = ''
-  const foot = el('footer', 'oa-market-foot', el('span', '', '来源：本机插件目录 · data/plugins/'))
+  const foot = el('footer', 'oa-market-foot', el('span', '', '本机已安装插件和本机插件目录 · data/plugins/'))
   foot.title = '将插件清单和已核对的文件放在当前应用数据目录的 plugins 子目录中，再点刷新。'
   main.append(foot)
   content.append(page)
@@ -145,7 +145,7 @@ export function gallery(host: Host, first: PluginTab) {
         if (local) switchTab('installed')
         if (request.job === 'uninstall') {
           close()
-          toast('插件已卸载，本机来源已保留')
+          toast('插件已卸载，原始文件已保留')
         } else if (request.job === 'install') toast('插件已安装，启用后生效')
       })
     },
@@ -169,7 +169,7 @@ export function gallery(host: Host, first: PluginTab) {
   }
   function drawDetail() {
     if (selection) {
-      if (model.catalog?.revision !== selection.revision || !model.available) {
+      if (model.catalog?.revision !== selection.revision || model.readOnly || !model.available) {
         close()
         toast('插件目录已改变，请重新核对本机文件')
         return
@@ -190,7 +190,7 @@ export function gallery(host: Host, first: PluginTab) {
     const preserve = draft && draft.defaultValue === String(item.priority) && !model.pending && !question
     const focus = prior instanceof HTMLElement ? prior.getAttribute('aria-label') : undefined
     overlay?.remove()
-    if (question && (question.revision !== model.catalog.revision || question.digest !== item.digest)) {
+    if (question && (model.readOnly || question.revision !== model.catalog.revision || question.digest !== item.digest)) {
       question = undefined
       toast('插件目录已改变，请重新核对')
     }
@@ -285,7 +285,7 @@ export function gallery(host: Host, first: PluginTab) {
       results.append(root)
     }
     const empty = !input.value.trim() && !all.some(entry => entry.kind === 'user') && filter !== 'official'
-    if (installed && empty) {
+    if (installed && empty && !model.readOnly) {
       const market = pluginButton('去插件市场', () => switchTab('market'))
       market.dataset.primary = ''
       const none = el('div', 'oa-gallery-nothing', icon('lucide/puzzle', 28), el('b', '', '还没装用户插件'), market)
@@ -339,7 +339,7 @@ export function gallery(host: Host, first: PluginTab) {
     const minutes = Math.floor((Date.now() - (model.checkedAt ?? Date.now())) / 60_000)
     if (reading) checked.textContent = '正在核对…'
     else if (model.checking) checked.textContent = '正在查…'
-    else if (!model.checkedAt || !model.available) checked.textContent = ''
+    else if (!model.checkedAt || !model.available || model.catalog?.settingsIssue) checked.textContent = ''
     else if (!minutes) checked.textContent = '刚刚查过'
     else checked.textContent = minutes < 60 ? minutes + ' 分钟前查过' : Math.floor(minutes / 60) + ' 小时前查过'
   }
@@ -359,6 +359,7 @@ export function gallery(host: Host, first: PluginTab) {
     refresh.disabled = reading || model.checking || !!model.pending
     add.disabled = reading || blocked(controls)
     message.textContent = model.error || (!model.catalog ? '正在读取本机插件目录…' : '')
+    message.dataset.tone = model.catalog?.settingsIssue === 'source' ? 'warn' : 'bad'
     message.hidden = !message.textContent
     checkedWords()
     drawGrid()

@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BackendError, PluginFeed, type PluginManagement } from '@openatelier/contracts-backend'
+import { BackendError, PluginFeed, type ManagementCatalog, type PluginManagement } from '@openatelier/contracts-backend'
 import { apiIds, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import { collectFiles } from '../src/plugin-import.ts'
-import { affectedPlugins, PluginSettings, visiblePlugins, filtered, inputFor, offeredModes } from '../src/plugin-settings.ts'
+import { affectedPlugins, pluginSource, PluginSettings, visiblePlugins, filtered, inputFor, offeredModes } from '../src/plugin-settings.ts'
 
 function sample(kind: PluginRecord['kind'], id: string, state: PluginRecord['state']): PluginRecord {
   return {
@@ -21,6 +21,9 @@ const catalog: PluginCatalog = { revision: 4, apis: [], preferences: {}, plugins
 test('the two tabs filter the same complete catalogue and never include protected entries', () => {
   const installed = visiblePlugins(catalog, 'installed')
   assert.deepEqual(installed, [broken, chat])
+  assert.equal(pluginSource(broken), '已授权的本机副本')
+  assert.equal(pluginSource(candidate), '本机插件目录')
+  assert.equal(pluginSource(chat), '随应用提供')
   const market = visiblePlugins(catalog, 'market')
   assert.deepEqual(market, [broken, candidate, chat])
   assert.deepEqual(filtered(market, '说明 ＴＥＳＴ', 'user'), [candidate])
@@ -166,6 +169,36 @@ test('local installation requires the reviewed snapshot, item and current catalo
   stream.push({ ...current, revision: current.revision + 1 })
   await tick()
   assert.equal(await model.apply(event, candidate, { job: 'install', selection }), false)
+  assert.equal(calls.length, 1)
+  model.dispose()
+})
+
+test('a missing source preserves the write receipt, a broken registry blocks all edits without pretending the user has logged out', async () => {
+  const stream = new PluginFeed<ManagementCatalog>(() => {})
+  const calls: unknown[][] = []
+  const model = new PluginSettings({
+    changes: () => stream, catalog: async () => catalog, inspect: async () => candidate,
+    async apply(...args) {
+      calls.push(args)
+      return { ...catalog, revision: 5, settingsIssue: 'source' }
+    },
+  })
+  await model.refresh()
+  const event = new Event('click')
+  assert.equal(await model.apply(event, chat, { job: 'disable' }), true)
+  assert.equal(model.catalog?.revision, 5)
+  assert.equal(model.available, true)
+  assert.equal(model.readOnly, false)
+  assert.match(model.error, /本机插件目录/)
+  assert.doesNotMatch(model.error, /重试|登录|未完成/)
+  await model.inspect({})
+  stream.push({ ...catalog, revision: 6, settingsIssue: 'registry' })
+  await tick()
+  assert.equal(model.readOnly, true)
+  assert.equal(model.available, true)
+  assert.match(model.error, /授权记录/)
+  await assert.rejects(model.inspect({}), /授权记录/)
+  assert.equal(await model.apply(event, chat, { job: 'disable' }), false)
   assert.equal(calls.length, 1)
   model.dispose()
 })

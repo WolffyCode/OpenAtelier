@@ -1,4 +1,4 @@
-import { publicError, type PluginManagement, type PluginStream } from '@openatelier/contracts-backend'
+import { publicError, type ManagementCatalog, type PluginManagement, type PluginStream } from '@openatelier/contracts-backend'
 import { apiIds, isOpenPoint, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 
 export type Selection = {
@@ -80,6 +80,11 @@ export function description(plugin: PluginRecord) {
   return abilities.join('、') || manifest.id
 }
 
+export function pluginSource(plugin: PluginRecord) {
+  if (plugin.kind === 'official') return '随应用提供'
+  return plugin.state === 'available' ? '本机插件目录' : '已授权的本机副本'
+}
+
 export function category(plugin: PluginRecord) {
   return plugin.manifest.category ?? (plugin.kind === 'official' ? '官方插件' : '用户插件')
 }
@@ -141,11 +146,11 @@ export function inputFor(catalog: PluginCatalog, item: PluginRecord, request: Re
 export class PluginSettings {
   private readonly service: PluginManagement
   private readonly listeners = new Set<() => void>()
-  private feed?: PluginStream<PluginCatalog>
+  private feed?: PluginStream<ManagementCatalog>
   private generation = 0
   private reads = 0
   private ended = false
-  private source?: PluginCatalog
+  private source?: ManagementCatalog
   private working?: { id: string; job: Job }
   private reading = false
   private online = false
@@ -164,7 +169,13 @@ export class PluginSettings {
   get pending() { return this.working }
   get checking() { return this.reading }
   get available() { return this.online }
-  get error() { return this.message }
+  get readOnly() { return this.source?.settingsIssue === 'registry' }
+  get error() {
+    if (this.message) return this.message
+    if (this.readOnly) return '插件授权记录不可用，已暂停所有变更。请检查数据目录中的授权记录并重启后端服务。'
+    if (this.source?.settingsIssue === 'source') return '无法读取本机插件目录。仍可管理已安装插件，也可以点“添加”选择文件。请检查目录和权限后刷新。'
+    return ''
+  }
   get checkedAt() { return this.at }
 
   private changed() {
@@ -172,7 +183,7 @@ export class PluginSettings {
     for (const update of this.listeners) update()
   }
 
-  private accept(catalog: PluginCatalog) {
+  private accept(catalog: ManagementCatalog) {
     if (this.source && catalog.revision < this.source.revision) return
     this.source = catalog
     this.online = true
@@ -225,17 +236,18 @@ export class PluginSettings {
 
   async inspect(bundle: Record<string, string>): Promise<Selection> {
     const revision = this.source?.revision
+    if (this.readOnly) throw new Error(this.error)
     if (!this.online || this.ended || revision === undefined) throw new Error('管理连接已断开，请刷新。')
     let item
     try { item = await this.service.inspect(bundle) }
     catch (error) { throw new Error(failure(error)) }
-    if (this.ended || !this.online || this.source?.revision !== revision) throw new Error('插件目录已改变，请重新选择文件。')
+    if (this.ended || this.readOnly || !this.online || this.source?.revision !== revision) throw new Error('插件目录已改变，请重新选择文件。')
     if (item.kind !== 'user' || item.state !== 'available' || !item.digest) throw new Error('无法核对本机插件，请检查文件。')
     return { item, bundle, revision }
   }
 
   async apply(event: Event, item: PluginRecord, request: Request) {
-    if (this.ended || !this.source || this.working || this.reading || !this.online) return false
+    if (this.ended || this.readOnly || !this.source || this.working || this.reading || !this.online) return false
     const input = inputFor(this.source, item, request)
     if (!input) {
       this.message = '插件状态已改变，请重新核对。'

@@ -41,7 +41,7 @@ export function problem(controls: PluginControls, item: PluginRecord) {
 }
 
 export function blocked(controls: PluginControls) {
-  return !controls.model.available || !!controls.model.pending || controls.model.checking
+  return controls.model.readOnly || !controls.model.available || !!controls.model.pending || controls.model.checking
 }
 
 export function toggle(controls: PluginControls, item: PluginRecord) {

@@ -1,6 +1,6 @@
 import { type PluginRecord } from '@openatelier/contracts-plugin'
 import { element as el, icon } from '@openatelier/frontend-ui-base'
-import { affectedPlugins, description, offeredModes, permissionLabel, verbs } from './plugin-settings.ts'
+import { affectedPlugins, description, pluginSource, offeredModes, permissionLabel, verbs } from './plugin-settings.ts'
 import { blocked, pluginButton, pluginTint, problem, retryButton, tile, toggle, type PluginControls } from './plugin-parts.ts'
 
 function list(title: string, values: string[]) {
@@ -40,7 +40,7 @@ function details(item: PluginRecord, expanded: boolean, change: (next: boolean) 
   const api = manifest.apis.map(entry => entry.summary + ' · ' + entry.id + (entry.command ? ' · oa ' + entry.command.join(' ') : ''))
   const grants = item.grants ?? manifest.permissions
   const permissions = grants.map(p => permissionLabel(p) + ' · ' + p)
-  const sources = el('div', 'oa-market-source', el('b', '', item.kind === 'official' ? '随应用提供' : '本机插件目录'))
+  const sources = el('div', 'oa-market-source', el('b', '', pluginSource(item)))
   if (manifest.author) sources.append(el('span', '', manifest.author))
   if (manifest.requires?.length) sources.append(el('p', '', '依赖插件　' + manifest.requires.join('、')))
   sources.append(identity(item))
