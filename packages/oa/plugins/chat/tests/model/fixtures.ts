@@ -1,21 +1,24 @@
 /** Deterministic backend data and a manually driven observation for model tests. */
 import { methods, parseClientFrame } from '@openatelier/contracts-backend'
 import type {
-  AgentSnapshotPayload, AgentStreamMessage, AgentTimelineItem, Backend, Bootstrap, CreateInput,
-  FetchAgentTimelinePayload as Page, FetchOptions, TimelineItem, TimelineWatch, WatchOptions,
+  AgentSnapshotPayload, AgentStreamMessage, AgentTimelineItem, Backend, Bootstrap, Args, ProviderSnapshot,
+  FetchAgentTimelinePayload as Page, TimelineItem, TimelineWatch,
 } from '@openatelier/contracts-backend'
-import { createChatModel } from '../../src/client/model/index.ts'
+import { createChatModel, type CreateInput, type ChatState } from '../../src/client/model/index.ts'
 
-import { agent, id, page, target, timestamp } from './entries.ts'
+import { displayRows } from '../../src/client/views/thread/rows.ts'
+import { agent, page, target, timestamp } from './entries.ts'
 export { agent, answer, entry, id, page, prompt, target } from './entries.ts'
 
 export const bootstrap: Bootstrap = {
   instanceId: target.instanceId, workspace: { id: target.workspaceId, cwd: agent.cwd }, status: 'oa:ready',
-  providers: [
-    { id: 'codex', family: 'codex', available: true, model: null },
-    { id: 'claude', family: 'claude', available: true, model: null },
-  ],
 }
+export const providers: ProviderSnapshot = { requestId: 'catalog', generatedAt: timestamp,
+  entries: [ { provider: 'codex', enabled: true, status: 'ready' }, { provider: 'claude', enabled: true, status: 'ready' } ],
+}
+export type FetchOptions = NonNullable<Args<typeof methods.fetch>[1]>
+type WatchOptions = Args<typeof methods.watch>[1]
+export function rows({ timeline }: ChatState) { return displayRows(timeline.pages, timeline.live) }
 
 export const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -49,13 +52,13 @@ export class Feed implements TimelineWatch {
   }
 
   snapshot(current?: AgentSnapshotPayload) {
-    this.push({ kind: 'oa:snapshot', value: {
+    this.push({ kind: 'snapshot', value: {
       agentIds: [this.agentId], subscriptionId: 'native', requestId: 'watch', agents: current && { [this.agentId]: current },
     } })
   }
 
   event(event: AgentStreamMessage['payload']['event'], seq?: number, epoch = 'one') {
-    this.push({ kind: 'oa:update', value: { type: 'agent_stream', payload: {
+    this.push({ kind: 'update', value: { type: 'agent_stream', payload: {
       agentId: this.agentId, event, seq, epoch, timestamp,
     } } })
   }
@@ -74,33 +77,35 @@ export function fixture(overrides: Partial<Backend> = {}) {
   const watches: (WatchOptions | undefined)[] = []
   const feeds: Feed[] = []
   const backend: Backend = {
-    [methods.history]: async () => ({ agents: [] }),
+    [methods.history]: async () => { throw new Error('Unexpected history') },
+    [methods.list]: async () => { throw new Error('Unexpected list') },
+    [methods.providers]: async () => providers,
     [methods.loadLayout]: async () => { throw new Error('Unexpected read') },
     [methods.saveLayout]: async () => { throw new Error('Unexpected write') },
     [methods.bootstrap]: async () => { calls.push('bootstrap'); return bootstrap },
-    [methods.get]: async ({ agentId }) => { calls.push('get'); return { agent: { ...agent, id: agentId }, project: null } },
+    [methods.get]: async (input) => { calls.push('get'); return { agent: { ...agent, id: typeof input === 'string' ? input : input.agentId }, project: null } },
     [methods.create]: async (input) => {
       parseClientFrame({ type: 'oa:call', method: methods.create, requestId: 'create', args: [input] })
       creates.push(input)
-      return { ...agent, id: input.agentId, provider: input.provider, status: 'running' }
+      return { ...agent, id: crypto.randomUUID(), provider: input.provider!, status: 'running' }
     },
     [methods.send]: async (...args) => {
       parseClientFrame({ type: 'oa:call', method: methods.send, requestId: 'send', args })
       sends.push(args)
-      return { messageId: args[2].messageId, deliveryStatus: 'queued', guidance: 'wait' }
+      return { messageId: args[2]!.messageId, deliveryStatus: 'queued', guidance: 'wait' }
     },
     [methods.cancel]: async (agentId) => { calls.push('cancel/' + agentId) },
     [methods.watch]: ([agentId], options) => {
       calls.push('watch')
       watches.push(options)
-      const feed = new Feed(agentId)
+      const feed = new Feed(agentId!)
       feeds.push(feed)
       return feed
     },
     [methods.fetch]: async (agentId, options) => {
       calls.push('fetch')
-      reads.push(options)
-      return page([], { agentId, direction: options.direction })
+      reads.push(options!)
+      return page([], { agentId, direction: options!.direction! })
     },
     [methods.respond]: async (...args) => {
       decisions.push(args)

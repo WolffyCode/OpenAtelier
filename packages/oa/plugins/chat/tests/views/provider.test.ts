@@ -1,32 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { Bootstrap } from '@openatelier/contracts-backend'
-import { providerDisplay, providerName } from '../../src/client/views/composer.ts'
+import { createChatModel } from '../../src/client/model/index.ts'
+import { providerDisplay, providerName } from '../../src/client/views/pickers/provider.ts'
+import { agent, providers } from '../model/fixtures.ts'
 
-const bootstrap: Bootstrap = {
-  instanceId: 'test', status: 'oa:ready', workspace: { id: 'lab', cwd: '/lab' },
-  providers: [
-    { id: 'codex-example', family: 'claude', model: 'alpha-v2[long]', available: true },
-    { id: 'codex-example-b', family: 'codex', model: 'beta/3.1', available: true },
-  ],
+const entries = [
+  { provider: 'codex-example', label: 'Claude example', model: 'alpha-v2[long]' },
+  { provider: 'codex-example-b', label: 'Codex example', model: 'beta/3.1' },
+].map(({ provider, label, model }) => ({ provider, label, enabled: true, status: 'ready' as const,
+  models: [{ id: model, label: model, provider }] }))
+const initial = createChatModel().getSnapshot()
+function draft(provider?: string) {
+  return { ...initial, choices: { ...initial.choices, providers: { ...providers, entries }, draft: { provider } } }
 }
 
-test('catalog keys select exactly one family and keep the configured model verbatim', () => {
-  const draft = { bootstrap, agent: null, provider: 'codex-example' }
-  assert.deepEqual(providerDisplay(draft), { id: 'codex-example', family: 'claude', model: 'alpha-v2[long]' })
-  assert.equal(providerName(bootstrap.providers[0]!), 'codex-example (claude)')
-  assert.deepEqual(providerDisplay({ ...draft, provider: 'codex-example-b' }),
-    { id: 'codex-example-b', family: 'codex', model: 'beta/3.1' })
-  for (const provider of ['codex', 'codex-exam', null]) {
-    assert.equal(providerDisplay({ ...draft, provider }), undefined)
+test('catalog keys select the exact native label and default model without inferring an adapter', () => {
+  assert.deepEqual(providerDisplay(draft('codex-example')),
+    { provider: 'codex-example', name: 'Claude example', model: 'alpha-v2[long]' })
+  assert.equal(providerName(entries[0]!), 'Claude example')
+  const second = { provider: 'codex-example-b', name: 'Codex example', model: 'beta/3.1' }
+  assert.deepEqual(providerDisplay(draft(second.provider)), second)
+  for (const provider of ['codex', 'codex-exam']) {
+    assert.deepEqual(providerDisplay(draft(provider)), { provider, name: provider, model: null })
   }
-  assert.equal(providerDisplay({ ...draft, agent: { provider: 'codex-example-b', model: 'beta/3.1' } }), undefined)
+  assert.equal(providerDisplay(draft()), undefined)
+  assert.deepEqual(providerDisplay({ ...draft('codex-example'), session: { ...initial.session,
+    agent: { ...agent, provider: second.provider, model: second.model } } }), second)
 })
 
 test('a native selection can have no known model until the agent reports one', () => {
-  const catalog: Bootstrap = { ...bootstrap, providers: [{ id: 'codex', family: 'codex', model: null, available: true }] }
-  const draft = { bootstrap: catalog, agent: null, provider: 'codex' }
-  assert.equal(providerDisplay(draft)?.model, null)
-  assert.equal(providerName(catalog.providers[0]!), 'codex')
-  assert.equal(providerDisplay({ ...draft, agent: { provider: 'codex', model: 'runner[fast]' } })?.model, 'runner[fast]')
+  const state = draft('codex')
+  assert.equal(providerDisplay(state)?.model, null)
+  assert.equal(providerName(providers.entries[0]!), 'codex')
+  assert.equal(providerDisplay({ ...state, session: { ...state.session, agent: { ...agent, model: 'runner[fast]' } } })?.model,
+    'runner[fast]')
 })

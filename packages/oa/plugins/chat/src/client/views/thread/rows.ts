@@ -1,7 +1,7 @@
 /** Merge native timeline projections by source coverage and live fragments by turn. */
-import type { AgentStreamMessage, AgentTimelineItem, FetchAgentTimelinePayload as Page, SessionOutboundMessage } from '@openatelier/contracts-backend'
+import type { AgentStreamMessage, AgentTimelineItem, FetchAgentTimelinePayload as Page } from '@openatelier/contracts-backend'
+import type { LiveItem } from '../../model/types.ts'
 
-export type LiveItem = AgentStreamMessage | Extract<SessionOutboundMessage, { type: 'agent.timeline.rewind' }>
 type Entry = Page['entries'][number]
 export type ChatRow = Entry & { id: string }
 
