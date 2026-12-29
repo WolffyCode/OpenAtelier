@@ -35,6 +35,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   const badge = element('div','sizeBadge')
   const marker = element('div','tabInsert')
   const ghost = element('div','ghost')
+  // Carries the cursor of a pan. Setting it on the cards instead restyles every element in them on the first move.
+  const shield = element('div','panShield')
   let blockClick = false
   let hints = 0
   let wheelHints = 0
@@ -79,7 +81,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     drag = undefined
     const source = frame(active.card?.id)
     const old = source && screenBoxOf(source)
-    stage.removeAttribute('data-panning')
+    shield.remove()
     stage.removeAttribute('data-arranging')
     source?.removeAttribute('data-dragging')
     source?.removeAttribute('data-merge-source')
@@ -188,7 +190,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     const card = active.card
     if (active.pan) {
       const { x,y,zoom } = g.camera
-      stage.dataset.panning = ''
+      if (!shield.isConnected) stage.append(shield)
       active.camera = cameraInExtent({ x:x-dx/zoom, y:y-dy/zoom, zoom },g.extent,g.box)
       preview(active.camera)
       overlay.follow(current(),owner.geo())
@@ -303,10 +305,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   window.addEventListener('pointercancel',cancel,{ signal })
   window.addEventListener('blur',cancel,{ signal })
   window.addEventListener('keyup',(event) => {
-    if (!event.shiftKey || !(event.metaKey || event.ctrlKey)) {
-      stage.removeAttribute('data-chord-held')
-      if (drag?.pan) endPan()
-    }
+    const isChordHeld = event.shiftKey && (event.metaKey || event.ctrlKey)
+    if (drag?.pan && !isChordHeld) endPan()
   },{ signal })
   function endPan() {
     const camera = drag?.camera
@@ -315,7 +315,6 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   }
   window.addEventListener('keydown',(event) => {
     if (event.key === 'Escape' && cancel()) { event.stopPropagation(); event.preventDefault() }
-    if (event.shiftKey && (event.metaKey || event.ctrlKey)) stage.dataset.chordHeld = ''
   },{ capture:true,signal })
   stage.addEventListener('click',(event) => {
     if (blockClick) { event.stopPropagation(); event.preventDefault(); blockClick = false }
