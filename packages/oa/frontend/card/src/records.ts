@@ -1,7 +1,7 @@
 /** A tab is a view of a target. Its identity survives a change of card or position. */
 export interface TabRecord {
   id: string
-  kind: 'oa:grid' | 'oa:chat'
+  kind: 'oa:grid' | 'oa:chat' | `oa:user.${string}`
   name?: string
   target?: { instanceId: string; workspaceId: string; agentId: string } | undefined
   draft?: string | undefined

@@ -5,8 +5,8 @@ import { LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import { PageConnection } from './connection.ts'
 import { address, restore } from './navigation.ts'
-import { chatTile, childLink } from '@openatelier/plugin-chat/views'
-import { Sessions } from './sessions.ts'
+import { chatPlugin } from '@openatelier/plugin-chat/plugin'
+import { createPluginHost } from '@openatelier/frontend-plugin-kernel'
 
 function explanation(code: PublicError['code']) {
   switch (code) {
@@ -24,7 +24,6 @@ function explanation(code: PublicError['code']) {
 export function openPage(root: HTMLElement, opening: Promise<BackendConnection>) {
   const release = installStyle(shellStyles)
   const connection = new PageConnection()
-  let session: BackendConnection | undefined
   let writer: LayoutWriter | undefined
   let shell: ReturnType<typeof mountShell> | undefined
   let generation = 0
@@ -38,10 +37,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
   const banner = el('div', 'oa-loading', dots, message, retry)
   banner.setAttribute('role', 'status')
   root.append(banner)
-  const chats = new Sessions(connection, {
-    patch: (ids, patch) => shell?.patch(ids, patch),
-    status: (ids, title, status) => shell?.status(ids, title, status),
-  })
+  const plugins = createPluginHost(connection, [chatPlugin])
 
   function failed(error: unknown) {
     if (closed) return
@@ -74,26 +70,20 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
       shell = mountShell(root, {
         layout: doc, scope: { instanceId, workspaceId },
         change: next => writer?.enqueue(next), navigate,
-        chat: {
-          mount: (body, tab, events) => chats.mount(body, tab, events),
-          tiles: [chatTile],
-          links: tab => tab.kind === chatTile.kind ? [childLink] : [],
-          openChild: (parent, child) => chats.openChild(parent, child),
-          reconcile: tabs => chats.reconcile(tabs),
-          history: () => session?.backend[methods.history]() ?? Promise.reject(new BackendError('oa:error.offline')),
-        },
+        plugins,
       })
       loading = false
       pop()
     }
+    void plugins.connect(client.plugins)
     banner.className = 'oa-disconnect'
     banner.hidden = true
   }
 
   connection.onConnection = (client, failure) => {
     const ticket = ++generation
-    session = client
     if (!client) {
+      plugins.disconnect()
       writer?.suspend()
       return failed(new BackendError(failure?.code ?? 'oa:error.offline'))
     }
@@ -129,7 +119,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('popstate', pop)
     shell?.dispose()
-    chats.dispose()
+    plugins.dispose()
     writer?.suspend()
     connection.close()
     banner.remove()

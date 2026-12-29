@@ -1,6 +1,6 @@
 export type { CardRecord, TabRecord, LinkRule } from '@openatelier/frontend-card'
 export type { CanvasMode } from './extent.ts'
-export type { CanvasOptions, CanvasRecord, CanvasCommand, CanvasController, ComponentEvents, ComponentView, LinkItem } from './types.ts'
+export type { CanvasOptions, CanvasRecord, CanvasCommand, CanvasController, ComponentEvents, ComponentView, LinkItem, Tile } from './types.ts'
 export { createCanvas, isCanvas } from './records.ts'
 export { mountCanvas } from './stage.ts'
 export { inMode } from './model.ts'

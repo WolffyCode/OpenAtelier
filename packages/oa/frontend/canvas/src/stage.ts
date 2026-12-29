@@ -140,15 +140,15 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     move(goal.to,rect)
   }
 
-  function open(initial: Partial<TabRecord> = {}) {
+  function open(initial: Partial<TabRecord>) {
+    if (!initial.kind) return
     if (initial.id) {
       const match = tabAt(canvas,initial.id)
-      if (match?.tab.kind === 'oa:grid') {
-        commit(patchTab(canvas,initial.id,{ ...initial, kind:'oa:chat' }))
-        return reveal(match.card.id,initial.id)
-      }
+      if (match?.tab.kind !== 'oa:grid') return
+      commit(patchTab(canvas,initial.id,initial))
+      return reveal(match.card.id,initial.id)
     }
-    const tab = newTab({ kind:'oa:chat',...initial })
+    const tab = newTab(initial)
     const active = cardAt(canvas)
     if (active?.maximized) return commit(patchCard(canvas,active.id,withTabs(active,[tab],tab.id)))
     const next = addCard(canvas,geo(),tab,active)
@@ -240,7 +240,14 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   observer.observe(stage)
   draw()
   if (canvas !== options.canvas) options.change(canvas)
-  return { sync, open, command, reveal, zoomTo, status:views.status, chooseFiles:drops.choose, dispose() {
+  function refreshExtensions() {
+    if (signal.aborted) return
+    links.close()
+    controls.dispose()
+    views.clearGrids()
+    draw()
+  }
+  return { sync, refreshExtensions, open, command, reveal, zoomTo, status:views.status, chooseFiles:drops.choose, dispose() {
     if (signal.aborted) return
     life.abort()
     observer.disconnect()

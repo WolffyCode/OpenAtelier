@@ -1,10 +1,9 @@
 /** The socket belongs to the page. All retained models share it. */
 import { BackendError, publicError, type PublicError } from '@openatelier/contracts-backend'
 import { connectBackend, type BackendConnection } from '@openatelier/frontend-backend-client'
-import type { ChatModel } from '@openatelier/plugin-chat/model'
+import type { AttachedModel as Card } from '@openatelier/frontend-plugin-kernel'
 
 const delays = [500, 1500, 4000, 8000]
-type Card = Pick<ChatModel, 'connect' | 'reportConnectionFailure' | 'refresh' | 'refreshProviders' | 'getSnapshot'>
 
 /** A fresh negotiation replaces any outstanding attempt, never an established connection. */
 export class PageConnection {

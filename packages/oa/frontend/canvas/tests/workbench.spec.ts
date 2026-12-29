@@ -144,3 +144,12 @@ describe('component-owned merging', () => {
     expect(dropTargets(transfer(b,right.id,left.id),()=>true,left.id)).toEqual([second.id])
   })
 })
+
+it('retains inactive installed tab identities but never treats a user component as an agent', () => {
+  const canvas = createCanvas('Board')
+  const custom = { ...first, kind: 'oa:user.notes.editor' as const, target: undefined }
+  const card = { id: 'a-card', x: 0, y: 0, w: 400, h: 280, z: 1, selected: custom.id, tabs: [custom] }
+  expect(isCanvas({ ...canvas, cards: [card] })).toBe(true)
+  expect(isCanvas({ ...canvas, cards: [{ ...card, tabs: [{ ...custom, target }] }] })).toBe(false)
+  expect(isCanvas({ ...canvas, cards: [{ ...card, tabs: [{ ...custom, kind: 'oa:core.private' }] }] })).toBe(false)
+})

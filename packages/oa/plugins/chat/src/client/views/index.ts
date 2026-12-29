@@ -1,3 +1,4 @@
+import { chatChildDeclaration, chatTileDeclaration } from '../../manifest.ts'
 import type { ChatModel, ChatState, ChatTarget } from '../model/index.ts'
 import { element } from './elements.ts'
 import { composer } from './composer.ts'
@@ -8,7 +9,7 @@ import { styles } from './styles.ts'
 type Addressable = { target?: ChatTarget | undefined }
 
 export const chatTile = {
-  kind: 'oa:chat', label: '对话', glyph: 'g-chat', color: 'sky',
+  kind: 'oa:chat', label: chatTileDeclaration.label, glyph: chatTileDeclaration.icon, color: 'sky',
   same(present: Addressable, incoming: Addressable) {
     const a = present.target
     const b = incoming.target
@@ -17,7 +18,7 @@ export const chatTile = {
 } as const
 /** Only an independently addressed child agent can open as a conversation. */
 export const childLink = {
-  id: 'oa:chat.subagent', label: '子 agent', icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin',
+  ...chatChildDeclaration, color: 'sky', rule: 'pin',
   accepts: (target: { kind: string }) => target.kind === chatTile.kind,
 } as const
 

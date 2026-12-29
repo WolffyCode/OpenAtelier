@@ -1,6 +1,8 @@
-import type { AgentHistory, LayoutSnapshot } from '@openatelier/contracts-backend'
+import { points } from '@openatelier/contracts-plugin'
+import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
+import type { LayoutSnapshot } from '@openatelier/contracts-backend'
 import {
-  mountCanvas, type CanvasOptions, type CanvasController, type CanvasMode, type TabRecord,
+  mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
@@ -16,24 +18,17 @@ import { notices } from './notices.ts'
 export { shellStyles } from './styles.ts'
 export { parseLayout, LayoutWriter, type Layout } from './layout.ts'
 
-type Chat = {
-  mount: CanvasOptions['mount']
-  tiles: CanvasOptions['tiles']
-  links: CanvasOptions['links']
-  reconcile(tabs: TabRecord[]): void
-  history(): Promise<AgentHistory>
-  openChild(parent: TabRecord, agent: AgentHistory['agents'][number]): boolean
-}
 type Options = {
   scope: Pick<LayoutSnapshot, 'instanceId' | 'workspaceId'>
   layout: Layout
   change(layout: Layout): void
-  chat: Chat
+  plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
 }
 
 /** The shell owns the visible board and its chrome. Component lifetimes span canvas changes. */
 export function mountShell(root: HTMLElement, options: Options) {
+  const { plugins } = options
   let doc = options.layout
   const stage = el('div', 'oa-stage')
   const frame = el('main', 'oa-window', stage)
@@ -70,7 +65,7 @@ export function mountShell(root: HTMLElement, options: Options) {
         stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 })
       }
     }
-    options.chat.reconcile(openTabs(doc))
+    plugins.reconcile(openTabs(doc))
     chrome.draw()
     if (zoomValue) zoomValue.textContent = Math.round(current.camera.zoom * 100) + '%'
     canvas?.sync(current)
@@ -134,14 +129,17 @@ export function mountShell(root: HTMLElement, options: Options) {
       })),
     ] })
   }
+  function newChat() {
+    void plugins.dispatch(points.newChat, { tab: focused() }).catch(() => toast('新会话未打开'))
+  }
   function find(tab?: TabRecord, anchor?: HTMLElement) {
     search({
-      panels: layers, memory, board, actions: keys.actions, history: options.chat.history,
+      panels: layers, memory, board, actions: keys.actions, history: plugins.history,
       title: t => t.name || titles.get(t.id) || (t.kind === 'oa:chat' ? '新对话' : '新增页签'),
       reveal: (card, id) => canvas.reveal(card, id),
       open: (agent, target, separate) => {
         const tab = focused()
-        if (!separate && !target && tab && options.chat.openChild(tab, agent)) return
+        if (!separate && !target && tab && plugins.openChild(tab, agent)) return
         canvas.open({ id: target?.id, kind: 'oa:chat', target: { ...options.scope, agentId: agent.id } })
       },
     }, tab || anchor ? 0 : memory.group, tab, anchor)
@@ -159,29 +157,17 @@ export function mountShell(root: HTMLElement, options: Options) {
         case ids.settings: chrome.edit(); break
         case ids.sessions: find(undefined, anchor); break
         case ids.search: find(); break
-        case ids.newSession: canvas.open(); break
+        case ids.newSession: newChat(); break
       }
     },
   })
   const keys = commands({
     invoke: name => canvas.command(name),
     create: () => picker.create(), remove: () => picker.remove(board()), select,
-    search: () => find(), history: () => find(), newChat: () => canvas.open(),
+    search: () => find(), history: () => find(), newChat,
     toggle: chrome.toggle, settings: chrome.edit, mode,
   })
-  tone(board().canvas.color)
-  options.chat.reconcile(openTabs(doc))
-  canvas = mountCanvas(stage, {
-    canvas: board().canvas,
-    change: value => change({ canvas: value }),
-    mount: options.chat.mount,
-    tiles: options.chat.tiles,
-    links: options.chat.links,
-    history: tab => find(tab),
-    barsHidden: () => board().hidden,
-    extraMenu: () => [...chrome.extra()],
-  })
-  return {
+  const host: PluginWindow = {
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },
     status(ids: ReadonlySet<string>, title: string, status: string) {
       const id = ids.values().next().value
@@ -194,6 +180,37 @@ export function mountShell(root: HTMLElement, options: Options) {
       if (status === '等你批准' || status === '出错') center.push(id, title, status)
       else if (!status && prior === '执行中') center.push(id, title, '已完成')
     },
+    current: focused,
+    open: tab => canvas.open(tab),
+    notify: message => toast(message),
+    dialog(title, mount) {
+      const root = el('div', 'oa-plugin-body')
+      const close = button('关闭', layers.close, 'general/close')
+      const box = el('section', 'oa-panel', el('header', '', title, close), root)
+      const component = mount(root)
+      layers.open('oa:app.dialog', box, undefined, () => component.dispose())
+    },
+  }
+  const detach = plugins.attach(host, () => {
+    document.dispatchEvent(new Event('oa:menu.dismiss'))
+    layers.close()
+    canvas?.refreshExtensions()
+  })
+  tone(board().canvas.color)
+  plugins.reconcile(openTabs(doc))
+  canvas = mountCanvas(stage, {
+    canvas: board().canvas,
+    change: value => change({ canvas: value }),
+    mount: plugins.mount,
+    get tiles() { return plugins.tiles() },
+    links: plugins.links,
+    history: tab => find(tab),
+    barsHidden: () => board().hidden,
+    menu: (card, tab) => plugins.menus(tab ? points.tabMenu : points.cardMenu,
+      tab ?? card.tabs.find(item => item.id === card.selected)),
+    extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],
+  })
+  return {
     restore(next: Layout) { set(next, false) },
     navigate(tab: Partial<TabRecord>) {
       if (tab.target) {
@@ -206,9 +223,10 @@ export function mountShell(root: HTMLElement, options: Options) {
         const existing = openTabs(doc).find(t => t.target?.agentId === target.agentId)
         if (existing) return reveal(existing.id)
       }
-      canvas.open(tab)
+      canvas.open({ ...tab, kind: 'oa:chat' })
     },
     dispose() {
+      detach()
       layers.close()
       document.dispatchEvent(new Event('oa:menu.dismiss'))
       document.dispatchEvent(new Event('oa:dialog.dismiss'))

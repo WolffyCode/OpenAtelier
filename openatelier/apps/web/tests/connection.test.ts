@@ -25,7 +25,8 @@ function client() {
     [methods.create]: unexpected, [methods.send]: unexpected, [methods.cancel]: unexpected,
     [methods.respond]: unexpected,
   }
-  return { backend, ended: lifetime.signal, close: () => lifetime.abort(), reads: () => reads }
+  const plugins = { catalog: unexpected, changes: unexpected, subscribe: unexpected, invoke: unexpected }
+  return { backend, plugins, ended: lifetime.signal, close: () => lifetime.abort(), reads: () => reads }
 }
 
 test('initial authentication failure is safe, stays offline and never replays the launch exchange', async t => {

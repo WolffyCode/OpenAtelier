@@ -14,8 +14,13 @@ const id = (value: unknown): value is string => typeof value === 'string' && val
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string'
 const zoom = (value: unknown) => number(value) && value >= 0.1 && value <= 2
 
+function validKind(kind: unknown) {
+  return kind === 'oa:chat' || kind === 'oa:grid' ||
+    (id(kind) && /^oa:user\.[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9._-]+$/u.test(kind))
+}
+
 function validTab(tab: unknown): tab is TabRecord {
-  if (!object(tab) || !id(tab.id) || (tab.kind !== 'oa:chat' && tab.kind !== 'oa:grid')) return false
+  if (!object(tab) || !id(tab.id) || !validKind(tab.kind)) return false
   if (![tab.name, tab.draft, tab.provider, tab.pendingMessageId, tab.hostId, tab.projectDir].every(optionalText)) return false
   if (tab.scroll !== undefined && !number(tab.scroll)) return false
   const target = tab.target

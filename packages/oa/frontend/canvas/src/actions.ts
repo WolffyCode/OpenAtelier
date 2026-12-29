@@ -130,6 +130,8 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       if (stage.options.links?.(tab).length || linked(card,[tab])) {
         items.push({ label:'联动设置…', run:() => links(card.id,tab.id) },null)
       }
+      const contributed = stage.options.menu?.(card, tab)
+      if (contributed?.length) items.push(...contributed, null)
       const only = multi ? undefined : '只有一个页签'
       items.push({ label: multi ? '重命名页签…' : '重命名…', icon:'general/edit', run: () => rename(card,tab) },
         { label: '复制页签', icon:'general/copy', run: () => {
@@ -147,6 +149,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
         { label:'关闭其他页签', note:only,disabled:!multi,run:() => void close(card,tab.id,true) },null)
     }
     items.push({ label:'卡片公共',heading:true,icon:'oi/general/layers',tip:'跟着整张卡走，每个页签都一样' })
+    items.push(...stage.options.menu?.(card) ?? [])
     if (!card.maximized) items.push({
       label:card.pinned ? '取消固定' : '固定卡片',icon:card.pinned ? 'pin-filled' : 'general/pin',run:run('pin'),
     })

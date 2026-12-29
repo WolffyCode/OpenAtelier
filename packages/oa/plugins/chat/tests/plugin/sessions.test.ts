@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PageConnection } from '../src/connection.ts'
-import { chatKey, Sessions } from '../src/sessions.ts'
+import type { PluginConnection } from '@openatelier/frontend-plugin-kernel'
+import { chatKey, Sessions } from '../../src/client/plugin/sessions.ts'
 
 const target = { instanceId: 'local', workspaceId: 'work', agentId: 'original' }
 const a = { kind: 'oa:chat', id: 'one', target } as const
@@ -9,7 +9,8 @@ const b = { ...a, id: 'two' }
 const c = { ...b, id: 'three', target: { ...target, agentId: 'other' } }
 
 test('two tabs share a native model, draft and lifetime while another agent is independent', () => {
-  const connection = new PageConnection()
+  let count = 0
+  const connection: PluginConnection = { add() { count++; return () => { count-- } }, reconnect() {} }
   const patches: string[][] = []
   const pool = new Sessions(connection, { patch(ids) { patches.push([...ids]) }, status() {} })
   pool.reconcile([a, b, c])
@@ -28,7 +29,7 @@ test('two tabs share a native model, draft and lifetime while another agent is i
   original.setDraft('ignored')
   assert.equal(patches.length, 2)
   pool.dispose()
-  connection.close()
+  assert.equal(count, 0)
 })
 
 test('draft and native identities cannot alias across workspaces or instances', () => {

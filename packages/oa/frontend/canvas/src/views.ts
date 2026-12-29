@@ -61,7 +61,10 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     views.set(tab.id, view)
     if (tab.kind === 'oa:grid') {
       body.append(gridBody((options.tiles ?? []).map(tile => ({
-        ...tile, run: () => events.change(tab.id, { kind: tile.kind }),
+        ...tile, run: () => {
+          if (tile.activate) tile.activate(tab)
+          else events.change(tab.id, { kind: tile.kind })
+        },
       }))))
       return view
     }
@@ -191,7 +194,10 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     statuses.clear()
     replied.clear()
   }
-  return { frames, views, labels, render, status, dispose }
+  function clearGrids() {
+    for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
+  }
+  return { frames, views, labels, render, status, clearGrids, dispose }
 }
 
 export type Views = ReturnType<typeof createViews>

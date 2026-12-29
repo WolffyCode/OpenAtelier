@@ -1,18 +1,13 @@
-import { createChatModel, type ChatModel } from '@openatelier/plugin-chat/model'
-import { childLink, chatStatus, mountChatContent } from '@openatelier/plugin-chat/views'
+import { createChatModel, type ChatModel } from '../model/index.ts'
+import { childLink, chatStatus } from '../views/index.ts'
 import type { ComponentEvents, TabRecord } from '@openatelier/frontend-canvas'
-import type { PageConnection } from './connection.ts'
+import type { ModelEvents, PluginConnection } from '@openatelier/frontend-plugin-kernel'
 
 type Owned = {
   model: ChatModel
   tabs: Set<string>
   release(): void
 }
-type Host = {
-  patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>): void
-  status(ids: ReadonlySet<string>, title: string, status: string): void
-}
-
 export function chatKey(tab: Pick<TabRecord, 'id' | 'target'>): string {
   const target = tab.target
   return target ? JSON.stringify([target.instanceId, target.workspaceId, target.agentId]) : 'draft/' + tab.id
@@ -22,11 +17,11 @@ export function chatKey(tab: Pick<TabRecord, 'id' | 'target'>): string {
 export class Sessions {
   private entries = new Map<string, Owned>()
   private readonly mounted = new Map<string, ComponentEvents>()
-  private connection: PageConnection
-  private host: Host
+  private connection: PluginConnection
+  private host: ModelEvents
   private closed = false
 
-  constructor(connection: PageConnection, host: Host) {
+  constructor(connection: PluginConnection, host: ModelEvents) {
     this.connection = connection
     this.host = host
   }
@@ -103,7 +98,7 @@ export class Sessions {
     return true
   }
 
-  mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents) {
+  observe(tab: TabRecord, events: ComponentEvents) {
     const model = this.model(tab) ?? this.create(tab).model
     let problem: string | undefined
     const update = () => {
@@ -118,18 +113,12 @@ export class Sessions {
         { label: '重新核对', run: () => { void model.refresh() } })
     }
     const unsubscribe = model.subscribe(update)
-    const view = mountChatContent(body, model, {
-      onReconnect: () => this.connection.reconnect(),
-      onRead: scroll => events.update({ scroll }),
-      ...(tab.scroll === undefined ? {} : { scroll: tab.scroll }),
-    })
     this.mounted.set(tab.id, events)
     update()
-    return { ...view, dispose: () => {
+    return () => {
       if (this.mounted.get(tab.id) === events) this.mounted.delete(tab.id)
       unsubscribe()
-      view.dispose()
-    } }
+    }
   }
 
   dispose() {

@@ -15,6 +15,9 @@ export const shellStyles = theme + popupStyle + `
   --v-hover:var(--oa-alias-interactive-bg-hover); --v-hover-strong:var(--oa-alias-interactive-bg-active);
   --oa-bar-bottom:40px;
 }
+.oa-plugin-body {display:flex;flex-direction:column;padding:12px;gap:10px;overflow:auto}
+.oa-plugin-body output {white-space:pre-wrap;overflow-wrap:anywhere}
+.oa-popup[data-oa-modal="oa:app.dialog"] {inset:50% auto auto 50%;transform:translate(-50%,-50%)}
 body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:var(--oa-alias-bg-base);
   font:13px/1.5 var(--oa-font-family-text);-webkit-font-smoothing:antialiased;}
 * {box-sizing:border-box}

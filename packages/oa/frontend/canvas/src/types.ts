@@ -47,7 +47,8 @@ export interface LinkItem {
 }
 
 export interface Tile {
-  kind: 'oa:chat'
+  kind: Exclude<TabRecord['kind'], 'oa:grid'>
+  activate?(tab: TabRecord): void
   label: string
   glyph: string
   color: string
@@ -60,6 +61,7 @@ export interface CanvasOptions {
   change(next: CanvasRecord): void
   mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents): ComponentView
   history(tab?: TabRecord): void
+  menu?(card: CardRecord, tab?: TabRecord): MenuItem[]
   extraMenu?(): (MenuItem | null)[]
   barsHidden?(): boolean
   links?(tab: TabRecord): LinkItem[]
@@ -68,7 +70,8 @@ export interface CanvasOptions {
 export interface CanvasController {
   sync(next: CanvasRecord): void
   dispose(): void
-  open(tab?: Partial<TabRecord>): void
+  refreshExtensions(): void
+  open(tab: Partial<TabRecord>): void
   command(name: CanvasCommand): void
   reveal(cardId: string, tabId?: string): void
   zoomTo(zoom: number): void
