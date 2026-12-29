@@ -78,8 +78,11 @@ test('一条命令有好几行，标题只取第一行，命令完整保留', as
   assert.equal(app.state().title, 'sleep 30 &&')
 })
 
+const showTitle = 'show() { print -n "\\e]2;mine:$PWD\\a" }\n'
 for (const [name, config] of [
-  ['追加的钩子', 'autoload -Uz add-zsh-hook\nshow() { print -n "\\e]2;mine:$PWD\\a" }\nadd-zsh-hook precmd show\n'],
+  ['追加的钩子', showTitle + 'add-zsh-hook precmd show\n'],
+  ['排在最前面的钩子', showTitle + 'precmd_functions=(show $precmd_functions)\n'],
+  ['改过数组下标的选项', showTitle + 'setopt ksh_arrays\nprecmd_functions=(show ${precmd_functions[@]})\n'],
   ['名叫 precmd 的函数', 'precmd() { print -n "\\e]2;mine:$PWD\\a" }\n'],
 ] as const) {
   test(`主人自己在提示符上设的标题照样算数：${name}`, async (t) => {
@@ -93,6 +96,27 @@ for (const [name, config] of [
     assert.equal(app.state().title, 'mine:' + app.home)
   })
 }
+
+test('主人的 precmd 函数不设标题时照样清掉，每次提示符只跑一次，中途换了也认', async (t) => {
+  const app = await session(t, '/bin/zsh', { '.zshrc': 'PROMPT="READY> "\nunset HISTFILE\nprecmd() { (( ++prompts )) }\n' })
+  await atHome(app)
+  async function program() {
+    app.send("printf '\\033]2;program\\007'; sleep 30\r")
+    await until(() => app.state().title === 'program')
+    await interruptSleep(app)
+    await until(() => app.state().program === null)
+    await atHome(app)
+  }
+  await program()
+  const output = capture(app.shell)
+  app.send('print PROMPTS=$prompts.; precmd() { replaced=yes }\r')
+  await output(/PROMPTS=2\./)
+  await until(() => app.state().program === null)
+  await program()
+  const replaced = capture(app.shell)
+  app.send('print REPLACED=$replaced.$prompts.\r')
+  await replaced(/REPLACED=yes\.2\./)
+})
 
 test('新版 bash 读登录配置，报目录和命令，退出的程序不留标题', { skip: !existsSync(modernBash) }, async (t) => {
   const app = await session(t, modernBash, {

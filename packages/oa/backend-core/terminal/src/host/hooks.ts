@@ -22,8 +22,13 @@ function zsh(pipe: string, dots?: string) {
     '  return 0',
     '}',
     '__oa_directory() {',
-    // A plain precmd function has already run at this point and may have set the title.
-    `  (( $+functions[precmd] )) || ${clearTitle}`,
+    '  emulate -L zsh',
+    // Zsh runs a plain precmd function before the array, so it moves into the array, behind this hook.
+    // The prompt that finds the order wrong keeps its title: a hook of the user may already have set it.
+    '  if [[ -n $functions[precmd] || $precmd_functions[1] != __oa_directory ]]; then',
+    '    if (( $+functions[precmd] )); then functions[__oa_precmd]=$functions[precmd]; unfunction precmd; fi',
+    '    precmd_functions=(__oa_directory ${functions[__oa_precmd]:+__oa_precmd} ${precmd_functions:#__oa_(directory|precmd)})',
+    `  else ${clearTitle}; fi`,
     '  __oa_report cwd "$PWD"',
     '}',
     '__oa_command() { __oa_report command "${1:-$2}" }',
@@ -83,7 +88,7 @@ export function prepare(records: Records, id: string, shell: string, env: Record
   return { args: ['-il'], env: { ...env, ZDOTDIR: directory }, events }
 }
 
-export type Transition = { cwd: string; program: null } | { program: string }
+export type Transition = { cwd: string; program: null } | { program: string | null }
 
 /** Shell paths and commands may contain newlines. Only NUL is unambiguous. */
 export function observe(events: Socket, publish: (change: Transition) => void) {
@@ -93,7 +98,7 @@ export function observe(events: Socket, publish: (change: Transition) => void) {
     pending = messages.pop()!
     for (const event of messages) {
       if (event.startsWith('cwd:')) publish({ cwd: event.slice(4), program: null })
-      else if (event.startsWith('command:')) publish({ program: event.slice(8).trim() })
+      else if (event.startsWith('command:')) publish({ program: event.slice(8).trim() || null })
     }
   }
   events.setEncoding('utf8')
