@@ -41,7 +41,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     return { provider, api, process, args }
   }
 
-  async function invoke(caller: Caller, id: string, input: unknown, revisionSeen?: number) {
+  async function invoke(caller: Caller, id: string, input: unknown, revisionSeen?: number, bundle?: unknown) {
     try {
       const { provider, api, process, args } = resolve(caller, id, input, false)
       let value: unknown
@@ -49,7 +49,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
         if (id === apiIds.bootstrap) value = await backend[methods.bootstrap]()
         else if (id === apiIds.history) value = await backend[methods.history]()
         else if (id === apiIds.list) value = manager.catalog(caller === 'cli')
-        else value = await manager.manage(id, args as Parameters<typeof manager.manage>[1], revisionSeen)
+        else value = await manager.manage(id, args as Parameters<typeof manager.manage>[1], revisionSeen, bundle)
       } else {
         if (!process) throw new BackendError('oa:error.unavailable')
         value = await process.invoke(id, args)
@@ -101,8 +101,14 @@ export async function pluginService(root: string, official: PluginManifest[], ba
   }
   return {
     settingsCatalog,
+    inspect(bundle: unknown) {
+      try { return manager.inspect(bundle) } catch (error) { throw boundary(error) }
+    },
     async apply(id: string, input: unknown, revision: number) {
-      await invoke('settings', id, input, revision)
+      if (id === apiIds.install && input && typeof input === 'object' && 'bundle' in input) {
+        const { bundle, ...approval } = input
+        await invoke('settings', id, approval, revision, bundle)
+      } else await invoke('settings', id, input, revision)
       return settingsCatalog()
     },
     list: () => invoke('web', apiIds.list, {}),

@@ -4,7 +4,7 @@ import {
   type PluginCatalog, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
 import { BackendError, PluginFeed, type PluginProcess } from '@openatelier/contracts-backend'
-import { installed, maxPlugins, openRegistry, type Registry, type Receipt } from './store.ts'
+import { inspectBundle, installed, maxPlugins, openRegistry, type Registry, type Receipt } from './store.ts'
 
 type User = { receipt: Receipt; record: PluginRecord; process?: PluginProcess }
 type Launch = (options: {
@@ -233,10 +233,18 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     }
   }
 
-  function install(id: string, input: Change) {
+  function inspect(bundle: unknown): PluginRecord {
+    if (closed || blocked) throw unavailable()
+    const { manifest, digest } = inspectBundle(bundle)
+    if (users.has(manifest.id) || users.size >= maxPlugins) throw new BackendError('oa:error.conflict')
+    checkDependencies(manifest, manifests())
+    return { kind: 'user', manifest, digest, enabled: false, state: 'available', priority: 0 }
+  }
+
+  function install(id: string, input: Change, bundle?: unknown) {
     if (users.has(id) || users.size >= maxPlugins) throw new BackendError('oa:error.conflict')
-    const source = store.candidate(id)
-    requireAccess(source.digest === input.digest)
+    const source = bundle === undefined ? store.candidate(id) : inspectBundle(bundle)
+    requireAccess(source.manifest.id === id && source.digest === input.digest)
     const grants = input.grants ?? []
     const priority = Math.min(10_000, 1 + Math.max(0, ...Array.from(users.values(), p => p.record.priority)))
     const receipt = { files: source.files, digest: source.digest, grants, priority, enabled: false }
@@ -247,9 +255,10 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     publish()
   }
 
-  async function manage(action: string, input: Change, revisionSeen?: number): Promise<Json> {
+  async function manage(action: string, input: Change, revisionSeen?: number, bundle?: unknown): Promise<Json> {
     return serial(async () => {
       if (closed || blocked) throw unavailable()
+      if (bundle !== undefined) requireAccess(action === apiIds.install && revisionSeen !== undefined)
       if (revisionSeen !== undefined && revisionSeen !== revision) throw new BackendError('oa:error.conflict')
       const { id, priority, slot } = input
       if (action === apiIds.prefer) {
@@ -282,7 +291,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
         }
         return { revision }
       }
-      if (action === apiIds.install) install(id, input)
+      if (action === apiIds.install) install(id, input, bundle)
       else {
         const current = users.get(id)
         if (!current) throw new BackendError('oa:error.not-found')
@@ -315,7 +324,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
   }
 
   return {
-    start: () => serial(restore), manage, catalog,
+    start: () => serial(restore), manage, catalog, inspect,
     changes() {
       if (closed) throw unavailable()
       const feed = new PluginFeed<PluginCatalog>(() => peers.delete(feed))

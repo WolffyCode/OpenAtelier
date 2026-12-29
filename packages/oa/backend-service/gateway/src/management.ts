@@ -95,6 +95,12 @@ export function managementAccess() {
         }
         return
       }
+      if (type === wire.inspect && shape === 'bundle,key,type') {
+        try { send({ type: wire.preview, key, record: plugins.inspect(message.bundle) }) } catch (error) {
+          send({ type: wire.reply, key, error: publicError(error) })
+        }
+        return
+      }
       if (type !== wire.apply || shape !== 'id,input,key,revision,type' || typeof id !== 'string' ||
           !Number.isSafeInteger(revision) || revision < 0) return stop(1002)
       if (busy) {
@@ -112,7 +118,7 @@ export function managementAccess() {
 
     ws.on('message', (data, binary) => {
       if (closed) return
-      if (binary || data.toString().length > 128 * 1024 || Date.now() >= session.expires) return stop(1008)
+      if (binary || data.toString().length > 4 * 1024 * 1024 || Date.now() >= session.expires) return stop(1008)
       void handle(data.toString()).catch(() => stop(1002))
     })
     ws.on('error', () => stop(1006))

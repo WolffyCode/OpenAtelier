@@ -9,3 +9,5 @@ The private registry keeps the approved bytes, permissions, enablement, prioriti
 Each source descriptor has a 32 KiB limit, each module 256 KiB, and one registry holds at most 32 installed user plugins. Authorization belongs to the local owner. Treat the private directory as sensitive even when the application is stopped.
 
 A trusted settings request includes the catalog revision viewed by the user. The manager checks this revision inside the serialized update. A concurrent CLI or window change therefore requires review of a fresh snapshot. Content changed in the staging directory must also pass the approved byte digest and complete grant list.
+
+A local file selection uses the same digest as a staged package. Inspection accepts just the original UTF-8 manifest and the optional modules it names. It checks the byte limits and permissions without storing the package or starting code. Committing requires the same file set, package ID, digest, grants and catalog revision. The disabled installed copy is independent of subsequent edits to the original files.

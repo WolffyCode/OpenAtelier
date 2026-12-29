@@ -51,6 +51,30 @@ function digestOf(files: Files) {
   return createHash('sha256').update(JSON.stringify([files.descriptor, files.backend, files.frontend])).digest('hex')
 }
 
+/** Read exactly the named, in-memory package files. No path supplied by a browser is opened. */
+export function inspectBundle(input: unknown): Bundle {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BackendError('oa:error.invalid')
+  const named: Record<string, unknown> = input as Record<string, unknown>
+  function file(name: string, limit: number) {
+    const value = named[name]
+    if (!Object.hasOwn(named, name) || typeof value !== 'string' || !value.trim() ||
+        bytes(value) > limit || !value.isWellFormed()) throw new BackendError('oa:error.invalid')
+    return value
+  }
+  const descriptor = file('manifest.json', manifestLimit)
+  let manifest: PluginManifest
+  try { manifest = parseUserManifest(JSON.parse(descriptor)) } catch { throw new BackendError('oa:error.invalid') }
+  const files = {
+    descriptor,
+    frontend: manifest.frontend ? file(manifest.frontend, moduleLimit) : null,
+    backend: manifest.backend ? file(manifest.backend, moduleLimit) : null,
+  }
+  if (Object.keys(input).length !== 1 + Number(!!manifest.frontend) + Number(!!manifest.backend)) {
+    throw new BackendError('oa:error.invalid')
+  }
+  return { manifest, digest: digestOf(files), files }
+}
+
 export function installed(receipt: Receipt): Bundle {
   const { files, digest, grants, priority, enabled } = receipt
   if (typeof files.descriptor !== 'string' || bytes(files.descriptor) > manifestLimit || digestOf(files) !== digest) {

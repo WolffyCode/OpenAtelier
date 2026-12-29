@@ -2,12 +2,13 @@
 import {
   BackendError, managementWire as wire, PluginFeed, type ManagementFrame, type ManagementRequest, type PluginManagement,
 } from '@openatelier/contracts-backend'
-import { apiIds, parseCatalog, type PluginCatalog } from '@openatelier/contracts-plugin'
+import { apiIds, parseCatalog, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 
 type Pending = {
-  done: PromiseWithResolvers<PluginCatalog>
+  done: PromiseWithResolvers<PluginCatalog | PluginRecord>
   timer: ReturnType<typeof setTimeout>
   write: boolean
+  inspect: boolean
 }
 
 /** The channel belongs only to the settings host and ends when the document leaves. */
@@ -68,11 +69,17 @@ export function openManagement(grant: string | undefined) {
       for (const reader of readers) reader.push(value)
       return
     }
-    if (message.type !== wire.reply) throw new BackendError('oa:error.invalid')
+    if (message.type !== wire.reply && message.type !== wire.preview) throw new BackendError('oa:error.invalid')
     const job = pending.get(message.key)
     if (!job) return
     if ('error' in message) job.done.reject(new BackendError(message.error.code))
-    else {
+    else if (message.type === wire.preview) {
+      if (!job.inspect) throw new BackendError('oa:error.invalid')
+      const [record] = parseCatalog({ revision: 0, plugins: [message.record], apis: [], preferences: {} }).plugins
+      if (!record || record.kind !== 'user' || record.state !== 'available' || !record.digest) throw new BackendError('oa:error.invalid')
+      job.done.resolve(record)
+    } else {
+      if (job.inspect) throw new BackendError('oa:error.invalid')
       const value = parseCatalog(message.value)
       if (!last || value.revision >= last.revision) last = value
       job.done.resolve(last)
@@ -109,21 +116,24 @@ export function openManagement(grant: string | undefined) {
     })
   }
 
+  function request(message: Extract<ManagementRequest, { type: typeof wire.inspect }>): Promise<PluginRecord>
+  function request(message: Extract<ManagementRequest, { type: typeof wire.list | typeof wire.apply }>): Promise<PluginCatalog>
   async function request(message: Exclude<ManagementRequest, { type: typeof wire.open }>) {
     if (stopped) throw stopped
     if (!socket || !ready || socket.readyState !== 1) throw new BackendError('oa:error.offline')
-    const done = Promise.withResolvers<PluginCatalog>()
+    const done = Promise.withResolvers<PluginCatalog | PluginRecord>()
     const write = message.type === wire.apply
     send.call(socket, stringify(message))
     const timer = setTimeout(() => {
       pending.delete(message.key)
       done.reject(new BackendError(write ? 'oa:error.unconfirmed' : 'oa:error.timeout'))
     }, 15_000)
-    pending.set(message.key, { done, timer, write })
+    pending.set(message.key, { done, timer, write, inspect: message.type === wire.inspect })
     return done.promise
   }
 
   const client: PluginManagement = {
+    inspect: bundle => request({ type: wire.inspect, key: ++key, bundle }),
     catalog: () => request({ type: wire.list, key: ++key }),
     changes() {
       if (stopped) throw stopped

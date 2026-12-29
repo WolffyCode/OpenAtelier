@@ -161,3 +161,33 @@ test('the initial management credential expires even if the application session 
   await fresh.read(wire.ready)
   await fresh.rejected({ type: wire.apply, key: 1, id: apiIds.disable, input: { id: 'oa:chat' }, revision: -1 })
 })
+
+test('a local selection is inspected and approved only by its reviewed host action', async (t) => {
+  const { document, connect, login } = await setupSettings(t)
+  const cookie = await login()
+  const client = await connect(cookie)
+  client.send({ type: wire.open, ticket: (await document(cookie)).token })
+  await client.read(wire.ready)
+  const initial = (await client.read(wire.change)).value
+  const id = 'oa:user.local'
+  const grants = ['oa:frontend.run']
+  const bundle = {
+    'manifest.json': JSON.stringify({ id, name: 'test', version: '1', permissions: grants, contributes: [], apis: [],
+      frontend: 'frontend.mjs' }),
+    'frontend.mjs': 'export function activate() {}',
+  }
+  client.send({ type: wire.inspect, key: 1, bundle })
+  const { record } = await client.read(wire.preview)
+  assert.equal(record.manifest.id, id)
+  assert.equal(record.state, 'available')
+  client.send({ type: wire.list, key: 2 })
+  const listing = await client.read(wire.reply)
+  assert('value' in listing)
+  assert.deepEqual(listing.value, initial)
+  const approval = { id, digest: record.digest, grants, bundle }
+  const changed = { ...approval, bundle: { ...bundle, 'frontend.mjs': 'export const bad = true' } }
+  assert.equal(await client.reply(3, apiIds.install, changed, 0), 'oa:error.forbidden')
+  const result = await client.reply(4, apiIds.install, approval, 0)
+  assert.equal(typeof result === 'object' && result.plugins.find(p => p.manifest.id === id)?.state, 'disabled')
+  assert.equal(await client.reply(5, apiIds.enable, { id, bundle }, 1), 'oa:error.invalid')
+})
