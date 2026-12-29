@@ -1,20 +1,6 @@
-/** Drive the canvas with real pointer input, layout and animations in the headless Chromium of playwright-core. */
-import { after, before } from 'node:test'
-import { buildSync } from 'esbuild'
-import { chromium, type Browser } from 'playwright-core'
+import { testPage } from '@openatelier/frontend-browser-test'
 
-let browser: Browser
-let script: string
-
-before(async () => {
-  script = buildSync({ entryPoints: ['tests/page.ts'], bundle: true, format: 'iife', target: 'es2024', write: false }).outputFiles[0]!.text
-  browser = await chromium.launch({ headless: true })
-})
-
-after(async () => { await browser?.close() })
-
-/** Answered by the test itself. Card ids need crypto.randomUUID, which a blank page does not have. */
-const ADDRESS = 'https://canvas.test/'
+const openPage = testPage('https://canvas.test/')
 
 export interface Point { x: number; y: number }
 export interface Box extends Point { width: number; height: number }
@@ -26,16 +12,11 @@ export interface Box extends Point { width: number; height: number }
  * @param options.hasManualClock - timers wait for `page.clock`; animations keep running.
  */
 export async function openCanvas({ isMinimapFollowing = false, focus = '', hasManualClock = false } = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  const errors: Error[] = []
-  page.on('pageerror', error => errors.push(error))
-  if (hasManualClock) {
+  const { page, errors } = await openPage(async (page) => {
+    if (!hasManualClock) return
     await page.clock.install({ time: 0 })
     await page.clock.pauseAt(1000)
-  }
-  await page.route(ADDRESS, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><body>' }))
-  await page.goto(ADDRESS)
-  await page.addScriptTag({ content: script })
+  })
   await page.evaluate(([follows, focus]) => { window.openScene(follows, focus || undefined) }, [isMinimapFollowing, focus] as const)
 
   const box = async (selector: string): Promise<Box> => {

@@ -9,6 +9,7 @@ packages:
   - backend-service/plugin-runtime
   - backend-service/gateway
   - frontend/backend-client
+  - frontend/browser-test
   - frontend/ui-base
   - frontend/card
   - frontend/canvas
