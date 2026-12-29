@@ -47,10 +47,10 @@ function checkDependencies(manifest: PluginManifest, others: PluginManifest[]) {
     if (item.api) {
       const api = declarations.find(entry => entry.id === item.api)
       requireAccess(api && manifest.permissions.includes(api.permission))
-      if (api.type !== (item.kind === 'notification' ? 'subscribe' : 'call')) {
+      if (api.type !== 'call') {
         throw new BackendError('oa:error.invalid', '声明的接口与调用方式不匹配')
       }
-      if (item.payload !== undefined) validateValue(api.input, item.payload)
+      if (!('method' in api) && item.payload !== undefined) validateValue(api.input, item.payload)
     }
   }
 }

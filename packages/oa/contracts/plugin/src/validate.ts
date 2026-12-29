@@ -126,12 +126,17 @@ export function validateValue(type: Schema, value: unknown): Json {
 }
 
 export function parseApi(value: unknown): ApiDeclaration {
-  fields(value,['id','summary','permission','input','output','command','type'])
+  fields(value,['id','summary','permission','input','output','command','type','method'])
   check(identifier(value.id) && identifier(value.permission) && text(value.summary))
-  schema(value.input)
-  schema(value.output)
-  check(value.input.type === 'object' && !value.input.nullable && !value.input.format,'参数必须是对象')
-  check(value.type === 'call' || value.type === 'subscribe' || value.type === 'duplex')
+  if ('method' in value) {
+    check(text(value.method) && !('input' in value) && !('output' in value))
+    check(value.type === 'call' || value.type === 'subscribe')
+  } else {
+    schema(value.input)
+    schema(value.output)
+    check(value.input.type === 'object' && !value.input.nullable && !value.input.format,'参数必须是对象')
+    check(value.type === 'call' || value.type === 'subscribe' || value.type === 'duplex')
+  }
   if ('command' in value) {
     list(value.command,8)
     check(value.type === 'call' && value.command.length && value.command.every(word => text(word) && /^[a-z][a-z0-9-]{0,62}$/u.test(word)),
@@ -182,7 +187,7 @@ export function parseManifest(value: unknown): PluginManifest {
     fields(item,['id','point','kind','label','icon','action','priority','key','api','text','payload','when'])
     check(identifier(item.id) && identifier(item.point))
     check(text(item.kind) && ['action','model','view','menu','button','shortcut','tab','panel','tile','slot','search',
-      'notification','link','settings','bar','command'].includes(item.kind))
+      'link','settings','bar','command'].includes(item.kind), '不认识的贡献类型')
     for (const key of ['label','icon','key','text']) if (key in item) check(text(item[key]))
     for (const key of ['action','api']) if (key in item) check(identifier(item[key]))
     if ('priority' in item) check(priority(item.priority))
@@ -220,7 +225,7 @@ export function parseUserManifest(value: unknown): PluginManifest {
   if (plugin.backend) check(granted('oa:backend.run'),'缺少后台执行权限声明')
   if (plugin.frontend) check(granted('oa:frontend.run'),'缺少前端执行权限声明')
   for (const api of plugin.apis) {
-    check(plugin.backend && own(api.id) && own(api.permission) && granted(api.permission),'接口归属或权限无效')
+    check(!('method' in api) && plugin.backend && own(api.id) && own(api.permission) && granted(api.permission),'接口归属或权限无效')
     check(!api.command || api.command[0] === match[1],'命令需要使用插件自己的命名空间')
   }
   for (const item of plugin.contributes) {
@@ -250,7 +255,7 @@ export function parseUserManifest(value: unknown): PluginManifest {
       check(!item.action,'贡献不能同时指定动作和接口')
       const definition = [...plugin.apis,...publicManifest.apis].find(api => api.id === item.api)
       check(depends(item.api) || (definition && granted(definition.permission)),'接口不存在或无权引用')
-      if (definition && item.payload !== undefined) validateValue(definition.input,item.payload)
+      if (definition && !('method' in definition) && item.payload !== undefined) validateValue(definition.input,item.payload)
     }
   }
   return plugin

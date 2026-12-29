@@ -64,6 +64,7 @@ test('management outputs and active catalogs have a single schema, origin and re
   const value = { revision:1,plugins:[{ kind:'user',state:'active',enabled:true,priority:5,manifest:plugin }],apis:[action],preferences:{} }
   assert.deepEqual(parseCatalog(value),value)
   const api = publicManifest.apis.find(a => a.id === apiIds.list)!
+  assert.ok(!('method' in api))
   assert.deepEqual(validateValue(api.output,value),value)
   assert.throws(() => validateValue(api.output,{ ...value,revision:'1' }))
   assert.throws(() => parseCatalog({ ...value,plugins:[{ ...value.plugins[0],kind:'official' }] }))
