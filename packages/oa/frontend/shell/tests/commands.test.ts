@@ -32,7 +32,6 @@ for (const client of [false, true]) {
       ['oa:card.reopen', 'R', 'reopenCard', false], ['oa:card.new', 'D', 'newCard', false],
     ] as const) {
       const hint = (alt ? '⌥' : '') + '⇧⌘' + letter
-      assert.equal(keys.shortcut(id), hint)
       assert.deepEqual(keys.actions.filter(item => item.id === id).map(item => item.hint), [hint])
       assert.equal(press('Key' + letter, true, alt), true)
       assert.equal(press('Key' + letter, true, !alt), false)

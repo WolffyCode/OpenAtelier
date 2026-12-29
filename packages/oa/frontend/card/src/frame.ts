@@ -107,7 +107,10 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
           label: labels.get(tab.id)!.title, checked: tab.id === card.selected, icon:labels.get(tab.id)!.glyph,
           note: labels.get(tab.id)!.status, run: () => run('select', tab.id),
         })),
-        null, { label: card.collapsed ? '展开页签条' : '收起页签条', run: () => run('collapse') },
+        null, {
+          label: card.collapsed ? '展开页签条' : '收起页签条',
+          icon: card.collapsed ? 'general/expandAll' : 'general/collapseAll', run: () => run('collapse'),
+        },
       ] })
     }, 'tabsMore', 12)
     const count = element('span')

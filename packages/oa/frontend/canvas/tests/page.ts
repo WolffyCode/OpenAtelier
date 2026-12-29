@@ -62,7 +62,7 @@ window.openScene = (isMinimapFollowing = false) => {
   })
   const controller = mountCanvas(root, {
     minimapFollows: () => isMinimapFollowing,
-    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [], shortcut: () => '',
+    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [],
     change(next) { scene.saved = next; controller.sync(next) },
     mount(host, record) {
       const box = content(record.id)

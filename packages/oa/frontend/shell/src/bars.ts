@@ -76,16 +76,17 @@ export function bars(root: HTMLElement, host: BarHost) {
     }))
   }
   function extra() {
-    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', shortcut: '⇧⌘\\', run: toggle },
-      { label: '画布设计…', run: edit }] as const
+    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', icon: 'side-bar', run: toggle },
+      { label: '画布设计…', icon: 'canvas-default', run: edit }] as const
   }
   function context(event: MouseEvent, id?: string) {
     event.preventDefault()
     event.stopPropagation()
     const items: (MenuItem | null)[] = []
-    if (id) items.push({ label: '移到', children: wheel(id) }, { label: '从栏里拿掉', run: () => place(id) }, null)
+    if (id) items.push({ label: '移到', icon: 'general/openInToolWindow', children: wheel(id) },
+      { label: '从栏里拿掉', icon: 'general/close', run: () => place(id) }, null)
     const [, visibility, editor] = extra()
-    items.push(editor, { label: '恢复成默认', run: () => host.change({ bars: undefined }) }, visibility)
+    items.push(editor, { label: '恢复成默认', icon: 'general/undo', run: () => host.change({ bars: undefined }) }, visibility)
     menu({ x: event.clientX, y: event.clientY, items })
   }
   function edit() {
