@@ -15,7 +15,8 @@ export function measure(family: string, size: number) {
   document.body.append(probe)
   const height = Math.ceil(probe.offsetHeight * size / em)
   probe.remove()
-  const lineHeight = height / (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent)
+  // xterm floors the product in device pixels. Round the ratio upward so an integer height never loses a pixel.
+  const lineHeight = height / (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent) * (1 + Number.EPSILON)
   return { fontFamily, fontSize: size, lineHeight, height, width: Math.round(glyph.width) }
 }
 

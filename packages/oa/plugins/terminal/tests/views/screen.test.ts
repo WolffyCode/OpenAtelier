@@ -311,3 +311,36 @@ test('only host sizes reflow output and apply in stream order', async (t) => {
   assert.deepEqual(result.after, [98, 36])
   assert.deepEqual([result.row, result.col, result.text], [1, 2, 'AB'])
 })
+
+for (const gpu of [true, false]) {
+  test(`${gpu ? 'webgl' : 'dom'}: font metrics agree with every rendered row`, async (t) => {
+    const page = await openPage()
+    t.after(() => page.close())
+    const results = await page.evaluate(async (gpu) => {
+      let cols = 0
+      let rows = 0
+      const view = new window.TerminalScreen(document.body, {
+        gpu, onText() {}, onSize: (width, height) => { cols = width; rows = height },
+      })
+      const grid = view.element.querySelector('.xterm-screen')!
+      const results = []
+      for (const family of ['Monaco', 'Menlo', 'Courier', 'Courier New']) {
+        const sizes = family === 'Monaco' ? Array.from({ length: 25 }, (_, i) => i + 8) : [10, 11, 12, 13, 14, 16, 18, 20]
+        for (const size of sizes) {
+          view.setFont(family, size)
+          await view.size(cols, rows)
+          await window.nextFrame()
+          const rect = grid.getBoundingClientRect()
+          results.push({ family, size, cols, rows, width: rect.width / cols, height: rect.height / rows })
+        }
+      }
+      return results
+    }, gpu)
+    assert.equal(results.length, 49)
+    for (const { family, size, cols, rows, width, height } of results) {
+      const label = family + ' ' + size
+      assert.equal(Math.round(height), height, label)
+      assert.deepEqual([cols, rows], [Math.floor(861 / width), Math.floor(612 / height)], label)
+    }
+  })
+}
