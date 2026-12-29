@@ -1,9 +1,9 @@
 import { chatIcon, chatChildDeclaration, chatTileDeclaration } from '../../manifest.ts'
 import type { ChatModel, ChatState, ChatTarget } from '../model/index.ts'
 import { element } from './elements.ts'
-import { composer } from './composer.ts'
-import { feedback } from './feedback.ts'
-import { transcript } from './transcript.ts'
+import { composer } from './composer/index.ts'
+import { feedback } from './requests/index.ts'
+import { transcript } from './thread/transcript.ts'
 import { styles } from './styles.ts'
 
 type Addressable = { target?: ChatTarget | undefined }
@@ -24,12 +24,12 @@ export const childLink = {
 
 /** State shown in every tab for an agent, including tabs outside the current canvas. */
 export function chatStatus(state: ChatState): string {
-  if (state.error?.code === 'oa:error.not-found' || state.error?.code === 'oa:error.forbidden') return '打不开'
-  if (state.connection === 'oa:offline') return '不在线'
-  if (state.permissions.length) return '等你批准'
-  if (state.running) return '执行中'
-  if (state.sending && !state.agent) return '正在开'
-  if (state.error || state.turn?.type === 'turn_failed') return '出错'
+  if (state.session.error?.code === 'oa:error.not-found' || state.session.error?.code === 'oa:error.forbidden') return '打不开'
+  if (state.session.connection === 'oa:offline') return '不在线'
+  if (state.requests.pending.length) return '等你批准'
+  if (state.timeline.running) return '执行中'
+  if (state.composer.sending && !state.session.agent) return '正在开'
+  if (state.session.error || state.composer.error || state.choices.error || state.timeline.turn?.type === 'turn_failed') return '出错'
   return ''
 }
 
@@ -69,11 +69,12 @@ export function mountChatContent(container: HTMLElement, model: ChatModel, actio
   function sync() {
     const state = model.getSnapshot()
     const following = top === undefined && thread.following()
-    thread.root.hidden = !state.target
+    thread.root.hidden = !state.session.target
     editor.update(state)
     status.update(state)
     thread.update(state, following)
-    if (state.rows.length && top !== undefined && thread.root.clientHeight && thread.root.scrollTop === 0) {
+    if ((state.timeline.pages.length || state.timeline.live.length) && top !== undefined &&
+      thread.root.clientHeight && thread.root.scrollTop === 0) {
       thread.root.scrollTop = top
     }
   }
@@ -97,3 +98,5 @@ export function mountChatContent(container: HTMLElement, model: ChatModel, actio
     },
   }
 }
+
+export { displayRows, type ChatRow } from './thread/rows.ts'

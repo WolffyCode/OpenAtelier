@@ -21,3 +21,6 @@ src/client/model/composer/readiness.ts
   composer/actions.ts
   attachments/service.ts
   attachments/upload-limit.ts
+
+src/client/model/composer/creation-key.ts
+  composer/draft/creation-key.ts

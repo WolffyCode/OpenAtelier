@@ -1,4 +1,4 @@
-import type { AgentHistory, Backend, Bootstrap, PluginClient, PublicError } from '@openatelier/contracts-backend'
+import type { AgentHistory, Backend, PluginClient, RemoteError } from '@openatelier/contracts-backend'
 import type { Contribution, Json, PluginManifest } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import type { element, icon, menu, toast, confirm } from '@openatelier/frontend-ui-base'
@@ -6,10 +6,7 @@ import type { element, icon, menu, toast, confirm } from '@openatelier/frontend-
 /** A model can follow a shared connection without taking ownership of the transport. */
 export interface AttachedModel {
   connect(backend: Backend, ended?: AbortSignal): Promise<void>
-  reportConnectionFailure(error: PublicError): void
-  refresh(): Promise<void>
-  refreshProviders(): Promise<void>
-  getSnapshot(): { bootstrap: Bootstrap | null; provider: string | null; target: unknown; error: PublicError | null }
+  reportConnectionFailure(error: RemoteError): void
 }
 export interface PluginConnection {
   add(model: AttachedModel): () => void
@@ -25,7 +22,7 @@ export interface Models {
   unfinished?(tab: TabRecord): readonly string[]
   reconcile(tabs: TabRecord[]): void
   model(tab: TabRecord): object | undefined
-  openChild?(parent: TabRecord, child: AgentHistory['agents'][number]): boolean
+  openChild?(parent: TabRecord, child: AgentHistory['entries'][number]['agent']): boolean
   observe?(tab: TabRecord, events: ComponentEvents): () => void
   dispose(): void
 }
@@ -33,7 +30,7 @@ export interface Models {
 export type Dispose = () => void
 /** The host binds the caller identity, never the plugin. */
 export interface Business {
-  invoke(id: string, input: unknown): ReturnType<PluginClient['invoke']>
+  invoke(id: string, input?: unknown): ReturnType<PluginClient['invoke']>
   subscribe(id: string, input?: unknown): ReturnType<PluginClient['subscribe']>
   connect(id: string, input?: unknown): ReturnType<PluginClient['connect']>
 }
@@ -80,7 +77,6 @@ export type Extension = { owner: string; contribution: Contribution; signal: Abo
 export type PluginWindow = ModelEvents & {
   open(request: OpenRequest, destination?: string): string
   notify(message: string): void
-  publish?(id: string, title: string, message: string): void
   dialog(title: string, mount: (root: HTMLElement) => ComponentView): void
   current(): TabRecord | undefined
 }

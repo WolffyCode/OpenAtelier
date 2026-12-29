@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { CardRecord, TabRecord } from '@openatelier/frontend-canvas'
 import { isSame, mergeLayout } from '../src/layout-merge.ts'
-import { removeBoard, updateBoard, validateLayout, type Board, type Layout } from '../src/layout.ts'
+import { factory, removeBoard, updateBoard, validateLayout, type Board, type Layout } from '../src/layout.ts'
 
 const tab = (id: string, fields: Partial<TabRecord> = {}): TabRecord => ({ id, kind: 'oa:chat', ...fields })
 const card = (id: string, tabs: TabRecord[], fields: Partial<CardRecord> = {}): CardRecord =>
@@ -14,7 +14,7 @@ const board = (id: string, cards: CardRecord[] = []): Board => ({
 
 /** Canvas one holds card a with a1 and a2, and card b with b1. Canvas two is empty. */
 const base: Layout = {
-  version: 1, selected: 'one', primary: 'one', deleted: [], muted: false,
+  version: 1, selected: 'one', primary: 'one', deleted: [],
   boards: [board('one', [card('a', [tab('a1'), tab('a2')]), card('b', [tab('b1')], { z: 2 })]), board('two')],
 }
 
@@ -55,18 +55,18 @@ test('a window without changes takes the other\'s, and one with the only changes
 
 test('changes of different things are both kept, and of the same thing this window\'s is', () => {
   const { merged } = merge(
-    doc => onTab('a1', { draft: '我的' })(onCard('a', () => ({ x: 10, y: 0 }))(doc)),
-    doc => onTab('a1', { draft: '别人的', name: '新名字' })(onCard('a', () => ({ x: 70, y: 80, name: '卡名' }))(doc)),
+    doc => onTab('a1', { state: { text: '我的' } })(onCard('a', () => ({ x: 10, y: 0 }))(doc)),
+    doc => onTab('a1', { state: { text: '别人的' }, name: '新名字' })(onCard('a', () => ({ x: 70, y: 80, name: '卡名' }))(doc)),
   )
-  assert.deepEqual(tabIn(merged, 'a1'), tab('a1', { draft: '我的', name: '新名字' }))
+  assert.deepEqual(tabIn(merged, 'a1'), tab('a1', { state: { text: '我的' }, name: '新名字' }))
   // A card's place is one thing: half of each move would put it where nobody did.
   assert.deepEqual([cardIn(merged, 'a').x, cardIn(merged, 'a').y, cardIn(merged, 'a').name], [10, 0, '卡名'])
 })
 
 test('a cleared field stays cleared', () => {
-  const drafted = onTab('a1', { draft: '草稿', pendingMessageId: 'm' })(base)
-  assert.equal(tabIn(merge(onTab('a1', { draft: undefined }), same, drafted).merged, 'a1')!.draft, undefined)
-  const { merged } = merge(same, onTab('a1', { draft: undefined, pendingMessageId: undefined }), drafted)
+  const edited = onTab('a1', { state: { text: '草稿' }, name: '名字' })(base)
+  assert.equal(tabIn(merge(onTab('a1', { state: undefined }), same, edited).merged, 'a1')!.state, undefined)
+  const { merged } = merge(same, onTab('a1', { state: undefined, name: undefined }), edited)
   assert.deepEqual(tabIn(merged, 'a1'), tab('a1'))
 })
 
@@ -106,7 +106,7 @@ test('what was closed with its card or canvas stays closed though the other wind
 test('a card reopened here comes back', () => {
   const closed = closeCard('b')(base)
   const reopen = onBoard('one', ({ cards, closed }) => ({ cards: [...cards, ...closed], closed: [] }))
-  for (const { merged } of [merge(reopen, onTab('b1', { draft: 'x' }), closed), merge(same, reopen, closed)]) {
+  for (const { merged } of [merge(reopen, onTab('b1', { state: { text: 'x' } }), closed), merge(same, reopen, closed)]) {
     assert.deepEqual(shape(merged), [['a', ['a1', 'a2']], ['b', ['b1']]])
     assert.deepEqual(canvas(merged).closed, [])
   }
@@ -159,9 +159,9 @@ test('what this window looked at goes over to a neighbour when the other window 
 
 test('a tab that became another component takes no fields of the old one', () => {
   const grid = onTab('b1', { kind: 'oa:grid' })(base)
-  const chat = onTab('b1', { kind: 'oa:chat', draft: '你好' })
+  const chat = onTab('b1', { kind: 'oa:chat', state: { text: '你好' } })
   const terminal = onTab('b1', { kind: 'oa:terminal', state: { directory: '/' } })
-  assert.deepEqual(tabIn(merge(chat, terminal, grid).merged, 'b1'), tab('b1', { draft: '你好' }))
+  assert.deepEqual(tabIn(merge(chat, terminal, grid).merged, 'b1'), tab('b1', { state: { text: '你好' } }))
   assert.deepEqual(tabIn(merge(onTab('b1', { name: '名' }), terminal, grid).merged, 'b1'), { id: 'b1', kind: 'oa:terminal', state: { directory: '/' } })
 })
 
@@ -174,13 +174,13 @@ test('parts the merge left alone are the objects this window already draws', () 
 })
 
 test('of two first documents the stored one is used, with what this window already put in its own', () => {
-  const stored: Layout = { ...base, muted: true }
-  const fresh: Layout = { version: 1, selected: 'x', primary: 'x', deleted: [], muted: false, boards: [board('x')] }
+  const stored: Layout = { ...base, defaults: factory }
+  const fresh: Layout = { version: 1, selected: 'x', primary: 'x', deleted: [], boards: [board('x')] }
   assert.deepEqual(mergeLayout(undefined, fresh, stored), stored)
   const used = { ...fresh, boards: [board('x', [card('c', [tab('c1')])])] }
   const merged = validateLayout(mergeLayout(undefined, used, stored))
   assert.deepEqual(merged.boards.map(item => item.canvas.id).sort(), ['one', 'two', 'x'])
-  assert.deepEqual([merged.primary, merged.selected, merged.muted], ['one', 'x', true])
+  assert.deepEqual([merged.primary, merged.selected, merged.defaults], ['one', 'x', factory])
 })
 
 /** A repeatable sequence of numbers below a limit. */

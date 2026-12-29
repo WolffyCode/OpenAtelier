@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PluginConnection } from '@openatelier/frontend-plugin-kernel'
 import { chatKey, Sessions } from '../../src/client/plugin/sessions.ts'
+import { agent } from '../model/entries.ts'
 
 const target = { instanceId: 'local', workspaceId: 'work', agentId: 'original' }
 const a = { kind: 'oa:chat', id: 'one', target } as const
@@ -16,17 +17,17 @@ test('two tabs share a native model, draft and lifetime while another agent is i
   pool.reconcile([a, b, c])
   const original = pool.model(a)!
   assert.equal(pool.model(b), original)
-  original.setDraft('one edit')
+  original.commands.composer.setText('one edit')
   assert.deepEqual(patches, [['one', 'two']])
-  assert.equal(pool.model(b)?.getSnapshot().draft, 'one edit')
-  assert.equal(pool.model(c)?.getSnapshot().draft, '')
+  assert.equal(pool.model(b)?.getSnapshot().composer.text, 'one edit')
+  assert.equal(pool.model(c)?.getSnapshot().composer.text, '')
   pool.reconcile([b, c])
   assert.equal(pool.model(b), original)
-  original.setDraft('two edits')
+  original.commands.composer.setText('two edits')
   assert.deepEqual(patches[1], ['two'])
   pool.reconcile([c])
   assert.equal(pool.model(b), undefined)
-  original.setDraft('ignored')
+  original.commands.composer.setText('ignored')
   assert.equal(patches.length, 2)
   pool.dispose()
   assert.equal(count, 0)
@@ -37,4 +38,155 @@ test('draft and native identities cannot alias across workspaces or instances', 
   assert.notEqual(chatKey(a), chatKey({ ...a, target: { ...target, workspaceId: 'other' } }))
   assert.notEqual(chatKey(a), chatKey({ id: chatKey(a) }))
   assert.notEqual(chatKey({ id: 'one' }), chatKey({ id: 'two' }))
+})
+
+test('a rejected layout write never hides the live draft from a close check', () => {
+  const rejected: unknown[] = []
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+    patch(_ids, patch) { rejected.push(patch.state) }, status() {},
+  })
+  const blank = { kind: 'oa:chat' as const, id: 'blank' }
+  pool.reconcile([blank])
+  const model = pool.model(blank)!
+  for (const count of [90, 5]) {
+    const text = '未发草稿'.repeat(count)
+    model.commands.composer.setText(text)
+    assert.deepEqual(pool.unfinished(blank), ['新对话 · 没保存'])
+    assert.equal(model.getSnapshot().composer.text, text)
+    assert.deepEqual(rejected.at(-1), { draftId: blank.id, text })
+  }
+  model.commands.composer.setText('')
+  assert.deepEqual(pool.unfinished({ ...blank, state: { text: 'old' } }), [])
+  pool.dispose()
+})
+
+test('a copied unsent tab retains the selection and text, not the creation identity', () => {
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  const first = { kind: 'oa:chat' as const, id: 'first', state: { draftId: 'first', provider: 'demo', text: 'first draft' } }
+  const copy = { ...first, id: 'copy' }
+  pool.reconcile([first, copy])
+  for (const tab of [first, copy]) {
+    const state = pool.model(tab)!.getSnapshot()
+    assert.equal(state.composer.draftId, tab.id)
+    assert.equal(state.composer.text, 'first draft')
+    assert.equal(state.choices.draft.provider, 'demo')
+  }
+  pool.dispose()
+})
+
+test('a remote edit replaces a changed draft only, without echoing the state or overwriting a rejected local edit', () => {
+  const patches: unknown[] = []
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch(_, patch) { patches.push(patch.state) }, status() {} })
+  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { draftId: 'draft', text: 'first', provider: 'example' } }
+  pool.reconcile([tab])
+  const model = pool.model(tab)!
+  model.commands.composer.setText('local')
+  pool.reconcile([structuredClone(tab)])
+  assert.equal(model.getSnapshot().composer.text, 'local')
+  const incoming = { ...tab, state: { ...tab.state, text: 'remote', provider: 'other' } }
+  pool.reconcile([incoming])
+  assert.equal(pool.model(incoming), model)
+  assert.equal(model.getSnapshot().composer.text, 'remote')
+  assert.equal(model.getSnapshot().choices.draft.provider, 'other')
+  assert.deepEqual(patches, [{ ...tab.state, text: 'local' }])
+  pool.dispose()
+})
+
+test('a remote first send attaches the same draft model without sending, remounting or echoing', async (t) => {
+  const { fixture, target, flush } = await import('../model/fixtures.ts')
+  const f = fixture()
+  let attached = 0
+  let patches = 0
+  const pool = new Sessions({ add() { attached++; return () => {} }, reconnect() {} }, { patch() { patches++ }, status() {} })
+  t.after(() => pool.dispose())
+  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { draftId: 'draft', text: 'first', provider: 'codex' } }
+  pool.reconcile([tab])
+  const model = pool.model(tab)!
+  await model.connect(f.backend)
+  const pending = { ...tab, state: { ...tab.state, text: '', pending: 'first' } }
+  pool.reconcile([pending])
+  assert.equal(model.getSnapshot().composer.pending, 'first')
+  const opened = { ...tab, state: undefined, target }
+  pool.reconcile([opened])
+  await flush()
+  assert.equal(pool.model(opened), model)
+  assert.equal(attached, 1)
+  assert.equal(patches, 0)
+  assert.equal(model.getSnapshot().composer.pending, null)
+  assert.deepEqual(model.getSnapshot().session.target, target)
+  assert.equal(model.getSnapshot().session.agent?.id, target.agentId)
+  assert.equal(f.feeds.length, 1)
+  assert.deepEqual([f.creates.length, f.sends.length], [0, 0])
+})
+
+test('a native child opens with its own workspace and matching parent address only', () => {
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  pool.reconcile([a])
+  const events: unknown[] = []
+  const stop = pool.observe(a, { closeSelf() {}, status() {}, update() {}, open(_, tab) { events.push(tab.target) } })
+  const child = { ...agent, id: 'child', workspaceId: 'another', labels: { 'paseo.parent-agent-id': a.target.agentId } }
+  assert.equal(pool.openChild(a, { ...child, labels: {} }), false)
+  assert.equal(pool.openChild(a, { ...child, labels: { ...child.labels, 'paseo.parent-server-id': 'elsewhere' } }), false)
+  assert.equal(pool.openChild(a, child), true)
+  const { workspaceId, ...solo } = child
+  assert.equal(pool.openChild(a, solo), true)
+  assert.deepEqual(events, [
+    { instanceId: a.target.instanceId, workspaceId: 'another', agentId: 'child' },
+    { instanceId: a.target.instanceId, agentId: 'child' },
+  ])
+  stop()
+  pool.dispose()
+})
+
+test('a local first send echoed through the layout never replaces its own agent or opens a second stream', async (t) => {
+  const { fixture, flush } = await import('../model/fixtures.ts')
+  const f = fixture()
+  let tab: import('@openatelier/frontend-canvas').TabRecord = { id: 'draft', kind: 'oa:chat' }
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+    patch(_, patch) { tab = { ...tab, ...patch }; pool.reconcile([tab]) }, status() {},
+  })
+  t.after(() => pool.dispose())
+  pool.reconcile([tab])
+  const model = pool.model(tab)!
+  await model.connect(f.backend)
+  model.commands.composer.setText('first')
+  await model.commands.composer.send()
+  await flush()
+  assert.equal(pool.model(tab), model)
+  assert.deepEqual(f.calls, ['bootstrap', 'watch'])
+  assert.equal(f.feeds.length, 1)
+  assert.equal(f.creates.length, 1)
+  assert.equal(tab.state, undefined)
+  assert.equal(tab.target?.agentId, f.feeds[0]?.agentId)
+})
+
+test('an unsent message restores its text and error identity without persisting remote diagnostics or replaying', async (t) => {
+  const { fixture, target } = await import('../model/fixtures.ts')
+  const { methods } = await import('@openatelier/contracts-backend')
+  const failure = { name: 'TestFailure', code: 'notSent', message: 'private diagnostic', extra: 'sensitive' }
+  const f = fixture({ [methods.send]: async () => { throw failure } })
+  let saved: import('@openatelier/frontend-canvas').TabRecord = { id: 'sample', kind: 'oa:chat', target }
+  function open() {
+    const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+      patch(_, patch) { saved = { ...saved, ...patch } }, status() {},
+    })
+    t.after(() => pool.dispose())
+    pool.reconcile([saved])
+    return pool.model(saved)!
+  }
+  const first = open()
+  await first.connect(f.backend)
+  first.commands.composer.setText('first')
+  const pending = first.commands.composer.send()
+  first.commands.composer.setText('second')
+  await pending
+  assert.deepEqual(first.getSnapshot().composer.error, failure)
+  assert.deepEqual(saved.state, { text: 'second', unsent: 'first', failure: { name: 'TestFailure', code: 'notSent' } })
+  const second = open()
+  const fresh = fixture()
+  await second.connect(fresh.backend)
+  assert.equal(second.getSnapshot().composer.text, 'second')
+  assert.equal(second.getSnapshot().composer.unsent, 'first')
+  assert.equal(second.getSnapshot().composer.error?.code, 'notSent')
+  assert.equal(fresh.sends.length, 0)
 })

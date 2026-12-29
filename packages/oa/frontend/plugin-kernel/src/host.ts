@@ -1,5 +1,5 @@
 import {
-  BackendError, parseAgentHistory, tabKind, type AgentHistory, type PluginClient, type PluginStream,
+  BackendError, parseBootstrap, tabKind, type AgentHistory, type Args, type methods, type PluginClient, type PluginStream,
 } from '@openatelier/contracts-backend'
 import { apiIds, parseCatalog, pluginIcon, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
@@ -48,23 +48,6 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     const fixed = catalog?.plugins.filter(record => record.kind === 'public').map(record => record.manifest) ?? []
     return [...fixed, ...[...installed.values()].map(plugin => plugin.record.manifest)]
   }
-  function notifications(scope: RegistrationScope) {
-    for (const entry of scope.entries) {
-      const c = entry.contribution
-      if (c.kind !== 'notification' || c.point !== points.notifications) continue
-      const publish = (message: string) => {
-        if (!entry.signal.aborted) frame?.publish?.(c.id, c.label ?? scope.record.manifest.name, message.slice(0, 512))
-      }
-      if (c.api) {
-        const id = c.api
-        const follow = async () => {
-          const source = scope.api(scope.signal).subscribe(id, c.payload ?? {})
-          for await (const value of source) publish(typeof value === 'string' ? value : JSON.stringify(value))
-        }
-        void follow().catch(() => quarantine(entry))
-      } else if (c.text) publish(c.text)
-    }
-  }
   function remove(owner: string) {
     const plugin = installed.get(owner)
     if (!plugin) return
@@ -94,7 +77,6 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       plugin.activate(activate)
       if (installed.has(record.manifest.id)) throw new BackendError('oa:error.conflict')
       installed.set(record.manifest.id, plugin)
-      notifications(plugin)
     } catch (error) {
       if (installed.get(record.manifest.id) === plugin) installed.delete(record.manifest.id)
       plugin.dispose()
@@ -197,8 +179,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       return windowHost().dialog(c.label ?? item.plugin.record.manifest.name, root => renderExtension(root, item))
     }
     if (c.api) {
-      const result = await ctx.api.invoke(c.api, c.payload ?? request.input ?? {})
-      if (result !== null) ctx.notify(typeof result === 'string' ? result : JSON.stringify(result))
+      const result = await ctx.api.invoke(c.api, c.payload === undefined ? request.input : c.payload)
+      if (result !== null && result !== undefined) ctx.notify(typeof result === 'string' ? result : JSON.stringify(result))
       return result
     }
     if (c.text) return ctx.notify(c.text)
@@ -247,7 +229,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
   function unfinished(tab: TabRecord) {
     const running = all().some(entry => entry.contribution.point === points.tiles && tileKind(entry) === tab.kind)
     if (running) return modelEntry(tab)?.models?.unfinished?.(structuredClone(tab)) ?? []
-    if (tab.state === undefined && !tab.draft) return []
+    if (tab.state === undefined) return []
     return ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
   }
   function reconcile(records: TabRecord[]) {
@@ -324,7 +306,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       },
     }
   }
-  function openChild(parent: TabRecord, child: AgentHistory['agents'][number]) {
+  function openChild(parent: TabRecord, child: AgentHistory['entries'][number]['agent']) {
     return modelEntry(parent)?.models?.openChild?.(parent, child) ?? false
   }
 
@@ -437,10 +419,14 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     retry, glyph, failed: (id: string) => quarantined.has(id),
     prepare, connect, disconnect, attach, dispatch, invoke, menus, renderExtension, at, tiles, links, openChild,
     mount, reconcile, unfinished,
-    history: async (): Promise<AgentHistory> => {
+    async history(options: Args<typeof methods.history>[0]): Promise<AgentHistory> {
       if (!client) throw new BackendError('oa:error.offline')
-      const history = await client.invoke(apiIds.history, {})
-      return parseAgentHistory(history)
+      const result: unknown = await client.invoke(apiIds.history, [options])
+      return result as AgentHistory
+    },
+    async instanceId() {
+      if (!client) throw new BackendError('oa:error.offline')
+      return parseBootstrap(await client.invoke(apiIds.bootstrap, {})).instanceId
     },
     dispose() {
       if (closed) return

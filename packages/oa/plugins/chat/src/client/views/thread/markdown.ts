@@ -1,4 +1,4 @@
-import { copy, element } from './elements.ts'
+import { copy, element } from '../elements.ts'
 
 /** Parse text only. Raw HTML, URLs and images never create active browser content. */
 export function inline(text: string, target: HTMLElement) {

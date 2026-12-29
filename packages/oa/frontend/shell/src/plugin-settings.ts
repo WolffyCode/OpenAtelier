@@ -108,7 +108,7 @@ export function permissionLabel(permission: string) {
     ['oa:app.read', '读取当前工作区和提供方状态'], [points.newChat, '接管新建对话动作'],
     [points.chatView, '替换对话界面，可查看消息、修改草稿、发送和停止生成'],
     [points.tiles, '在宫格提供组件'], [points.settings, '添加设置页'], [points.dialog, '打开弹窗'],
-    [points.search, '在搜索面板显示结果'], [points.commands, '提供命令'], [points.notifications, '发送通知'],
+    [points.search, '在搜索面板显示结果'], [points.commands, '提供命令'],
     [points.links, '登记页签联动'], [points.shortcuts, '注册快捷键'], [points.bars, '添加边栏按钮'],
     [points.tabMenu, '添加页签菜单项'], [points.cardMenu, '添加卡片菜单项'], [points.canvasMenu, '添加画布菜单项'],
   ])

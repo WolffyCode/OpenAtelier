@@ -8,7 +8,7 @@ const permission = 'oa:sample.read'
 const apis: ApiDeclaration[] = (['call', 'subscribe', 'duplex'] as const).map(type => ({
   type, permission, id: 'oa:sample.' + type, summary: type, input: { type: 'object' }, output: { type: 'string' },
 }))
-function harness(grants: string[]) {
+function harness(grants: string[], declarations = apis) {
   const record: PluginRecord = {
     manifest: { id: 'oa:user.counter', version: '1', name: 'Test', permissions: [permission], contributes: [], apis: [] },
     kind: 'user', enabled: true, state: 'active', priority: 0, grants,
@@ -26,7 +26,7 @@ function harness(grants: string[]) {
     subscribe(...args) { requests.push(args); return stream('feed') },
     connect(...args) { requests.push(args); return stream('duplex') },
   }
-  const api = scopedApi(record, life.signal, { client: () => client, apis: () => apis, report: () => assert.fail() })
+  const api = scopedApi(record, life.signal, { client: () => client, apis: () => declarations, report: () => assert.fail() })
   return { api, life, calls, requests }
 }
 
@@ -65,7 +65,23 @@ test('the host identifies the registered plugin for calls and both streams, igno
   life.abort()
   assert.deepEqual(requests, [
     ['oa:sample.call', input, 'oa:user.counter'],
-    ['oa:sample.subscribe', undefined, 'oa:user.counter'],
+    ['oa:sample.subscribe', {}, 'oa:user.counter'],
     ['oa:sample.duplex', input, 'oa:user.counter'],
   ])
+})
+
+test('only an omitted argument uses the declaration default, including subscriptions', async () => {
+  const { api, life, requests } = harness([permission], [
+    ...apis,
+    { type: 'call', id: 'oa:sample.direct', permission, summary: 'query', method: 'fetchAgents' },
+    { type: 'subscribe', id: 'oa:sample.watch', permission, summary: 'watch', method: 'observeTimeline' },
+  ])
+  await api.invoke('oa:sample.direct')
+  await api.invoke('oa:sample.direct', [null])
+  await api.invoke('oa:sample.call')
+  await api.invoke('oa:sample.call', null)
+  api.subscribe('oa:sample.watch')
+  api.subscribe('oa:sample.subscribe')
+  life.abort()
+  assert.deepEqual(requests.map(args => args[1]), [[], [null], {}, null, [], {}])
 })

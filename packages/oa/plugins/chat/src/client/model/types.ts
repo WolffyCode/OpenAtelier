@@ -1,58 +1,107 @@
-/** One chat's view of native backend data. */
 import type {
-  AgentMessageReceipt, AgentPermissionRequest, AgentSnapshotPayload, AgentStreamEvent, Backend, Bootstrap,
-  FetchAgentTimelineCursor, FetchAgentTimelinePayload, PermissionDecision, PermissionResult, Provider, PublicError,
+  AgentMessageReceipt, AgentPermissionRequest, AgentPermissionResponse, AgentSnapshotPayload, AgentStreamEvent,
+  AgentStreamMessage, Args, Backend, Bootstrap, FetchAgentTimelineCursor, FetchAgentTimelinePayload, methods,
+  ProviderSnapshot, RemoteError, Result, SessionOutboundMessage, TabRecord, TimelineItem,
 } from '@openatelier/contracts-backend'
 
-/** A reload must verify all three identifiers before observing the agent. */
-export type ChatTarget = { instanceId: string; workspaceId: string; agentId: string }
+export type ChatTarget = NonNullable<TabRecord['target']>
+export type Draft = {
+  draftId?: string
+  text?: string
+  provider?: string
+  pending?: string
+  unsent?: string
+  failure?: Pick<RemoteError, 'name' | 'code'>
+}
+export type CreateInput = Args<typeof methods.create>[0]
+export type PermissionResult = Result<typeof methods.respond>
 
-/** A displayed projection retains native items, source intervals and its first anchor. */
-export type ChatRow = FetchAgentTimelinePayload['entries'][number] & { id: string }
-
-/** Stable between notifications. Treat nested backend values as read-only. */
-export type ChatState = Readonly<{
+export interface SessionState {
   connection: Bootstrap['status']
   bootstrap: Bootstrap | null
-  provider: Provider | null
   target: ChatTarget | null
   agent: AgentSnapshotPayload | null
-  draft: string
-  rows: readonly ChatRow[]
+  error: RemoteError | null
+}
+export type LiveItem = AgentStreamMessage | Extract<SessionOutboundMessage, { type: 'agent.timeline.rewind' }>
+export interface TimelineState {
+  pages: readonly FetchAgentTimelinePayload[]
+  live: readonly LiveItem[]
   cursor: FetchAgentTimelineCursor | null
   syncing: boolean
   running: boolean
-  stopping: boolean
+  turn: AgentStreamEvent | null
+  turnId?: string
+  older: { loading: boolean; error: RemoteError | null }
+}
+export interface RequestsState {
+  pending: readonly AgentPermissionRequest[]
+  submitting: Readonly<Record<string, true>>
+  failures: Readonly<Record<string, RemoteError>>
+  result: PermissionResult | null
+}
+export interface ComposerState {
+  draftId: string
+  text: string
+  attachments: readonly NonNullable<CreateInput['attachments']>[number][]
+  pending: string | null
   sending: boolean
-  canSend: boolean
-  canStop: boolean
-  pending: { messageId: string; text: string; unconfirmed: boolean } | null
+  stopping: boolean
+  unsent: string | null
   receipt: AgentMessageReceipt | null
-  turn: Extract<AgentStreamEvent, { type: 'turn_started' | 'turn_completed' | 'turn_canceled' | 'turn_failed' }> | null
-  permissions: readonly { request: AgentPermissionRequest; supported: boolean; responding: boolean }[]
-  permissionResult: PermissionResult | null
-  error: PublicError | null
-  unsupported: string | null
-}>
-
-/** Each instance owns one observation. Commands publish failures in the snapshot. */
+  error: RemoteError | null
+}
+export interface ChoicesState {
+  providers: ProviderSnapshot | null
+  draft: Partial<CreateInput>
+  error: RemoteError | null
+}
+export interface ChatState {
+  readonly session: SessionState
+  readonly timeline: TimelineState
+  readonly requests: RequestsState
+  readonly composer: ComposerState
+  readonly choices: ChoicesState
+}
+export interface ChatCommands {
+  session: { refresh(): Promise<void> }
+  timeline: { loadOlder(): Promise<void> }
+  requests: { respond(requestId: string, response: AgentPermissionResponse): Promise<void> }
+  composer: {
+    setText(text: string): void
+    send(behavior?: 'steer' | 'interrupt' | 'queue'): Promise<void>
+    stop(): Promise<void>
+    restoreUnsent(): void
+    dismissNotice(): void
+  }
+  choices: { setProvider(provider: string): void; refreshProviders(): Promise<void> }
+}
+export interface Part<State, Commands> {
+  readonly initial: State
+  start(host: PartHost<State>): PartHandle<Commands>
+}
+export interface PartHost<State> {
+  read(): ChatState
+  write(change: Partial<State>): void
+  backend(): Backend | undefined
+}
+export interface PartHandle<Commands> {
+  readonly commands: Commands
+  receive?(item: TimelineItem): void
+  snapshot?(agent: AgentSnapshotPayload): void
+  connected?(): void | Promise<void>
+  restore?(draft: Draft): void
+  refreshing?(): void
+  disconnected?(): void
+  dispose?(): void
+}
+export type ChatPart<K extends keyof ChatState> = Part<ChatState[K], ChatCommands[K]>
 export interface ChatModel {
+  readonly commands: ChatCommands
   getSnapshot(): ChatState
   subscribe(listener: () => void): () => void
-  /** Report the current handshake failure before binding or after the previous connection ends. */
-  reportConnectionFailure(error: PublicError): void
-  /** Bootstrap a shared connection and, for a saved target, verify and start observing it. */
+  reconcile(draft: Draft, target?: ChatTarget): void
+  reportConnectionFailure(error: RemoteError): void
   connect(backend: Backend, ended?: AbortSignal): Promise<void>
-  setProvider(provider: Provider): void
-  setDraft(text: string): void
-  /** Submit the current draft once. The receipt does not end a turn. */
-  send(): Promise<void>
-  stop(): Promise<void>
-  respond(requestId: string, decision: PermissionDecision): Promise<void>
-  /** Recheck the same target without replaying any command. */
-  refresh(): Promise<void>
-  /** Recheck the current catalog without replacing the observation, receipts or pending command. */
-  refreshProviders(): Promise<void>
-  /** Release only this observation. */
   dispose(): Promise<void>
 }
