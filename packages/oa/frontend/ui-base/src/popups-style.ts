@@ -16,7 +16,7 @@ export const popupStyle = `
 .oa-menu span {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .oa-menu small {color:#969aa4;font-size:11.5px;padding-left:8px}
 .oa-menu .oa-menu-key {padding-left:16px;font-family:var(--oa-font-family-keys)}
-.oa-menu button:disabled {opacity:1;color:#8e939d;cursor:default}
+.oa-menu button:disabled {opacity:1;color:var(--oa-alias-label-tertiary);cursor:default}
 .oa-menu button:disabled svg {opacity:.45}
 .oa-menu .danger {color:var(--oa-danger-soft-fg)}
 .oa-menu hr {border:0;border-top:1px solid var(--oa-alias-menu-separator);margin:4px 6px}
