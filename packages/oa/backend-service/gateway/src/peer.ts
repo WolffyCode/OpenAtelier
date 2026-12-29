@@ -17,6 +17,7 @@ interface Stream {
   controller: AbortController
   release?(): void | Promise<void>
   receive?(value: Json): void
+  ack?(): void
 }
 
 export function servePeer(ws: WebSocket, access: Access, expires: number, plugins?: PluginService) {
@@ -41,18 +42,17 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
     else ws.terminate()
   }
 
-  function emit(frame: ServerFrame | PluginReply, watch = false, sent?: () => void) {
-    if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return sent?.()
+  function emit(frame: ServerFrame | PluginReply, watch = false) {
+    if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return
     const text = JSON.stringify(frame)
     const buffered = Buffer.byteLength(text) + ws.bufferedAmount
     if (buffered > 64 * 1024 * 1024) {
       disconnect()
-      return sent?.()
+      return
     }
     if (watch && buffered > 4 * 1024 * 1024) throw new BackendError('oa:error.overflow')
     ws.send(text, (error) => {
       if (error) disconnect()
-      sent?.()
     })
   }
 
@@ -68,6 +68,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
       emit({ type: 'oa:stream.end', subscriptionId: id, error })
     }).finally(() => releasing.delete(done))
     releasing.add(done)
+    return done
   }
 
   async function observe(frame: Opening, stream: Stream) {
@@ -78,22 +79,22 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
       if (!Array.isArray(args) || args.length > 1) throw new BackendError('oa:error.invalid')
       const input = args.length ? args[0] : {}
       if (row?.kind === 'duplex') {
-        const port = plugins.connect(method, input, signal, {
+        const port = plugins.connect(method, input, frame.pluginId, signal, {
           send(item) { emit({ type: 'oa:stream.item', subscriptionId, item }) },
           end(error) { finish(subscriptionId, error && publicError(error)) },
           get buffered() { return ws.bufferedAmount },
-        })
+        }, async () => finish(subscriptionId))
         stream.release = () => port.closed()
         stream.receive = value => port.receive(value)
         if (!signal.aborted) emit({ type: 'oa:stream.opened', subscriptionId })
         return
       }
-      const feed = plugins.subscribe(method, input)
+      const feed = plugins.subscribe(method, input, frame.pluginId)
+      stream.ack = feed.ack
       stream.release = () => feed.release()
       for await (const item of feed) {
         if (signal.aborted) return
-        // Leave pending changes in the source's single latest slot until the socket accepts this write.
-        await new Promise<void>(sent => emit({ type: 'oa:stream.item', subscriptionId, item }, false, sent))
+        emit({ type: 'oa:stream.item', subscriptionId, item })
       }
     } else {
       const watch = await rights.observe({ ...frame, args: parseArguments(method as OpenFrame['method'], args) } as OpenFrame,
@@ -152,6 +153,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
     }
     if (!ready) return disconnect(1002)
     if (frame.type === 'oa:stream.close') return finish(frame.subscriptionId)
+    if (frame.type === 'oa:stream.ack') return streams.get(frame.subscriptionId)?.ack?.()
     if (frame.type === 'oa:stream.send') return write(frame.subscriptionId, frame.value)
     const id = frame.type === 'oa:call' ? frame.requestId : frame.subscriptionId
     if (ids.has(id)) return disconnect(1002)

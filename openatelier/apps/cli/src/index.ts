@@ -105,10 +105,14 @@ export async function execute(args: string[], send: Session): Promise<CommandRes
   } catch (error) {
     const failure = error instanceof CommandError || error instanceof PluginContractError
       ? error : new CommandError('oa:error.internal','无法完成命令')
-    const message = safe(failure.message)
-    const output = json ? JSON.stringify({ok:false,error:{code:failure.code,message}}) : failure.code+'　'+message
-    return {code:exitCode(failure.code),stdout:'',stderr:output+'\n'}
+    return commandFailure(failure, json)
   }
+}
+
+export function commandFailure(failure: { code: string; message: string }, json: boolean): CommandResult {
+  const message = safe(failure.message).replace(/\n/gu, ' ')
+  const output = json ? JSON.stringify({ok:false,error:{code:failure.code,message}}) : failure.code+'　'+message
+  return {code:exitCode(failure.code),stdout:'',stderr:output+'\n'}
 }
 
 export function runCommand(root: string, args: string[]) {

@@ -25,7 +25,11 @@ export class Access {
 
   constructor(backend: Backend, additional: Binding[]) {
     this.backend = backend
-    for (const row of additional) this.table.set(row.api.id, row)
+    for (const row of additional) {
+      const { id } = row.api
+      if (this.table.has(id)) throw new BackendError('oa:error.conflict', `能力编号重复：${id}`)
+      this.table.set(id, row)
+    }
   }
 
   publicCall(id: string, input: Json) {

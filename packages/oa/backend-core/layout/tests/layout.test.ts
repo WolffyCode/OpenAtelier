@@ -127,7 +127,7 @@ test('open tabs include hidden boards, exclude undo history and change only afte
 })
 
 test('invalid board, card and tab identities never authorize an empty or partial tab list', (t) => {
-  const { store } = fixture(t)
+  const { store, root } = fixture(t)
   const tab = { id: 'tab', kind: 'oa:sample' }
   const card = { id: 'card', selected: 'tab', tabs: [tab] }
   const canvas = { id: 'board', cards: [card], closed: [] }
@@ -148,20 +148,71 @@ test('invalid board, card and tab identities never authorize an empty or partial
     assert.deepEqual(source.getSnapshot(), { revision, tabs: [tab] })
     store.save({ revision: revision++, layout: JSON.stringify({ ...doc, ...invalid }) })
     assert.equal(source.getSnapshot(), null)
+    const next = openLayout(root)
+    assert.equal(next.load().revision, revision)
+    assert.equal(next.openTabs().getSnapshot(), null)
   }
 })
 
 test('a failed listener cannot undo a committed write or suppress the next listener', (t) => {
-  const { store } = fixture(t)
+  const { store, root } = fixture(t)
   const source = store.openTabs()
   const log = t.mock.method(console, 'error', () => {})
-  const second = t.mock.fn()
+  const versions: number[] = []
   source.subscribe(() => { throw new Error('private content') }, assert.fail)
-  source.subscribe(second, assert.fail)
-  const input = { revision: 0, layout: '{}' }
+  source.subscribe(() => versions.push(source.getSnapshot()!.revision), assert.fail)
+  const input = { revision: 0, layout: documentWithState('null') }
   assert.deepEqual(store.save(input), { ...input, revision: 1 })
-  assert.equal(second.mock.callCount(), 1)
+  assert.deepEqual(versions, [1])
   assert.equal(log.mock.callCount(), 1)
   assert.doesNotMatch(JSON.stringify(log.mock.calls[0]!.arguments), /private content/)
-  assert.deepEqual(store.load(), { ...input, revision: 1 })
+  assert.deepEqual(openLayout(root).load(), { ...input, revision: 1 })
+})
+
+function documentWithState(state: string) {
+  const tab = { id: 't', kind: 'oa:sample', state: 'STATE' }
+  const card = { id: 'c', selected: tab.id, tabs: [tab] }
+  const board = { hidden: false, canvas: { id: 'b', cards: [card], closed: [] } }
+  return JSON.stringify({ version: 1, primary: 'b', selected: 'b', boards: [board], deleted: [], muted: false }).replace('"STATE"', state)
+}
+
+test('unreadable state does not break saving or reopening a document', (t) => {
+  const { root, store } = fixture(t)
+  let revision = 0
+  for (const state of ['1e400', '['.repeat(20_000) + '0' + ']'.repeat(20_000)]) {
+    const layout = documentWithState(state)
+    const saved = store.save({ revision, layout })
+    assert.equal(saved.revision, ++revision)
+    assert.equal(store.openTabs().getSnapshot(), null)
+    const reopened = openLayout(root)
+    assert.deepEqual(reopened.load(), saved)
+    assert.equal(reopened.openTabs().getSnapshot(), null)
+  }
+})
+
+test('readers share an immutable tab snapshot including nested plugin state', (t) => {
+  const { store } = fixture(t)
+  const source = store.openTabs()
+  const count = t.mock.fn()
+  source.subscribe(count, assert.fail)
+  const saved = store.save({ revision: 0, layout: documentWithState('{"items":[{"busy":false}]}') })
+  const current = source.getSnapshot()!
+  const tab = current.tabs[0]!
+  const state = tab.state as { items: { busy: boolean }[] }
+  for (const item of [current, current.tabs, tab, state, state.items, state.items[0]]) assert.equal(Object.isFrozen(item), true)
+  assert.throws(() => { state.items[0]!.busy = true }, TypeError)
+  assert.equal(source.getSnapshot(), current)
+  assert.deepEqual(current.tabs[0]!.state, { items: [{ busy: false }] })
+  assert.deepEqual(store.load(), saved)
+  assert.equal(count.mock.callCount(), 1)
+})
+
+test('a save that discovers disk corruption invalidates the previous tab list', (t) => {
+  const { store, root } = fixture(t)
+  const layout = documentWithState('null')
+  store.save({ revision: 0, layout })
+  assert.equal(store.openTabs().getSnapshot()!.revision, 1)
+  writeFileSync(join(root, 'layout', 'layout.json'), '{')
+  assert.throws(() => store.save({ revision: 1, layout }))
+  assert.equal(store.openTabs().getSnapshot(), null)
 })

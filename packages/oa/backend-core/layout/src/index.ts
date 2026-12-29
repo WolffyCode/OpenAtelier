@@ -27,6 +27,17 @@ function protect<T>(operation: () => T): T {
   }
 }
 
+function freezeSnapshot(snapshot: OpenTabs | null) {
+  const pending: unknown[] = [snapshot]
+  while (pending.length) {
+    const value = pending.pop()
+    if (!value || typeof value !== 'object') continue
+    Object.freeze(value)
+    for (const child of Object.values(value)) pending.push(child)
+  }
+  return snapshot
+}
+
 function tabState() {
   let current: OpenTabs | null = null
   const listeners = new Set<() => void>()
@@ -39,7 +50,7 @@ function tabState() {
   }
   function publish(next: OpenTabs | null) {
     if (next?.revision === current?.revision) return
-    current = next
+    current = freezeSnapshot(next)
     for (const changed of listeners) {
       try { changed() } catch {
         // The commit is already durable; a listener must not cause a retry or expose document contents.
@@ -98,7 +109,7 @@ export function openLayout(dataRoot: string) {
   }
 
   function write(input: LayoutWrite) {
-    const previous = read()
+    const previous = readStored()
     if (input.revision !== previous.revision) throw new BackendError('oa:error.conflict')
     const snapshot = parseLayoutSnapshot({ ...input, revision: previous.revision + 1 })
     const body = JSON.stringify({ schema: 'oa:layout.1', checksum: digest(JSON.stringify(snapshot)), snapshot })
@@ -122,12 +133,15 @@ export function openLayout(dataRoot: string) {
     return snapshot
   }
 
-  function load() {
-    let snapshot
-    try { snapshot = protect(read) } catch (error) {
+  function readStored() {
+    try { return protect(read) } catch (error) {
       tabs.publish(null)
       throw error
     }
+  }
+
+  function load() {
+    const snapshot = readStored()
     tabs.update(snapshot)
     return snapshot
   }

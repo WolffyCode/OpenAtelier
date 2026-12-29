@@ -133,3 +133,15 @@ test('a timed-out write has unknown delivery and never triggers a retry', async 
   assert.equal(ended.aborted, true)
   assert.equal(socket.sent.length, 2)
 })
+
+test('releasing a duplex before opening needs no waiting consumer and preserves its cancellation', async (t) => {
+  const { plugins, socket } = await setup(t)
+  const port = plugins.connect('oa:sample.duplex', {}, 'oa:user.listener')
+  await port.release()
+  await new Promise<void>(resolve => setImmediate(resolve))
+  await assert.rejects(port.opened, { code: 'oa:error.cancelled' })
+  assert.deepEqual(socket.sent.slice(1), [
+    { type: 'oa:stream.open', subscriptionId: '1', method: 'oa:sample.duplex', pluginId: 'oa:user.listener', args: [{}] },
+    { type: 'oa:stream.close', subscriptionId: '1' },
+  ])
+})

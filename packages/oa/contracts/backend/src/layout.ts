@@ -59,7 +59,12 @@ export function validTab(tab: unknown): tab is TabRecord {
   if (!object(tab) || !layoutId(tab.id) || !tabKind(tab.kind)) return false
   if (![tab.name, tab.draft, tab.provider, tab.pendingMessageId, tab.hostId, tab.projectDir].every(optionalText)) return false
   if (tab.scroll !== undefined && !number(tab.scroll)) return false
-  if (tab.state !== undefined && !json(tab.state)) return false
+  try {
+    if (tab.state !== undefined && !json(tab.state)) return false
+  } catch (error) {
+    if (error instanceof RangeError) return false
+    throw error
+  }
   const target = tab.target
   if (target !== undefined && (!object(target)
     || !layoutId(target.agentId) || !layoutId(target.instanceId) || !layoutId(target.workspaceId))) return false
