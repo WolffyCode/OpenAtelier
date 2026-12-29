@@ -69,7 +69,7 @@ export class Registry {
   }
 
   private finish(id: string) {
-    void this.close(id, true).catch(() => this.records.log('终端收尾失败'))
+    void this.close(id).catch(() => this.records.log('终端收尾失败'))
   }
 
   private countdown(id: string, slot: Slot) {
@@ -137,19 +137,14 @@ export class Registry {
     void session.release().catch(() => this.records.log('终端画面释放失败'))
   }
 
-  async close(id: string, automatic = false) {
+  private async close(id: string) {
     const slot = this.slots.get(id)
     if (!slot) return
     if (slot.closing) return slot.closing
     clearTimeout(slot.unseen)
     clearTimeout(slot.timer)
     delete slot.timer
-    const shutdown = automatic ? this.retire(slot.session) : slot.session.close().catch((error) => {
-      // Shutdown can take over a manual close while its first attempt is in flight.
-      if (this.stopping) return this.retire(slot.session)
-      throw error
-    })
-    slot.closing = shutdown.then(() => {
+    slot.closing = this.retire(slot.session).then(() => {
       this.slots.delete(id)
     }).finally(() => {
       delete slot.closing
@@ -161,7 +156,7 @@ export class Registry {
 
   async dispose() {
     this.stopping = true
-    const results = await Promise.allSettled([...this.slots.keys()].map(id => this.close(id, true)))
+    const results = await Promise.allSettled([...this.slots.keys()].map(id => this.close(id)))
     const failures = results.filter(result => result.status === 'rejected')
     if (failures.length) {
       this.records.log('终端收尾失败')

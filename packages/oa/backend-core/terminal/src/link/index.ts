@@ -309,7 +309,6 @@ export class TerminalLink {
   }
 
   async attach(id: string, send: (frame: TerminalDown) => void) { return this.owner(id).attach(id, send) }
-  async close(id: string) { await this.owner(id).request({ type: 'close', id }) }
   async rename(id: string, title: string) { await this.owner(id).request({ type: 'rename', id, title }) }
 
   dispose() {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -21,30 +21,6 @@ async function holdHangup(app: Awaited<ReturnType<typeof linkFixture>>, link: Te
   })
 }
 
-test('a rejected close is visible and retryable, and does not destroy the still-running screen', async (t) => {
-  const app = await linkFixture(t)
-  const link = await app.open('a', ['retry'])
-  const options = app.options('retry')
-  const initial = await link.create(options)
-  const shell = await app.shell('retry')
-  const deny = join(options.cwd, 'deny-close')
-  writeFileSync(deny, '')
-  try {
-    await assert.rejects(link.close('retry'), /模拟收尾失败/)
-    assert.deepEqual(link.getSnapshot(), [initial])
-    assert.deepEqual(await link.create(options), initial)
-    const screen = await link.attach('retry', () => {})
-    await screen.input({ type: 'text', text: 'print -r -- $$ > result\r' })
-    await until(() => app.result('retry') === String(shell.pid))
-  } finally {
-    rmSync(deny)
-  }
-  await link.close('retry')
-  await app.empty(shell)
-  assert.deepEqual(link.getSnapshot(), [])
-  assert.equal((await link.create(options)).state, 'running')
-})
-
 test('a failed session does not cut short the shutdown of its hangup-resistant neighbor', async (t) => {
   const app = await linkFixture(t)
   const link = await app.open('a', ['broken', 'neighbor'])
@@ -55,7 +31,6 @@ test('a failed session does not cut short the shutdown of its hangup-resistant n
   const child = await holdHangup(app, link, 'neighbor')
   try {
     writeFileSync(join(bad.cwd, 'deny-close'), '')
-    await assert.rejects(link.close('broken'), /模拟收尾失败/)
     link.dispose()
     await app.control.stop('terminal:a')
     assert.equal(alive(child), false)

@@ -24,7 +24,7 @@ test('the private socket refuses other tokens, other protocols and commands befo
   for (const command of [
     { type: 'hello', token: 'wrong', protocol: terminalProtocol, tabs: [], palette },
     { type: 'hello', token: endpoint.token, protocol: terminalProtocol + 1, tabs: [], palette },
-    { type: 'close', id: info.id },
+    { type: 'rename', id: info.id, title: 'stolen' },
   ]) {
     const socket = connect(endpoint.path)
     const closed = once(socket, 'close', { signal: AbortSignal.timeout(3000) })
@@ -71,8 +71,9 @@ test('two generations merge rosters, route by ID, and retire only the empty old 
   assert.equal(frames[1]?.type, 'size')
   await view.input({ type: 'text', text: 'print -r -- "old:$$" > result\r' })
   await until(() => app.result('old') === `old:${original.pid}`)
-  await link.close('old')
+  await view.input({ type: 'text', text: 'exit\r' })
   assert.equal(await view.done, undefined)
+  await app.save(['new'])
   await app.empty(original)
   await until(async () => (await readEndpoints(app.root)).length === 1)
   assert.ok(alive(neighbor))

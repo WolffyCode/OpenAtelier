@@ -27,7 +27,6 @@ export type TerminalCommand =
   | { type: 'input'; stream: number; message: TerminalUp }
   | { type: 'detach'; stream: number }
   | { type: 'rename'; id: string; title: string }
-  | { type: 'close'; id: string }
 
 /** The attach request's sequence number identifies the stream for its entire lifetime. */
 export type TerminalRequest = { seq: number; command: TerminalCommand }

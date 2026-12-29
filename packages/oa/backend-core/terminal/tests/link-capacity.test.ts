@@ -25,10 +25,9 @@ test('the 64 running slots include both hosts and concurrent starts, but not fai
   assert.ok(first?.type === 'screen')
   assert.match(first.text, /已经开了 64 个/)
   assert.equal((await link.create(app.options('shell-0'))).state, 'running')
-  await link.close('shell-0')
+  const view = await link.attach('shell-0', () => {})
+  await view.input({ type: 'text', text: 'exit\r' })
+  await view.done
   assert.equal((await link.create(app.options('shell-65'))).state, 'running')
   assert.equal(link.interrupted().length, 64)
-  for (let i = 1; i < 64; i += 4) await Promise.all(ids.slice(i, i + 4).map(id => link.close(id)))
-  await link.close('shell-65')
-  assert.equal(link.interrupted().length, 0)
 })

@@ -95,7 +95,6 @@ class Peer {
       case 'palette': return this.registry.setPalette(command.palette)
       case 'tabs': return this.registry.setTabs(command.tabs)
       case 'create': return this.registry.create(command.options, command.full)
-      case 'close': return this.registry.close(command.id)
       case 'rename': return this.registry.get(command.id).rename(command.title)
       case 'attach': {
         const { id } = command
