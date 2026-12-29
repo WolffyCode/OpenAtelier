@@ -2,9 +2,10 @@ import { element, icon, menu, paletteVar } from '@openatelier/frontend-ui-base'
 import { flowLightOf, FLOW_COLOR_PROPERTY } from './flow-light.ts'
 import { ICON_TAB_WIDTH, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, revealedScrollLeft, unseenTabCount } from './tab-strip.ts'
 import { DRAG_MS, isMotionReduced, openTab, slideTabs, tabPlacesIn } from './drag-motion.ts'
-import { mostUrgent, type CardRecord } from './records.ts'
+import { mostUrgent, statusWord, type CardRecord } from './records.ts'
 
-export type CardAction = 'select' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
+/** Browsing selects a tab like `select`, but the keyboard stays on the tab titles. */
+export type CardAction = 'select' | 'browse' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
 export interface TabLabel { title: string; status: string; copies: number; glyph: string; color: string }
 export interface FrameInput {
   card: CardRecord
@@ -17,6 +18,7 @@ export interface FrameInput {
 
 const states = new Map([
   ['执行中', ['running', 'flow']], ['正在开', ['creating', 'flow']], ['等你批准', ['approval', 'glow']],
+  ['要你看', ['calling', 'glow']],
   ['不在线', ['offline', 'quiet']], ['已归档', ['archived', 'quiet']], ['打不开', ['cannot-open', 'quiet']],
   ['出错', ['error', 'glow']], ['回了话', ['replied', 'lit']],
 ])
@@ -33,13 +35,19 @@ function control(label: string, glyph: string, run: () => void, cls = 'headButto
 
 function statusMark(status: string, selected: boolean) {
   const [kind, light] = states.get(status) ?? ['failed', 'glow']
-  const mark = element('span', selected ? 'statusChip' : 'tabMark')
-  if (selected) mark.dataset.oaStatusChip = kind
+  const word = statusWord(status)
+  const isChip = selected && !!word
+  const mark = element('span', isChip ? 'statusChip' : 'tabMark')
+  if (isChip) mark.dataset.oaStatusChip = kind
   else mark.dataset.oaTabMark = kind
   mark.dataset.light = light
-  mark.title = status
+  if (word) mark.title = word
+  else {
+    mark.role = 'img'
+    mark.ariaLabel = status
+  }
   if (light !== 'quiet') mark.append(element('span', light === 'flow' ? 'statusRing' : 'statusDot'))
-  if (selected) mark.append(element('span', 'statusWord', status))
+  if (isChip) mark.append(element('span', 'statusWord', word))
   return mark
 }
 
@@ -105,7 +113,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
         { heading:true, label:'这张卡的 '+card.tabs.length+' 个页签' },
         ...card.tabs.map(tab => ({
           label: labels.get(tab.id)!.title, checked: tab.id === card.selected, icon:labels.get(tab.id)!.glyph,
-          note: labels.get(tab.id)!.status, run: () => run('select', tab.id),
+          note: statusWord(labels.get(tab.id)!.status), run: () => run('select', tab.id),
         })),
         null, {
           label: card.collapsed ? '展开页签条' : '收起页签条',
@@ -162,7 +170,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
         if (event.key === 'ArrowLeft') index--
         if (event.key === 'Home') index = 0
         if (event.key === 'End') index = list.length - 1
-        run('select', list[(index + list.length) % list.length]!.id)
+        run('browse', list[(index + list.length) % list.length]!.id)
         head.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })
       }
       nodes.push(button)
@@ -234,8 +242,10 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
   function update({ card, focused, labels, tier, zoom, color }: FrameInput) {
     const chosen = labels.get(card.selected)!
     const face = tier === 'summary' || tier === 'block'
-    const status = mostUrgent(card.tabs.map(tab => labels.get(tab.id)))?.status || ''
-    const [kind, light] = states.get(status) ?? []
+    const tabLabels = card.tabs.map(tab => labels.get(tab.id)!)
+    const status = mostUrgent(tabLabels)?.status || ''
+    // A status that is only a dot leaves the card's own outline to the other tabs.
+    const [kind, light] = states.get(mostUrgent(tabLabels.filter(label => statusWord(label.status)))?.status ?? '') ?? []
     frame.toggleAttribute('data-focused', focused)
     frame.toggleAttribute('data-pinned', !!card.pinned)
     frame.toggleAttribute('data-maximized', !!card.maximized)

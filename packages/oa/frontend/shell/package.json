@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "node --test --test-concurrency=2 tests/*.test.ts"
+    "test": "node --test --test-concurrency=2 tests/*.test.ts && node --test --test-concurrency=1 tests/views/*.test.ts"
   },
   "dependencies": {
     "@openatelier/contracts-backend": "workspace:*",
@@ -23,5 +23,9 @@
     "pinyin-pro": "3.29.5",
     "@openatelier/contracts-plugin": "workspace:*",
     "@openatelier/frontend-plugin-kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.65.2"
   }
 }

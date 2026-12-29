@@ -4,6 +4,7 @@ import {
 } from '@openatelier/frontend-card'
 import { element, toast } from '@openatelier/frontend-ui-base'
 import type { Stage } from './actions.ts'
+import { focusedElement } from './caret.ts'
 import { cameraInExtent } from './extent.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds } from './layout/placement.ts'
 import { snapMove, snapResize, type SnapGuide } from './layout/snap.ts'
@@ -26,6 +27,14 @@ export function resizedRect(start: WorldRect, edge: string, delta: Point, min = 
   const w = Math.max(min.w, start.w + (edge.includes('e') ? delta.x : 0) - (west ? delta.x : 0))
   const h = Math.max(min.h, start.h + (edge.includes('s') ? delta.y : 0) - (north ? delta.y : 0))
   return { x: west ? start.x + start.w - w : start.x, y: north ? start.y + start.h - h : start.y, w, h }
+}
+
+/** @returns Whether an element is in another, or in the root of a component that is. */
+function isInside(element: Element, container: Element | undefined): boolean {
+  if (!container) return false
+  if (container.contains(element)) return true
+  const root = element.getRootNode()
+  return root instanceof ShadowRoot && isInside(root.host,container)
 }
 
 function side(edge: string, near: string, far: string): 'near' | 'far' | undefined {
@@ -70,6 +79,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     rect?: WorldRect
     camera?: Camera
     finish?: () => void
+    /** What had the focus in this card before the press took it. */
+    focused?: Element
   }
   let drag: Drag | undefined
   const frame = (id?: string) => id ? views.frames.get(id)?.frame : undefined
@@ -99,6 +110,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
         flyCardBack(source,{ left:old.left-box.left, top:old.top-box.top })
       }
     }
+    giveFocusBack(active)
     active.finish?.()
     return true
   }
@@ -119,10 +131,15 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     if (stage.hasPointerCapture(active.id)) stage.releasePointerCapture(active.id)
     if (active.moved) blockClick = true
   }
+  /** Moving a card is not leaving it: typing goes on where it was. */
+  function giveFocusBack({ focused,moved }: Drag) {
+    if (moved && focused instanceof HTMLElement) focused.focus({ preventScroll:true })
+  }
   function begin(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element) || drag) return
     blockClick = false
     const target = event.target
+    const focused = focusedElement()
     if (target.closest('.link-panel,.edge-dot,.link-lineBar,.link-lineHit')) return
     const id = target.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
     const card = id ? cardAt(current(),id) : undefined
@@ -137,6 +154,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const tab = target.closest<HTMLElement>('[role=tab]')?.dataset.tab
     const edge = target.closest<HTMLElement>('[data-edge]')?.dataset.edge
     drag = { id:event.pointerId,start:point(event),card:pan ? undefined : card,tab,edge,pan,moved:false,geo:owner.geo() }
+    if (focused && isInside(focused,frame(card?.id))) drag.focused = focused
   }
 
   /** @returns The card whose header is on top under the pointer, below the card being dragged. */
@@ -239,7 +257,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     active.home = home
     // A corner beyond the canvas was moved inside it. The pointer still counts from the corner it asked for.
     active.start = { x:at.x-(corner.x-placed.x)*zoom, y:at.y-(corner.y-placed.y)*zoom }
-    drawn.frame.dataset.dragging = ''
+    drawn.frame.dataset.dragging = 'card'
     active.opening = openTabCard(drawn.frame,drawn.body,{ width,height:MERGE_CHIP.height })
     return drawn.frame
   }
@@ -274,7 +292,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     let source = frame(active.card?.id)
     if (!source) return
     stage.dataset.arranging = ''
-    source.dataset.dragging = ''
+    source.dataset.dragging = active.tab ? 'tab' : 'card'
     destination(active,event)
     if (active.tab && !active.target) {
       source = tearOff(active,at)
@@ -348,6 +366,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     clear(active)
     if (active.moved) settle(outcome(active))
     else if (!active.pan && !card) commit(focus(current()))
+    if (active.moved && (active.tab || active.home)) owner.enter()
+    else giveFocusBack(active)
     if (!finish) return
     // A tab let go while its card still opens has its final size only when the card has.
     if (!target && opening?.playState === 'running') {
@@ -387,7 +407,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       return
     }
     // A pinned card does not move with the camera.
-    if (!active.card || (active.card.pinned && !active.tab)) return
+    if (!active.card || active.card.pinned) return
     const { x,y,zoom } = active.geo.camera
     const pressed = worldPointAt(before,active.start)
     active.start = { x:(pressed.x-x)*zoom, y:(pressed.y-y)*zoom }

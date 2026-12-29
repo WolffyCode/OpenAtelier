@@ -13,11 +13,13 @@ export interface Stage {
   geo(): Geometry
   commit(canvas: CanvasRecord): void
   reveal(cardId: string, tabId?: string, aim?: boolean): void
+  /** The user went to the tab now read. */
+  enter(): void
 }
 
 export function cardActions(stage: Stage, links: (cardId: string, tabId?: string) => void,
   linked: (card: CardRecord, tabs: TabRecord[]) => boolean) {
-  const { views, current, commit, reveal } = stage
+  const { views, current, commit, reveal, enter } = stage
   let popup: (() => void) | undefined
   const undos = new Set<() => void>()
   function title(tab: TabRecord) { return views.labels.get(tab.id)?.title || tab.name || '新页签' }
@@ -58,8 +60,10 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     setTimeout(() => undos.delete(remove), duration)
   }
   function closeSelf(card: CardRecord, id: string) {
+    const isRead = card.id === current().focus && card.selected === id
     const remaining = withoutTab(card, id)
     commit(remaining ? patchCard(current(), card.id, remaining) : closeCard(current(), card))
+    if (isRead) enter()
   }
   async function close(card: CardRecord, tabId?: string, others = false) {
     const full = !others && (!tabId || card.tabs.length === 1)
@@ -80,10 +84,13 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const latest = cardAt(current(), card.id)
     if (current().id !== owner || !latest || latest.tabs.map(tab => tab.id).join('/') !== tabIds) return
     if (full) {
+      const isRead = latest.id === current().focus
       commit(closeCard(current(),latest))
+      if (isRead) enter()
       if (!cardAt(current(), latest.id)) closed(name, owner, () => undo(latest.id))
     } else if (others && tabId) {
       commit(patchCard(current(),latest.id, { tabs: latest.tabs.filter(tab => tab.id === tabId), selected: tabId, collapsed: false }))
+      enter()
     } else if (tabId) {
       const index = latest.tabs.findIndex(tab => tab.id === tabId)
       const tab = latest.tabs[index]!
@@ -97,7 +104,8 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const card = cardAt(canvas,id)
     if (!card) return
     switch (name) {
-      case 'select': commit(focus(canvas,id,tabId)); break
+      case 'browse': commit(focus(canvas,id,tabId)); break
+      case 'select': commit(focus(canvas,id,tabId)); enter(); break
       case 'closeCard': void close(card); break
       case 'closeTab': void close(card,tabId ?? card.selected); break
       case 'pin': if (!card.maximized) commit(pin(canvas,stage.geo(),card)); break

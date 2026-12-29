@@ -24,6 +24,8 @@ interface Events {
   change(id: string, patch: Partial<TabRecord>): void
   open(id: string, scene: string, initial: Partial<TabRecord>, background?: boolean): void
   invalidate(): void
+  /** The user went to the tab now read. */
+  enter(): void
 }
 
 function identity(tab: TabRecord) {
@@ -70,6 +72,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     if (!drag || drag !== dragged) return
     dragged = undefined
     views.get(drag.tab)?.instance?.onDragEnd?.()
+    events.invalidate()
   }
   /** @returns Ends this drag only. A drop still settling must not end the drag that follows it. */
   function startDrag(tab: string) {
@@ -100,7 +103,10 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       body.append(gridBody((options.tiles ?? []).map(tile => ({
         ...tile, run: () => {
           if (tile.activate) tile.activate(tab)
-          else events.change(tab.id, { kind: tile.kind })
+          else {
+            events.change(tab.id, { kind: tile.kind })
+            events.enter()
+          }
         },
       }))))
       return view
@@ -197,7 +203,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const { x, y, w, h, zoom } = rect
       if (frame.frame.parentNode !== world) world.append(frame.frame)
       // The hand places the card it drags. A redraw for a new status must not put the card back where it was.
-      if (!frame.frame.hasAttribute('data-dragging')) {
+      if (frame.frame.dataset.dragging !== 'card') {
         Object.assign(frame.frame.style, {
           transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')',
           width: w / zoom + 'px', height: h / zoom + 'px', zIndex: String(card.pinned ? 1_000_000 + card.z : card.z),
@@ -267,7 +273,18 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   function clearGrids() {
     for (const [id, view] of views) if (view.kind === 'oa:grid') release(id, view)
   }
-  return { frames, views, labels, render, startDrag, status, clearGrids, dispose }
+  /**
+   * @returns Moves the caret into a tab's content; undefined while the tab does not show any. A tab that was hidden may
+   * leave drawing its content until the drag that brings it out ends.
+   */
+  function focusOf(id: string) {
+    if (dragged?.tab === id) return
+    const view = views.get(id)
+    const instance = view?.instance
+    if (!view?.shown || view.problem || !instance) return
+    return () => { instance.focus?.() }
+  }
+  return { frames, views, labels, render, startDrag, status, focusOf, clearGrids, dispose }
 }
 
 export type Views = ReturnType<typeof createViews>

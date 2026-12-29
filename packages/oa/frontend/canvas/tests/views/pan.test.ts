@@ -114,3 +114,34 @@ test('a card held while the canvas zooms or moves stays in the hand, and stays t
   await page.mouse.up()
   assert.deepEqual(await canvas.box('[data-oa-card="B"]'), panned)
 })
+
+for (const { name, isPinned } of [{ name: 'a card', isPinned: false }, { name: 'a pinned card', isPinned: true }]) {
+  test(`a tab held in the strip of ${name} while the canvas zooms and moves is torn off at the point held`, async (t) => {
+    const canvas = await open(t)
+    const { page } = canvas
+    if (isPinned) await page.evaluate(() => { window.scene.controller.reveal('A'); window.scene.controller.command('pin') })
+    const from = await canvas.tabAt('a2')
+    const tab = await canvas.box('[data-tab="a2"]')
+    const grip = from.x - tab.x
+    await canvas.drag(from, { x: from.x - 12, y: from.y + 2 })
+    const card = await canvas.box('[data-oa-card="A"]')
+
+    for (const key of HELD) await page.keyboard.down(key)
+    await page.mouse.wheel(0, 200)
+    await page.waitForFunction(() => window.scene.saved.camera.zoom !== 1)
+    for (const key of HELD) await page.keyboard.up(key)
+    await page.evaluate(() => { window.scene.controller.command('panRight') })
+    await page.waitForTimeout(500)
+    const { zoom } = await canvas.camera()
+    // Its card is part of the canvas, so it goes with the others. A pinned one stays.
+    const followed = await canvas.box('[data-oa-card="A"]')
+    assert.ok(Math.abs(followed.width - card.width * (isPinned ? 1 : zoom)) < 1, JSON.stringify([card, followed]))
+
+    const to = { x: from.x + 330, y: from.y + 333 }
+    await page.mouse.move(to.x, to.y, { steps: 3 })
+    await canvas.animation('a2', 'finish')
+    const held = await canvas.box('[data-tab="a2"]')
+    // The card may snap to another one.
+    assert.ok(Math.abs((to.x - held.x) / zoom - grip) < 9, JSON.stringify({ grip, held, to, zoom }))
+  })
+}

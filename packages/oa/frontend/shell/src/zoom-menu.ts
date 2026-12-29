@@ -26,7 +26,7 @@ function percentField(canvas: Pick<CanvasController, 'zoomTo'>, get: () => Canva
   let shown = shownPercent(get())
   function show() {
     const percent = shownPercent(get())
-    // Zoomed by a key or a button since, the canvas must not go to what was typed before.
+    // Zoomed by the wheel since, the canvas must not go to what was typed before.
     if (percent !== shown) isEdited = false
     shown = percent
     const text = percent + '%'
@@ -68,8 +68,13 @@ function percentField(canvas: Pick<CanvasController, 'zoomTo'>, get: () => Canva
       field.select()
     }
   }
+  /** Another command changes the zoom. Its flight ends later, and leaving the field meanwhile must not apply what was typed. */
+  function drop() {
+    isEdited = false
+    show()
+  }
   show()
-  return { field, show, apply }
+  return { field, show, apply, drop }
 }
 
 type ZoomHost = {
@@ -83,7 +88,7 @@ type ZoomHost = {
 
 /**
  * The menu of the zoom button.
- * @returns Shows a zoom that changed while the menu is open.
+ * @returns `show` a zoom that changed while the menu is open, and `drop` a number typed but not applied.
  */
 export function zoomMenu(opener: HTMLElement, { canvas, get, hint, closed }: ZoomHost) {
   const { mode, focus } = get()
@@ -93,7 +98,7 @@ export function zoomMenu(opener: HTMLElement, { canvas, get, hint, closed }: Zoo
   const cannotFocus = mode === 'fixed' ? '卡都在这一屏上' : noFocus
   const decrease = button('缩小', () => canvas.command('zoomOut'), 'oi/general/zoomOut', 'oa-zoom-step')
   const increase = button('放大', () => canvas.command('zoomIn'), 'oi/general/zoomIn', 'oa-zoom-step')
-  const { field, show, apply } = percentField(canvas, get)
+  const { field, show, apply, drop } = percentField(canvas, get)
   const header = el('div', 'oa-zoom-bar', decrease, field, increase)
   header.setAttribute('aria-disabled', String(isLocked))
   decrease.disabled = increase.disabled = field.disabled = isLocked
@@ -111,5 +116,5 @@ export function zoomMenu(opener: HTMLElement, { canvas, get, hint, closed }: Zoo
     { label: '回到 100%', ...keysOf('oa:canvas.actual'), disabled: isLocked, note: reason, icon: 'general/refresh',
       run: () => canvas.command('actualSize') },
   ] })
-  return show
+  return { show, drop }
 }
