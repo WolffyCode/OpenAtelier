@@ -223,13 +223,26 @@ test('every operation checks the current connection, workspace and native object
     assert.ok(item)
     const foreign = { ...item, agent: { ...item.agent, id: randomUUID(), workspaceId: 'foreign', title: 'private' } }
     const disabled = { ...item, agent: { ...item.agent, id: randomUUID(), provider: 'claude' } }
+    const child = (parent: string, serverId: string) => ({
+      ...item, agent: { ...item.agent, id: randomUUID(),
+        labels: { 'paseo.parent-agent-id': parent, 'paseo.parent-server-id': serverId } },
+    })
+    const localChild = child(agentId, connection.serverId)
+    const remoteChild = child(agentId, randomUUID())
+    const outsideChild = child(foreign.agent.id, connection.serverId)
     const next = { ...directory.pageInfo, hasMore: true, nextCursor: 'next' }
     const reader: { fetchAgents: (...args: Parameters<typeof client.fetchAgents>) => ReturnType<typeof client.fetchAgents> } = client
     const listing = t.mock.method(reader, 'fetchAgents')
     listing.mock.mockImplementation(async options => options?.page?.cursor === 'next'
       ? { ...directory, entries: [item] }
-      : { ...directory, entries: [foreign, disabled], pageInfo: next })
-    assert.deepEqual(await backend[methods.history](), { agents: [{ id: agentId, title: item.agent.title, provider: 'codex' }] })
+      : { ...directory, entries: [localChild, remoteChild, foreign, disabled, outsideChild], pageInfo: next })
+    const expected = { title: item.agent.title, provider: 'codex' }
+    assert.deepEqual(await backend[methods.history](), { agents: [
+      { ...expected, id: localChild.agent.id, parentAgentId: agentId },
+      { ...expected, id: remoteChild.agent.id },
+      { ...expected, id: outsideChild.agent.id },
+      { id: agentId, title: item.agent.title, provider: 'codex' },
+    ] })
     assert.equal(listing.mock.callCount(), 2)
     listing.mock.mockImplementation(async () => ({ ...directory, pageInfo: next }))
     await assert.rejects(backend[methods.history](), { code: 'oa:error.invalid' })

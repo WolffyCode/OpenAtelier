@@ -84,7 +84,7 @@ const layout = '@openatelier/backend-core-layout'
 const storage = await loadPackage('backend-core/layout', layout, { modules: [contract], builtins: true })
 assert.equal(typeof storage.openLayout, 'function')
 const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/backend-core-paseo-bridge', {
-  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime'],
+  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime', '@getpaseo/protocol'],
 })
 await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')

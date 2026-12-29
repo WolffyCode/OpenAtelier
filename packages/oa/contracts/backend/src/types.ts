@@ -65,7 +65,7 @@ export type LayoutSnapshot = { instanceId: string; workspaceId: string; revision
 /** A write must match the revision and scope read by this client. */
 export type LayoutWrite = LayoutSnapshot & { layout: string }
 /** Selecting a history entry still requires a separate authorization of the current agent. */
-export type AgentHistory = { agents: { id: string; title: string | null; provider: Provider }[] }
+export type AgentHistory = { agents: { id: string; title: string | null; provider: Provider; parentAgentId?: string }[] }
 
 /** The complete set of callable capabilities for one authenticated peer. */
 export type Backend = {

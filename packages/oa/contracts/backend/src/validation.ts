@@ -33,7 +33,13 @@ const layoutWrite = z.strictObject({ instanceId: id, workspaceId: id, revision: 
 const layoutSnapshot = layoutWrite.extend({ layout: layout.nullable() })
   .refine(value => (value.revision === 0) === (value.layout === null))
 const history = z.strictObject({
-  agents: z.array(z.strictObject({ id: agent, title: z.string().max(2048).nullable(), provider: providerId })).max(2000),
+  agents: z.array(z.strictObject({
+    id: agent, title: z.string().max(2048).nullable(), provider: providerId, parentAgentId: agent.optional(),
+  })).max(2000),
+}).refine(({ agents }) => {
+  const known = new Set(agents.map(item => item.id))
+  return known.size === agents.length && agents.every(({ id, parentAgentId }) =>
+    !parentAgentId || (id !== parentAgentId && known.has(parentAgentId)))
 })
 
 const create = z.strictObject({

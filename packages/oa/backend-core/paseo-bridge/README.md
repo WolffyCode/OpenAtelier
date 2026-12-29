@@ -20,4 +20,4 @@ The service tests use a local stdio fixture with the official client and daemon.
 
 The private runtime exclusively leases its data root. Each layout request verifies that the original service and workspace are still connected before accessing [workspace layout storage](../layout/README.md). Reopening a saved tab must pass the usual agent authorization.
 
-The history directory queries native agents ordered by update time and filters each entry against the same workspace, directory, provider and mode rules as a direct open. It exposes only IDs, titles up to 2048 characters and provider names. Over 20 pages of 100 native entries returns an overflow error.
+The history directory queries native agents ordered by update time and filters each entry against the same workspace, directory, provider and mode rules as a direct open. It exposes only IDs, titles up to 2048 characters and provider names. A delegated agent includes its native parent ID only if both are visible in this workspace on the same server. Over 20 pages of 100 native entries returns an overflow error.

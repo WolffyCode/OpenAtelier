@@ -91,7 +91,9 @@ const packages = {
   },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*', [layout]: 'workspace:*' },
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*', [layout]: 'workspace:*',
+      '@getpaseo/protocol': official['@getpaseo/protocol'] },
+    fileImports: { 'src/history.ts': ['@getpaseo/protocol/agent-labels'] },
     imports: [contract, runtime, configuration, layout],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
     fixtures: ['tests/provider.mjs'],

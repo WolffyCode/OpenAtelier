@@ -13,6 +13,7 @@
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
   "dependencies": {
+    "@getpaseo/protocol": "0.22.4",
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/backend-core-configuration": "workspace:*",
     "@openatelier/backend-core-layout": "workspace:*",
