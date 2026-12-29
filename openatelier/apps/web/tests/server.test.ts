@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 /** Deployment and authentication checks with a disposable private instance and no real provider. */
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -119,4 +120,21 @@ test('loopback serves only the page, bundle, fonts and licenses and consumes eac
   assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo.lock'))
   assert.ok(!existsSync(process.env.OA_DATA_ROOT! + '/paseo/paseo.pid'))
   await assert.rejects(fetch(origin))
+})
+
+test('startup reports the invalid data root, reason and recovery in a single line', t => {
+  const { root, file, settings } = fixture(t, 'claude')
+  rmSync(settings.providerSource)
+  const directory = root + '/data'
+  writeFileSync(directory + '/other', 'not ours')
+  for (const [path, reason] of [[directory, 'oa-root.json'], ['relative-data', '绝对路径']] as const) {
+    const result = spawnSync(process.execPath, [new URL('../lib/start.js', import.meta.url).pathname, file], {
+      encoding: 'utf8', env: { HOME: root, OA_DATA_ROOT: path },
+    })
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /^[^\r\n]+\n$/u)
+    assert.doesNotMatch(result.stderr, /    at /u)
+    assert.ok(result.stderr.includes(path) && result.stderr.includes(reason) && result.stderr.includes('OA_DATA_ROOT'))
+  }
 })

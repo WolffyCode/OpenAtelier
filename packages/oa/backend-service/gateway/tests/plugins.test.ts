@@ -169,3 +169,47 @@ test('revocation releases the caller subscription before its plugin process star
   await stream.release()
   assert.deepEqual(events, ['released', 'stopped'])
 })
+
+for (const mode of ['disable', 'uninstall', 'dependency']) {
+  test(`web ${mode} revokes both idle streams before management replies without a browser release`, async (t) => {
+    const { root, stage, install, invoke } = fixture(t)
+    const base = stage('base', { backend: undefined }, '')
+    const permission = 'oa:agents.read'
+    const pluginId = stage('listener', { backend: undefined, requires: [base], permissions: [permission] }, '')
+    const feed = 'oa:sample.feed'
+    const duplex = 'oa:sample.duplex'
+    let closed = 0
+    let cancelled = 0
+    const received: unknown[] = []
+    const f = await setup(t, root, [{
+      api: { ...action(feed), type: 'subscribe', permission }, kind: 'feed',
+      source: () => ({ getSnapshot: () => 7, subscribe: () => () => { cancelled++ } }),
+    }, {
+      api: { ...action(duplex), type: 'duplex', permission }, kind: 'duplex',
+      open: () => ({ receive(value) { received.push(value) }, closed() { closed++ } }),
+    }])
+    await install(base)
+    await install(pluginId)
+    const { plugins } = await f.connect()
+    const stream = plugins.subscribe(feed, undefined, pluginId)
+    const port = plugins.connect(duplex, undefined, pluginId)
+    await port.opened
+    port.send(10)
+    await t.waitFor(() => assert.deepEqual(received, [10]))
+    const socket = f.sockets[0]!
+    socket.pause()
+    try {
+      await invoke(mode === 'uninstall' ? apiIds.uninstall : apiIds.disable, { id: mode === 'dependency' ? base : pluginId })
+      assert.equal(cancelled, 1)
+      assert.equal(closed, 1)
+      port.send(11)
+    } finally { socket.resume() }
+    await plugins.catalog()
+    assert.deepEqual(received, [10])
+    await assert.rejects(plugins.invoke(apiIds.history, {}, pluginId), { code: 'oa:error.forbidden' })
+    await stream.release()
+    await port.release()
+    assert.equal(cancelled, 1)
+    assert.equal(closed, 1)
+  })
+}

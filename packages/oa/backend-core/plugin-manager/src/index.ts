@@ -65,8 +65,14 @@ function builtin(manifest: PluginManifest, kind: PluginRecord['kind']): PluginRe
  * @returns A catalog and serialized lifecycle controls that never expose the registry files.
  */
 export function createPluginManager(root: string, official: PluginManifest[], launch: Launch, extra: ApiDeclaration[] = []) {
+  const declarations = new Map<string, ApiDeclaration>()
+  for (const api of [...publicManifest.apis, ...extra]) {
+    const declared = declarations.get(api.id)
+    if (declared && declared !== api) throw new BackendError('oa:error.conflict', `能力声明冲突：${api.id}`)
+    declarations.set(api.id, api)
+  }
+  const core = { ...publicManifest, apis: [...declarations.values()] }
   const store = openRegistry(root)
-  const core = { ...publicManifest, apis: [...publicManifest.apis, ...extra] }
   const fixed = [builtin(core, 'public'), ...official.map(manifest => builtin(manifest, 'official'))]
   const peers = new Set<PluginFeed<PluginCatalog>>()
   const releases = new Map<PluginRecord, Set<() => Promise<void>>>()
@@ -313,6 +319,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
           write(entries(), preferences, disabled)
           builtin.enabled = enabled
           builtin.state = enabled ? 'active' : 'disabled'
+          if (!enabled) await Promise.all(releaseOwned(builtin))
           publish()
         }
         return { revision }
@@ -362,6 +369,11 @@ export function createPluginManager(root: string, official: PluginManifest[], la
       const current = [...users.values()].find(item => item.record.digest === digest && item.record.enabled)
       return current?.receipt.files.frontend ?? undefined
     },
+    webPlugin(id: string) {
+      const record = active().find(item => item.kind !== 'public' && item.manifest.id === id)
+      requireAccess(record)
+      return record
+    },
     lookup(id: string) {
       const provider = active().find(p => p.manifest.apis.some(item => item.id === id))
       const api = provider?.manifest.apis.find(item => item.id === id)
@@ -375,7 +387,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
       return () => owned.delete(release)
     },
     allowed(caller: PluginRecord) {
-      return !closed && users.get(caller.manifest.id)?.record === caller && caller.enabled
+      return !closed && caller.enabled && (caller.kind === 'official' ? fixed.includes(caller) : users.get(caller.manifest.id)?.record === caller)
     },
     async close() {
       closed = true

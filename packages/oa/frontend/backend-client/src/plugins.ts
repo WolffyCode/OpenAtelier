@@ -14,9 +14,9 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
     return 'p' + ++counter
   }
 
-  async function call(id?: string, input?: unknown): Promise<unknown> {
+  async function call(id?: string, input?: unknown, pluginId?: string): Promise<unknown> {
     const token = key()
-    send(id === undefined ? { type: apiWire.list, key: token } : pluginRequest({ type: apiWire.invoke, key: token, id, input }))
+    send(id === undefined ? { type: apiWire.list, key: token } : pluginRequest({ type: apiWire.invoke, key: token, id, input, pluginId }))
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         listeners.delete(token)
@@ -33,13 +33,14 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
     })
   }
 
-  function stream<T>(parse: (value: unknown) => T, id?: string, input?: unknown) {
+  function stream<T>(parse: (value: unknown) => T, id?: string, input?: unknown, pluginId?: string) {
     const token = key()
     const feed = new PluginFeed<T>(() => {
       if (!listeners.delete(token)) return
       try { send({ type: apiWire.release, key: token }) } catch { /* The peer releases streams on disconnect. */ }
     })
-    send(id === undefined ? { type: apiWire.changes, key: token } : pluginRequest({ type: apiWire.subscribe, key: token, id, input }))
+    send(id === undefined ? { type: apiWire.changes, key: token }
+      : pluginRequest({ type: apiWire.subscribe, key: token, id, input, pluginId }))
     listeners.set(token, {
       stream: true,
       next(value) {
@@ -53,9 +54,9 @@ export function pluginChannel(send: (frame: PluginRequest) => void, streams: Pic
   const client: PluginClient = {
     catalog: async () => parseCatalog(await call()),
     changes: () => stream<PluginCatalog>(parseCatalog),
-    invoke: async (id, input) => await call(id, input) as Json,
-    subscribe: (id, input) => id.startsWith('oa:user.')
-      ? stream(value => value as Json, id, input ?? {}) : streams.subscribe(id, input),
+    invoke: async (id, input, pluginId) => await call(id, input, pluginId) as Json,
+    subscribe: (id, input, pluginId) => id.startsWith('oa:user.')
+      ? stream(value => value as Json, id, input ?? {}, pluginId) : streams.subscribe(id, input, pluginId),
     connect: streams.connect,
   }
 

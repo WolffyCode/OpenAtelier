@@ -39,9 +39,11 @@ export async function startWeb(file: string, additional: { official?: PluginMani
   const bridge = await startPaseoBridge(settings)
   async function listen() {
     try {
+      const assembled = capabilities(bridge)
       return await startGateway({
-        backend: capabilities(bridge), serve, dataRoot: bridge.dataRoot,
-        official: [...official, ...additional.official ?? []], capabilities: additional.capabilities ?? [],
+        backend: assembled.backend, serve, dataRoot: bridge.dataRoot,
+        official: [...official, ...additional.official ?? []],
+        capabilities: [...assembled.capabilities, ...additional.capabilities ?? []],
       })
     } catch (error) {
       await bridge.close()

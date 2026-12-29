@@ -3,22 +3,24 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { BackendError } from '@openatelier/contracts-backend'
 
+export class DataRootError extends BackendError {}
+
 const marker = { formatVersion: 2, channel: 'alpha', createdBy: 'OpenAtelier v3' }
 
 function location() {
   const { OA_DATA_ROOT, NODE_TEST_CONTEXT, NODE_ENV, VITEST } = process.env
   if (OA_DATA_ROOT === undefined) {
     if (NODE_TEST_CONTEXT || NODE_ENV === 'test' || VITEST) {
-      throw new BackendError('oa:error.invalid', '测试必须设置独立的 OA_DATA_ROOT。')
+      throw new DataRootError('oa:error.invalid', '测试必须设置独立的 OA_DATA_ROOT。')
     }
     return join(homedir(), '.oa', marker.channel)
   }
-  if (!isAbsolute(OA_DATA_ROOT)) throw new BackendError('oa:error.invalid', 'OA_DATA_ROOT 必须是绝对路径：' + OA_DATA_ROOT)
+  if (!isAbsolute(OA_DATA_ROOT)) throw new DataRootError('oa:error.invalid', 'OA_DATA_ROOT 必须是绝对路径：' + OA_DATA_ROOT)
   return resolve(OA_DATA_ROOT)
 }
 
 function refuse(root: string, reason: string): never {
-  throw new BackendError('oa:error.forbidden', `${root}：${reason}。请用 OA_DATA_ROOT 指向空目录或本渠道的数据目录。`)
+  throw new DataRootError('oa:error.forbidden', `${root}：${reason}。请用 OA_DATA_ROOT 指向空目录或本渠道的数据目录。`)
 }
 
 function verify(root: string) {

@@ -19,6 +19,11 @@ function launch(address: string) {
   if (result.status !== 0) throw new BackendError('oa:error.unavailable')
 }
 
+function report(error: unknown) {
+  const { code, message } = publicError(error)
+  console.error('OpenAtelier', code, message.replace(/[\r\n]+/gu, ' '))
+}
+
 async function main() {
   const file = process.argv[2]
   if (!file || process.argv.length !== 3) throw new BackendError('oa:error.invalid')
@@ -44,7 +49,7 @@ async function main() {
         try {
           launch(app.issueLaunchUrl())
         } catch (error) {
-          console.error('OpenAtelier', publicError(error).code)
+          report(error)
         }
       })
       console.info('登录过期时，在这里按回车重新打开登录页，然后回到原对话点“重新连接”。')
@@ -57,6 +62,6 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error('OpenAtelier', publicError(error).code)
+  report(error)
   process.exitCode = 1
 })
