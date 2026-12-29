@@ -244,3 +244,72 @@ test('one socket delivers connection state to distinct cards and never reattache
   assert.equal(a.getSnapshot().draft, 'one')
   page.close()
 })
+
+test('reconnect obtains the current catalogue before observing existing or newly added cards', async () => {
+  const page = new PageConnection()
+  const chat = createChatModel()
+  const release = page.add(chat)
+  const first = client()
+  await page.open(Promise.resolve(first))
+  first.close()
+  const admission = Promise.withResolvers<void>()
+  const live = client()
+  page.onConnection = current => {
+    if (!current) return
+    return admission.promise.then(() => { release(); return chat.dispose() })
+  }
+  const opening = page.open(Promise.resolve(live))
+  await new Promise(resolve => setImmediate(resolve))
+  const added = createChatModel()
+  page.add(added)
+  assert.equal(live.reads(), 0)
+  admission.resolve()
+  await opening
+  assert.equal(live.reads(), 1)
+  assert.equal(added.getSnapshot().connection, 'oa:ready')
+  assert.equal(chat.getSnapshot().connection, 'oa:offline')
+  page.close()
+})
+
+test('a failed catalogue can be retried on the live socket without duplicating model attachment', async () => {
+  const page = new PageConnection()
+  const live = client()
+  const card = createChatModel()
+  page.add(card)
+  let attempts = 0
+  page.onConnection = async current => {
+    if (current && !attempts++) throw new BackendError('oa:error.unavailable')
+  }
+  await page.open(Promise.resolve(live))
+  assert.equal(live.reads(), 0)
+  assert.equal(card.getSnapshot().error?.code, 'oa:error.unavailable')
+  page.reconnect()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(card.getSnapshot().connection, 'oa:ready')
+  assert.equal(live.reads(), 1)
+  page.reconnect()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(live.reads(), 1)
+  page.close()
+})
+
+test('a superseded pending catalogue cannot authorize the next socket', async () => {
+  const page = new PageConnection()
+  page.add(createChatModel())
+  const a = client()
+  const b = client()
+  const first = Promise.withResolvers<void>()
+  const next = Promise.withResolvers<void>()
+  page.onConnection = current => current === a ? first.promise : current === b ? next.promise : undefined
+  const earlier = page.open(Promise.resolve(a))
+  await new Promise(resolve => setImmediate(resolve))
+  a.close()
+  const later = page.open(Promise.resolve(b))
+  first.resolve()
+  await earlier
+  assert.equal(a.reads() + b.reads(), 0)
+  next.resolve()
+  await later
+  assert.equal(b.reads(), 1)
+  page.close()
+})

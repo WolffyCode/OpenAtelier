@@ -75,7 +75,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
       loading = false
       pop()
     }
-    void plugins.connect(client.plugins)
+    void plugins.connect(client.plugins, () => failed(new BackendError('oa:error.unavailable')))
     banner.className = 'oa-disconnect'
     banner.hidden = true
   }
@@ -88,17 +88,20 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>)
       return failed(new BackendError(failure?.code ?? 'oa:error.offline'))
     }
     const { backend } = client
-    void (async () => {
+    return (async () => {
       const bootstrap = await backend[methods.bootstrap]()
       if (ticket !== generation) return
-      const [snapshot, catalog] = await Promise.all([backend[methods.loadLayout](), client.plugins.catalog()])
+      const [snapshot, catalog] = await Promise.all([
+        backend[methods.loadLayout](),
+        client.plugins.catalog().catch(() => { throw new BackendError('oa:error.unavailable') }),
+      ])
       if (ticket !== generation) return
       if (snapshot.instanceId !== bootstrap.instanceId || snapshot.workspaceId !== bootstrap.workspace?.id) {
         throw new BackendError('oa:error.forbidden')
       }
       plugins.prepare(catalog)
       mount(client, snapshot)
-    })().catch(error => { if (ticket === generation) failed(error) })
+    })()
   }
   function beforeUnload(event: BeforeUnloadEvent) {
     if (!writer?.dirty) return

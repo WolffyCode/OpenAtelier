@@ -365,7 +365,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     for (const [id, scope] of installed) if (scope.record.kind === 'user') remove(id)
     emit()
   }
-  async function connect(next: PluginClient) {
+  async function connect(next: PluginClient, unavailable?: () => void) {
     if (client === next && feed) return
     disconnect()
     if (closed) return
@@ -382,6 +382,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       if (closed || token !== generation) return
       disconnect()
       report('插件目录已断开，已恢复内置功能')
+      unavailable?.()
     }
   }
   function attach(host: PluginWindow, refresh: () => void) {

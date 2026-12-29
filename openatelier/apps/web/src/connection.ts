@@ -8,6 +8,9 @@ const delays = [500, 1500, 4000, 8000]
 /** A fresh negotiation replaces any outstanding attempt, never an established connection. */
 export class PageConnection {
   private client: BackendConnection | undefined
+  private ready = false
+  private check = 0
+  private attached = new Set<Card>()
   private cards = new Set<Card>()
   private failure: PublicError | undefined
   private generation = 0
@@ -15,16 +18,17 @@ export class PageConnection {
   private retries = 0
   private retry?: ReturnType<typeof setTimeout>
   private readonly catalog = new Map<Card, ReturnType<typeof setTimeout>>()
-  onConnection?: (client?: BackendConnection, failure?: PublicError) => void
+  onConnection?: (client?: BackendConnection, failure?: PublicError) => void | Promise<void>
 
   /** Attach a distinct model once and release it when its last open tab leaves. */
   add(card: Card) {
     if (this.closed || this.cards.has(card)) throw new Error('Inactive or duplicate owner')
     this.cards.add(card)
-    if (this.client) void this.attach(card, this.client)
+    if (this.client && this.ready) void this.attach(card, this.client)
     else if (this.failure) card.reportConnectionFailure(this.failure)
     return () => {
       this.cards.delete(card)
+      this.attached.delete(card)
       clearTimeout(this.catalog.get(card))
       this.catalog.delete(card)
     }
@@ -39,10 +43,7 @@ export class PageConnection {
   reconnect() {
     if (this.closed) return
     this.retries = 0
-    if (this.client) {
-      this.onConnection?.(this.client)
-      for (const card of this.cards) void card.refresh()
-    }
+    if (this.client) void this.authorize(this.client)
     else void this.open(connectBackend())
   }
 
@@ -71,15 +72,41 @@ export class PageConnection {
     client.ended.addEventListener('abort', () => {
       this.cancelChecks()
       this.client = undefined
+      this.ready = false
+      this.attached.clear()
       this.failure = publicError(new BackendError('oa:error.offline'))
       if (!this.closed) {
         this.onConnection?.(undefined, this.failure)
         this.schedule()
       }
     }, { once: true })
-    const pendingCards = [...this.cards]
-    this.onConnection?.(client)
-    await Promise.all(pendingCards.filter(card => this.cards.has(card)).map(card => this.attach(card, client)))
+    await this.authorize(client)
+  }
+
+  /** A restored socket must learn which models are still enabled before it can create any observations. */
+  private async authorize(client: BackendConnection) {
+    const ticket = ++this.check
+    const current = () => !this.closed && this.client === client && !client.ended.aborted && ticket === this.check
+    this.ready = false
+    try {
+      const admission = this.onConnection?.(client)
+      if (admission) await admission
+    } catch (error) {
+      if (!current()) return
+      this.failure = publicError(error)
+      for (const owner of this.cards) owner.reportConnectionFailure(this.failure)
+      this.onConnection?.(undefined, this.failure)
+      return
+    }
+    if (!current()) return
+    this.ready = true
+    this.failure = undefined
+    const owners = [...this.cards]
+    await Promise.all(owners.map(card => {
+      if (!this.cards.has(card)) return
+      if (!this.attached.has(card)) return this.attach(card, client)
+      if (!this.onConnection || card.getSnapshot().error) return card.refresh()
+    }))
   }
 
   private schedule() {
@@ -88,6 +115,7 @@ export class PageConnection {
   }
 
   private async attach(card: Card, client: BackendConnection) {
+    this.attached.add(card)
     await card.connect(client.backend, client.ended)
     let index = 0
     const current = () => !this.closed && this.cards.has(card) && this.client === client
@@ -110,6 +138,7 @@ export class PageConnection {
   close() {
     this.closed = true
     this.cards.clear()
+    this.attached.clear()
     this.cancelChecks()
     delete this.onConnection
     clearTimeout(this.retry)
