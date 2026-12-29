@@ -1,10 +1,8 @@
-import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { alive, processes, type Identity } from '@openatelier/backend-core-guard'
-import { Records, recover } from '../src/host/records.ts'
-import type { Family } from '../src/host/cleanup.ts'
+import { Records } from '../src/host/records.ts'
 import { openShell } from '../src/host/shell.ts'
 
 export async function until<T>(read: () => T, timeout = 10_000) {
@@ -25,18 +23,12 @@ export function options(root: string, id: string) {
   }
 }
 
-export function snapshot(path: string, id: string) {
-  const record: { shells: [string, Family][] } = JSON.parse(readFileSync(path, 'utf8'))
-  return new Map(record.shells).get(id)
-}
-
 export async function setup() {
   const root = mkdtempSync('/tmp/oa-terminal-')
   const home = join(root, 'home')
   mkdirSync(home)
   writeFileSync(join(home, '.zshrc'), 'PROMPT="READY> "\nunset HISTFILE\n')
-  await recover(root)
-  const records = new Records(root)
+  const records = await Records.open(root)
   const shells = new Set<ReturnType<typeof openShell>>()
   function open(id: string) {
     const shell = openShell(records, options(root, id))
@@ -65,15 +57,5 @@ export function capture(shell: ReturnType<typeof openShell>) {
     } finally {
       subscription.dispose()
     }
-  }
-}
-
-export function confirmFamily(family: Family, pids: number[]) {
-  const table = processes()
-  assert.equal(family.members.length, pids.length)
-  assert.ok(family.tty.startsWith('ttys'))
-  for (const member of family.members) {
-    assert.ok(pids.includes(member.pid) && alive(member, table))
-    assert.equal(table.get(member.pid)?.tty, family.tty)
   }
 }

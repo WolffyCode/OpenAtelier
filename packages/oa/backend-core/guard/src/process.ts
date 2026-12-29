@@ -1,5 +1,5 @@
 // Adapted from OpenAtelier 4255987620, packages/subprocess/subprocess-local/src/process-inspector.ts (MIT, see NOTICE).
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GuardError } from './errors.ts'
 
@@ -19,16 +19,34 @@ export interface ProcessRow extends Identity {
   program: string
 }
 
-export function processes(pid?: number): Map<number, ProcessRow> {
+function selection(pid?: number) {
   const select = pid === undefined ? ['-ax'] : ['-p', String(pid)]
-  const result = spawnSync('/bin/ps', [...select, '-co', 'pid=,ppid=,tty=,tpgid=,pgid=,stat=,lstart=,comm='], {
-    encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: Infinity,
-  })
+  return [...select, '-co', 'pid=,ppid=,tty=,tpgid=,pgid=,stat=,lstart=,comm=']
+}
+
+const psOptions = { encoding: 'utf8' as const, env: { LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: Infinity }
+
+export function processes(pid?: number): Map<number, ProcessRow> {
+  const result = spawnSync('/bin/ps', selection(pid), psOptions)
   if (result.error) throw result.error
-  const rows = new Map<number, ProcessRow>()
-  if (pid !== undefined && result.status === 1 && !result.stderr && !result.stdout.trim()) return rows
+  if (pid !== undefined && result.status === 1 && !result.stderr && !result.stdout.trim()) return new Map()
   if (result.status !== 0) throw new GuardError('读取进程表失败')
-  for (const line of result.stdout.trim().split('\n')) {
+  return parseRows(result.stdout)
+}
+
+export function readProcesses(pid?: number): Promise<Map<number, ProcessRow>> {
+  return new Promise((resolve, reject) => {
+    execFile('/bin/ps', selection(pid), psOptions, (error, stdout, stderr) => {
+      if (pid !== undefined && error?.code === 1 && !stderr && !stdout.trim()) return resolve(new Map())
+      if (error) return reject(new GuardError('读取进程表失败'))
+      try { resolve(parseRows(stdout)) } catch (cause) { reject(cause) }
+    })
+  })
+}
+
+function parseRows(stdout: string) {
+  const rows = new Map<number, ProcessRow>()
+  for (const line of stdout.trim().split('\n')) {
     const [id, parent, tty, foreground, group, state, ...rest] = line.trim().split(/\s+/)
     if (!tty || !state || rest.length < 5) throw new GuardError('进程表格式不对')
     if (state.startsWith('Z')) continue
@@ -60,17 +78,25 @@ export function signal(target: Identity, name: NodeJS.Signals): boolean {
   }
 }
 
-export async function waitForExit(target: Identity) {
-  while (alive(target)) await delay(checkExitMs)
+/** A new child may be missed by the scan that sees its parent exit. Confirm with a fresh scan. */
+export async function waitForEmpty(empty: () => Promise<boolean>, timeoutMs = Infinity) {
+  const deadline = performance.now() + timeoutMs
+  let previousEmpty = false
+  do {
+    const currentEmpty = await empty()
+    if (previousEmpty && currentEmpty) return true
+    previousEmpty = currentEmpty
+    if (!currentEmpty) await delay(checkExitMs)
+  } while (performance.now() < deadline)
+  return false
+}
+
+export function waitForExit(target: Identity, timeoutMs?: number) {
+  return waitForEmpty(async () => !alive(target, await readProcesses(target.pid)), timeoutMs)
 }
 
 export async function enforceStop(target: Identity) {
-  const deadline = performance.now() + stopMs
-  while (alive(target)) {
-    if (performance.now() >= deadline) {
-      signal(target, 'SIGKILL')
-      return waitForExit(target)
-    }
-    await delay(checkExitMs)
-  }
+  if (await waitForExit(target, stopMs)) return
+  signal(target, 'SIGKILL')
+  await waitForExit(target)
 }

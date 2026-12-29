@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { alive, processes } from '@openatelier/backend-core-guard'
-import { capture, confirmFamily, countAlive, setup, snapshot, until } from './helpers.ts'
+import { alive, processes, sessionSize } from '@openatelier/backend-core-guard'
+import { capture, countAlive, setup } from './helpers.ts'
 
 async function round() {
   const app = await setup()
@@ -16,6 +16,8 @@ async function round() {
   `)
   async function populate(id: string) {
     const shell = app.open(id)
+    mkdirSync(app.records.directory(id), { recursive: true, mode: 0o700 })
+    writeFileSync(join(app.records.directory(id), 'helper'), '')
     const output = capture(shell)
     shell.terminal.write([
       '(trap \'\' HUP TERM; exec /bin/sleep 120) & first=$!',
@@ -25,27 +27,30 @@ async function round() {
     ].join('; ') + '\r')
     const match = await output(/CHILDREN=(\d+),(\d+),(\d+);/)
     const pids = [shell.terminal.pid, ...match.slice(1).map(Number)]
-    const family = await until(() => {
-      const record = snapshot(app.records.path, id)
-      return record?.members.length === 4 && record.members.every(member => pids.includes(member.pid)) ? record : null
-    })
-    confirmFamily(family, pids)
-    assert.equal(processes().get(pids[3]!)?.parent, 1)
-    return { shell, family }
+    const rows = processes()
+    const members = pids.map(pid => rows.get(pid)!)
+    assert.ok(members.every(row => row && row.tty === members[0]!.tty))
+    assert.equal(rows.get(pids[3]!)?.parent, 1)
+    const owner = await shell.registered
+    assert.ok(owner)
+    assert.equal(await sessionSize(owner), 4)
+    return { shell, members, owner }
   }
   try {
     const neighbor = await populate('keep')
     const targets = await Promise.all(Array.from({ length: 8 }, (_, i) => populate(String(i))))
-    const closing = Promise.all(targets.map(({ shell }) => shell.close()))
-    await closing
+    assert.equal(countAlive(neighbor.members), 4)
+    await Promise.all(targets.map(({ shell }) => shell.close()))
+    const counts = await Promise.all(targets.map(({ owner }) => sessionSize(owner)))
+    assert.ok(counts.every(count => !count))
     const table = processes()
-    assert.equal(countAlive(targets.flatMap(({ family }) => family.members)), 0)
-    const originals = targets.flatMap(({ family }) => family.members)
+    assert.equal(countAlive(targets.flatMap(({ members }) => members)), 0)
+    const originals = targets.flatMap(({ members }) => members)
     assert.ok(![...table.values()].some(row => originals.some(target => row.parent === target.pid || alive(target, table))))
-    assert.equal(countAlive(neighbor.family.members), 4)
+    assert.equal(countAlive(neighbor.members), 4)
     assert.deepEqual(readdirSync(join(app.root, 'terminal', 'shell')), ['keep'])
     await neighbor.shell.close()
-    assert.equal(countAlive(neighbor.family.members), 0)
+    assert.equal(countAlive(neighbor.members), 0)
   } finally {
     await app.dispose()
   }

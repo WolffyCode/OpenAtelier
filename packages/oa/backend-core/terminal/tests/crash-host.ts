@@ -1,13 +1,16 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { recover, Records } from '../src/host/records.ts'
+import { Records } from '../src/host/records.ts'
 import { openShell } from '../src/host/shell.ts'
 import { options } from './helpers.ts'
 
 async function run() {
   const root = process.env.OA_DATA_ROOT!
-  await recover(root)
-  const records = new Records(root)
-  const { terminal } = openShell(records, options(root, 'test'))
+  const records = await Records.open(root)
+  const { terminal, registered } = openShell(records, options(root, 'test'))
+  await registered
+  mkdirSync(records.directory('test'), { recursive: true, mode: 0o700 })
+  writeFileSync(join(records.directory('test'), 'helper'), '')
   process.send!({ path: records.path, shell: terminal.pid, directory: join(root, 'terminal', 'shell', 'test') })
   process.on('message', (command: string) => terminal.write(command + '\r'))
 }

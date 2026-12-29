@@ -5,7 +5,8 @@ import { launch } from './launch.ts'
 import type { Identity } from './process.ts'
 import type { Command, Launch, Opened, Program } from './types.ts'
 
-export { alive, identity, processes, signal, type Identity, type ProcessRow } from './process.ts'
+export { alive, identity, processes, readProcesses, signal, waitForEmpty, type Identity, type ProcessRow } from './process.ts'
+export { sessionSize, type SessionSignal } from './session.ts'
 export type { Context, Decision, Launch, Opened, Opening, Program, Worker } from './types.ts'
 
 /** Launch only after configuration has verified the private data root. */

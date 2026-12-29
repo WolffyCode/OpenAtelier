@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { openShell } from '../src/host/shell.ts'
@@ -39,5 +39,22 @@ test('路径、目录和启动文件三种错误有原因，不换 shell 或目�
   const { code, reason } = await app.open('exit').done
   assert.equal(code, 1)
   assert.match(reason!, /zsh.*退出码 1/)
-  assert.deepEqual(readdirSync(join(app.root, 'terminal', 'shell')), [])
+  assert.equal(existsSync(app.records.directory('exit')), false)
+})
+
+test('独立项目目录与带空格的 ZDOTDIR，各启动文件依次只执行一次', async (t) => {
+  const app = await setup()
+  t.after(app.dispose)
+  const project = join(app.root, 'project')
+  const dots = join(app.root, 'custom dots')
+  mkdirSync(project)
+  mkdirSync(dots)
+  for (const name of ['zshenv', 'zprofile', 'zshrc']) writeFileSync(join(dots, '.' + name), `order+=${name}\n`)
+  const spec = options(app.root, 'custom')
+  const shell = openShell(app.records, { ...spec, cwd: project, env: { ...spec.env, ZDOTDIR: dots } })
+  try {
+    const output = capture(shell)
+    shell.terminal.write('[[ $PWD -ef $HOME/../project && $ZDOTDIR -ef $HOME/../custom\\ dots ]] && print TEST=$order; exit\r')
+    await output(/TEST=zshenvzprofilezshrc/)
+  } finally { await shell.close() }
 })
