@@ -26,11 +26,13 @@ export function notice(model: ChatModel, reconnect: () => void) {
       retry = () => { void model.commands.choices.refreshProviders() }
     }
     const message = [decision, text, composer.unsent, timeline.error?.message].filter(Boolean).join('\n')
-    const key = JSON.stringify([message, online, !!retry, composer.unsent])
+    const retryFirst = !session.target && !composer.sending && !!(composer.pending ?? composer.unsent)
+    const key = JSON.stringify([message, online, !!retry, composer.unsent, retryFirst])
     if (key === previous) return
     previous = key
     root.replaceChildren()
     if (message) root.append(element('span', '', message))
+    if (retryFirst && online) root.append(button('重试第一句', '', () => { void model.commands.composer.retryInitial() }))
     if (composer.unsent) root.append(button('放回输入框', '', model.commands.composer.restoreUnsent))
     if (retry) root.append(button(online ? '重新核对' : '重新连接', '', retry))
   }

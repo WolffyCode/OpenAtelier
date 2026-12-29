@@ -52,6 +52,8 @@ function changed(old: ChatState, state: ChatState) {
 export class Sessions {
   readonly exposed = ['getSnapshot', 'subscribe', 'commands']
 
+  // An undo can follow the receipt. Keep only the tab patch, never a closed tab's subscription.
+  private completed = new Map<string, Partial<TabRecord>>()
   private previous = new Map<string, TabRecord>()
   private entries = new Map<string, Owned>()
   private readonly mounted = new Map<string, ComponentEvents>()
@@ -76,6 +78,13 @@ export class Sessions {
       const old = prior
       prior = state
       const target = state.session.target ?? undefined
+      if (!tabs.size) {
+        if (state.composer.sending) return
+        this.completed.set(tab.id, { target, state: savedDraft(state) })
+        this.entries.delete(key)
+        owner.release()
+        return
+      }
       if (!old.session.target && target) {
         this.entries.delete(key)
         key = chatKey({ id: tab.id, target })
@@ -113,10 +122,16 @@ export class Sessions {
   /** Retain one entry per open target even if its card is outside the visible viewport. */
   reconcile(records: TabRecord[]) {
     if (this.closed) return
+    const restored = new Map<string, Partial<TabRecord>>()
     const joining = new Map<Owned, TabRecord[]>()
     for (const entry of this.entries.values()) entry.tabs.clear()
-    for (const tab of records) {
-      if (tab.kind !== 'oa:chat') continue
+    for (const record of records) {
+      if (record.kind !== 'oa:chat') continue
+      const patch = this.completed.get(record.id)
+      this.completed.delete(record.id)
+      const recovering = patch && !record.target && draft(record).pending
+      if (recovering) restored.set(record.id, patch)
+      const tab = recovering ? { ...record, ...patch } : record
       const key = chatKey(tab)
       const existing = this.entries.get(key) ?? this.entries.get(chatKey({ id: tab.id }))
       if (!existing) {
@@ -133,10 +148,13 @@ export class Sessions {
     this.previous = new Map(records.map(tab => [tab.id, tab]))
     for (const [key, entry] of this.entries) {
       if (entry.tabs.size) continue
+      const { session, composer } = entry.model.getSnapshot()
+      if (!session.target && composer.sending) continue
       entry.release()
       this.entries.delete(key)
     }
     // Patching can synchronously reconcile again. Finish membership before publishing any draft.
+    for (const [id, patch] of restored) this.host.patch(new Set([id]), patch)
     for (const [entry, tabs] of joining) {
       const state = savedDraft(entry.model.getSnapshot())
       if (!state) continue
@@ -154,7 +172,7 @@ export class Sessions {
     const title = tab.name || state?.session.agent?.title || '新对话'
     if (state && ['执行中', '正在开', '等你批准'].includes(chatStatus(state))) return [title + ' · 进程在跑']
     const input = state?.composer
-    return input && (input.text || input.attachments.length || input.unsent) ? [title + ' · 没保存'] : []
+    return input && (input.text || input.attachments.length || input.unsent || input.pending) ? [title + ' · 没保存'] : []
   }
 
   openChild(parent: TabRecord, child: AgentHistory['entries'][number]['agent']) {
@@ -198,6 +216,7 @@ export class Sessions {
     for (const owner of this.entries.values()) owner.release()
     this.entries.clear()
     this.previous.clear()
+    this.completed.clear()
     this.mounted.clear()
   }
 }

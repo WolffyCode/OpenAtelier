@@ -22,33 +22,34 @@ function restored(draft: Draft) {
   return { text: draft.text ?? '', pending: draft.pending ?? null, unsent: draft.unsent ?? null, error }
 }
 
-export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) => void,
+export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, accept: () => void) => void,
   settle: () => (apply: () => void) => void, sent: () => void): ChatPart<'composer'> {
   const draftId = draft.draftId ?? crypto.randomUUID()
   return {
     initial: { ...restored(draft), draftId, sending: false, stopping: false, stopError: null, receipt: null, attachments: [] },
     start({ read, write, backend }) {
-      let delivery: { text: string; revision: number } | undefined
+      let delivery: { text: string; revision: number; retry: boolean } | undefined
       let revision = 0
       let cancellation: { turnId?: string } | undefined
 
       function rejected(reason: unknown) {
         if (!delivery) return
-        const { text, revision: sent } = delivery
+        const { text, revision: sent, retry } = delivery
         delivery = undefined
-        write({ sending: false, pending: null, error: remoteError(reason), ...(revision === sent ? { text } : { unsent: text }) })
+        write({ sending: false, pending: null, error: remoteError(reason), ...(!retry && revision === sent ? { text } : { unsent: text }) })
       }
 
-      const send: ChatCommands['composer']['send'] = async (behavior) => {
+      async function submit(retry: boolean, behavior?: Parameters<ChatCommands['composer']['send']>[0]) {
         const client = backend()
         const state = read()
-        if (!client || !canSend(state)) return
         const { session, choices, composer } = state
-        const text = composer.text.trim()
-        const attempt = { text, revision }
+        const text = retry ? composer.pending ?? composer.unsent : composer.text.trim()
+        if (!client || !text || (retry && session.target)) return
+        if (!canSend({ ...state, composer: { ...composer, text } })) return
+        const attempt = { text, revision, retry }
         delivery = attempt
         sent()
-        write({ text: '', pending: text, sending: true, error: null, stopError: null, receipt: null })
+        write({ ...(retry ? { unsent: null } : { text: '' }), pending: text, sending: true, error: null, stopError: null, receipt: null })
         if (delivery !== attempt) return
         try {
           if (!session.agent) {
@@ -56,9 +57,10 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
               initialPrompt: text, clientMessageId: draftId + ':initial-message' }
             const agent = await client[methods.create]({ ...request, idempotencyKey: draftCreationKey(draftId, request) })
             if (delivery !== attempt) return
-            created(agent)
-            delivery = undefined
-            write({ pending: null, sending: false })
+            created(agent, () => {
+              delivery = undefined
+              write({ pending: null, sending: false })
+            })
             return
           }
           const options = { messageId: crypto.randomUUID(), ...(behavior && { activeTurnBehavior: behavior }) }
@@ -114,7 +116,12 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload) =>
         write({ text: unsent, unsent: text || null })
       }
       return {
-        commands: { setText, send, stop, restoreUnsent, dismissNotice() { write({ error: null, stopError: null }) } },
+        commands: {
+          setText, stop, restoreUnsent,
+          send: behavior => submit(false, behavior),
+          retryInitial: () => submit(true),
+          dismissNotice() { write({ error: null, stopError: null }) },
+        },
         receive: syncStop, snapshot: syncStop,
         restore(draft) {
           revision++

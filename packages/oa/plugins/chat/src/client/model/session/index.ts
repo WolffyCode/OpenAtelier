@@ -102,7 +102,7 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
     }
   }
 
-  function created(agent: AgentSnapshotPayload) {
+  function created(agent: AgentSnapshotPayload, accept: () => void) {
     const { bootstrap } = read().session
     const owner = generation
     const { workspaceId } = agent
@@ -110,6 +110,7 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
     batch(() => {
       write({ target })
       snapshot(agent)
+      accept()
     })
     if (owner === generation) void observe(source!.client, agent.id, owner)
   }

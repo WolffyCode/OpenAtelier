@@ -74,6 +74,7 @@ export interface ChatCommands {
     send(behavior?: 'steer' | 'interrupt' | 'queue'): Promise<void>
     stop(): Promise<void>
     restoreUnsent(): void
+    retryInitial(): Promise<void>
     dismissNotice(): void
   }
   choices: { setProvider(provider: string): void; refreshProviders(): Promise<void> }

@@ -280,3 +280,83 @@ for (const before of [true, false]) {
     })
   }
 }
+
+for (const timing of ['before', 'after'] as const) {
+  for (const outcome of ['success', 'failure', 'disconnect'] as const) {
+    test(`undo last tab: first delivery ${outcome} ${timing} undo preserves the next draft`, async (t) => {
+      const { fixture, flush, target } = await import('../model/fixtures.ts')
+      const { methods } = await import('@openatelier/contracts-backend')
+      const pending = Promise.withResolvers<typeof agent>()
+      const life = new AbortController()
+      const attempts: unknown[] = []
+      const f = fixture({ [methods.create]: async (input) => {
+        attempts.push(input)
+        return attempts.length === 1 ? pending.promise : agent
+      } })
+      const pool = new Sessions({ add(model) {
+        void model.connect(f.backend, life.signal.aborted ? undefined : life.signal)
+        return () => {}
+      }, reconnect() {} }, {
+        patch(ids, patch) {
+          if (!ids.has(saved.id)) return
+          saved = { ...saved, ...patch }
+          pool.reconcile([saved])
+        }, status() {},
+      })
+      t.after(() => pool.dispose())
+      let saved: import('@openatelier/frontend-canvas').TabRecord = { kind: 'oa:chat', id: 'first-tab' }
+      pool.reconcile([saved])
+      await flush()
+      const original = pool.model(saved)!
+      original.commands.composer.setText('待回执')
+      const delivery = original.commands.composer.send()
+      original.commands.composer.setText('新文字')
+      const closed = structuredClone(saved)
+      pool.reconcile([])
+      const undo = () => { saved = closed; pool.reconcile([saved]) }
+      if (timing === 'after') undo()
+      if (outcome === 'disconnect') life.abort()
+      if (outcome === 'failure') pending.reject(new Error('refused'))
+      else pending.resolve(agent)
+      await delivery
+      await flush()
+      if (timing === 'before') undo()
+      await flush()
+      const restored = pool.model(saved)!
+      if (outcome === 'disconnect' && restored.getSnapshot().session.connection === 'oa:offline') await restored.connect(f.backend)
+      assert.equal(attempts.length, 1)
+      assert.equal(restored.getSnapshot().composer.pending, null)
+      assert.equal(restored.getSnapshot().composer.text, '新文字')
+      if (outcome !== 'success') {
+        assert.equal(restored.getSnapshot().composer.unsent, '待回执')
+        assert.deepEqual(pool.unfinished(saved), ['新对话 · 没保存'])
+        await restored.commands.composer.retryInitial()
+        assert.deepEqual(attempts, [attempts[0], attempts[0]])
+      }
+      assert.equal(restored.getSnapshot().composer.text, '新文字')
+      assert.deepEqual(restored.getSnapshot().session.target, target)
+      assert.deepEqual(saved.target, target)
+      assert.equal(f.feeds.length, 1)
+      assert.equal(f.sends.length, 0)
+    })
+  }
+}
+
+test('a reopened first delivery with no local receiver retries only on request using the original intent', async (t) => {
+  const { fixture } = await import('../model/fixtures.ts')
+  const f = fixture()
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  t.after(() => pool.dispose())
+  const tab = { id: 'opening', kind: 'oa:chat' as const, state: { pending: '原始内容', provider: 'codex', text: '' } }
+  pool.reconcile([tab])
+  const model = pool.model(tab)!
+  await model.connect(f.backend)
+  assert.deepEqual(pool.unfinished(tab), ['新对话 · 没保存'])
+  assert.equal(f.creates.length, 0)
+  model.commands.composer.setText('保留')
+  await Promise.all([model.commands.composer.retryInitial(), model.commands.composer.retryInitial()])
+  assert.equal(f.creates.length, 1)
+  assert.equal(f.creates[0]?.clientMessageId, 'opening:initial-message')
+  assert.equal(f.creates[0]?.initialPrompt, '原始内容')
+  assert.equal(model.getSnapshot().composer.text, '保留')
+})
