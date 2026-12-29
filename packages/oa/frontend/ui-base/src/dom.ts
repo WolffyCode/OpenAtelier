@@ -35,6 +35,7 @@ export function icon(name: string, size = 16): SVGSVGElement {
 }
 
 const POPUP_GAP = 6
+const CHOICE_GAP = 4
 
 /** Fit a popup to the visible window, preserving its requested position where possible. */
 export function position(node: HTMLElement, x: number, y: number) {
@@ -50,6 +51,25 @@ export function positionBy(node: HTMLElement, button: HTMLElement) {
   const isLow = at.top > window.innerHeight / 2
   const isRight = at.left > window.innerWidth / 2
   position(node, isRight ? at.right - width : at.left, isLow ? at.top - POPUP_GAP - height : at.bottom + POPUP_GAP)
+}
+
+/** Fit a choice menu on one side of its button without covering it. */
+export function menuPlacement(anchor: Pick<DOMRect, 'top' | 'bottom'>, height: number, viewport: number) {
+  const below = viewport - anchor.bottom - CHOICE_GAP - 8
+  const above = anchor.top - CHOICE_GAP - 8
+  const isAbove = height > below && above > below
+  const maxHeight = Math.max(0, isAbove ? above : below)
+  return { y: isAbove ? anchor.top - CHOICE_GAP - Math.min(height, maxHeight) : anchor.bottom + CHOICE_GAP, maxHeight }
+}
+
+/** Open a list of choices as wide as its button. A list longer than the room beside the button scrolls. */
+export function positionChoices(node: HTMLElement, button: HTMLElement) {
+  const at = button.getBoundingClientRect()
+  node.style.width = at.width + 'px'
+  node.style.minWidth = '0'
+  const { y, maxHeight } = menuPlacement(at, node.scrollHeight, window.innerHeight)
+  node.style.maxHeight = maxHeight + 'px'
+  position(node, at.left, y)
 }
 
 /** Each mounting owner removes only its own stylesheet. */

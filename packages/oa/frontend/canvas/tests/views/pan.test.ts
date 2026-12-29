@@ -63,3 +63,28 @@ test('a press lets a flight arrive, and a drag stops it where it is', async (t) 
   assert.ok(zoom > 0.5 && zoom < 2, String(zoom))
   assert.equal((await canvas.camera()).zoom, zoom)
 })
+
+for (const what of ['pan', 'card'] as const) {
+  test(`a drag of the ${what} pressed during a flight goes on from where the flight arrived`, async (t) => {
+    const canvas = await open(t)
+    const { page } = canvas
+    if (what === 'pan') for (const key of HELD) await page.keyboard.down(key)
+    const from = what === 'pan' ? EMPTY_PLACE : await canvas.headAt('B')
+    await page.mouse.move(from.x, from.y)
+    await page.evaluate(() => { window.scene.controller.zoomTo(0.5) })
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.card')!.style.transform !== 'translate(80px, 80px) scale(1)')
+    await page.mouse.down()
+    await page.waitForFunction(() => window.scene.saved.camera.zoom === 0.5)
+    const arrived = await canvas.box('[data-oa-card="B"]')
+    await page.mouse.move(from.x - 30, from.y - 40, { steps: 3 })
+    const dragged = await canvas.box('[data-oa-card="B"]')
+    assert.deepEqual([dragged.width, dragged.height], [arrived.width, arrived.height])
+    // A dragged card may snap to its neighbour.
+    const slack = what === 'pan' ? 1 : 9
+    const isUnderPointer = Math.abs(dragged.x - arrived.x + 30) <= slack && Math.abs(dragged.y - arrived.y + 40) <= slack
+    assert.ok(isUnderPointer, JSON.stringify([arrived, dragged]))
+    await canvas.letGo()
+    assert.equal((await canvas.camera()).zoom, 0.5)
+    assert.deepEqual(await canvas.box('[data-oa-card="B"]'), dragged)
+  })
+}

@@ -1,4 +1,4 @@
-import { element, icon, position, positionBy } from './dom.ts'
+import { element, icon, position, positionBy, positionChoices } from './dom.ts'
 
 export type MenuItem = {
   label: string
@@ -26,14 +26,18 @@ export function nextIndex(available: boolean[], previous: number, direction: 1 |
 /**
  * A single popup tree owns dismissal, nested selection and keyboard focus.
  * @param options.button - opens the menu beside this button instead of at a point. Pressing it again is left to its owner.
+ * @param options.isChoice - the items are the values of the button: the menu is as wide and starts at the checked one.
  */
-export function menu(options: ({ x: number; y: number } | { button: HTMLElement }) & {
+export function menu(options: ({ x: number; y: number } | { button: HTMLElement; isChoice?: boolean }) & {
   items: (MenuItem | null)[]
   minWidth?: number
   header?: HTMLElement
   onClose?(): void
 }) {
-  const prior = document.activeElement
+  const button = 'button' in options ? options.button : undefined
+  const isChoice = 'isChoice' in options && !!options.isChoice
+  const checkedRole = isChoice ? 'menuitemradio' : 'menuitemcheckbox'
+  const prior = button ?? document.activeElement
   const lifetime = new AbortController()
   const { signal } = lifetime
   document.dispatchEvent(new Event('oa:menu.dismiss'))
@@ -55,6 +59,7 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement 
     box.setAttribute('role', 'menu')
     box.dataset.oaModal = ''
     box.tabIndex = -1
+    if (isChoice) box.classList.add('oa-choice-menu')
     if (!depth && options.minWidth) box.style.setProperty('--oa-menu-width', options.minWidth + 'px')
     if (!depth && options.header) box.append(options.header)
     stack.push(box)
@@ -83,7 +88,7 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement 
         row.append(icon('general/chevronRight'))
       }
       if (item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
-      row.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox')
+      row.setAttribute('role', item.checked === undefined ? 'menuitem' : checkedRole)
       row.disabled = !!item.disabled
       row.tabIndex = -1
       const branch = () => {
@@ -96,10 +101,15 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement 
           position(box, hasRoom ? rect.right : rect.left - box.offsetWidth, rect.top - 4)
         }, row)
       }
-      row.onpointerenter = () => {
+      const point = () => {
+        // A value being typed in the header keeps the focus.
+        if (options.header?.contains(document.activeElement)) return
         row.focus({ preventScroll: true })
-        branch()
+        if (!isChoice) branch()
       }
+      // Choices that scroll under a still pointer must not take the focus.
+      if (isChoice) row.onpointermove = point
+      else row.onpointerenter = point
       row.onclick = () => {
         if (item.children) return branch()
         close()
@@ -111,6 +121,7 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement 
       submenus.push(branch)
     }
     box.onkeydown = (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
       const row = rows.findIndex(button => button === document.activeElement)
       switch (event.key) {
         case 'Home': rows[nextIndex(available, -1, 1)]?.focus(); break
@@ -131,18 +142,26 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement 
     }
     document.body.append(box)
     place(box)
-    ;(rows[nextIndex(available, -1, 1)] ?? box).focus({ preventScroll: true })
+    const checked = isChoice ? rows.find((row, index) => available[index] && row.getAttribute('aria-checked') === 'true') : undefined
+    ;(checked ?? rows[nextIndex(available, -1, 1)] ?? box).focus({ preventScroll: true })
+    checked?.scrollIntoView({ block: 'nearest' })
   }
   document.addEventListener('oa:menu.dismiss', close, { signal })
   document.addEventListener('pointerdown', (event) => {
-    const inside = 'button' in options ? [...stack, options.button] : stack
+    const inside = button ? [...stack, button] : stack
     if (!inside.some(node => event.composedPath().includes(node))) close()
   }, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   window.addEventListener('blur', close, { signal })
+  if (isChoice) {
+    window.addEventListener('scroll', (event) => {
+      if (!stack.some(node => event.composedPath().includes(node))) close()
+    }, { signal, capture: true })
+  }
   draw(options.items, (box) => {
-    if ('button' in options) positionBy(box, options.button)
-    else position(box, options.x, options.y)
+    if (!('button' in options)) position(box, options.x, options.y)
+    else if (isChoice) positionChoices(box, options.button)
+    else positionBy(box, options.button)
   })
   return close
 }

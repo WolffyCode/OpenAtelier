@@ -251,10 +251,9 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     if (!active.moved && Math.hypot(at.x-active.start.x,at.y-active.start.y) < 4) return
     active.at = at
     if (!active.moved) {
-      if (land()) {
-        active.start = at
-        active.geo = owner.geo()
-      }
+      if (land()) active.start = at
+      // A flight may also have arrived since the press.
+      active.geo = owner.geo()
       stage.setPointerCapture(event.pointerId)
       if (!active.card && !active.pan && hints++ < 3) toast('按住 ⇧⌘ 拖动来平移画布')
       if (active.pan && current().mode === 'fixed') toast('固定一屏不能平移')
