@@ -1,4 +1,4 @@
-import { BackendError, lifecycleApis, methods, publicError, type LayoutSnapshot, type PublicError, type PluginManagement } from '@openatelier/contracts-backend'
+import { BackendError, lifecycleApis, methods, remoteError, type LayoutSnapshot, type RemoteError, type PluginManagement } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
 import { element as el, installStyle } from '@openatelier/frontend-ui-base'
 import { isClient, LayoutWriter, mountShell, parseLayout, shellStyles } from '@openatelier/frontend-shell'
@@ -9,12 +9,13 @@ import { quitting } from './quit.ts'
 import { official } from './official/frontend.ts'
 import { createPluginHost, type Builtin } from '@openatelier/frontend-plugin-kernel'
 
-function explanation(code: PublicError['code']) {
+function explanation(code: RemoteError['code']) {
   switch (code) {
     case 'oa:error.conflict': return '画布已在其他窗口改动，当前改动未保存。请先保留本页内容。'
     case 'oa:error.unauthorized': return '登录已过期，请在启动终端按回车重新登录。'
     case 'oa:error.invalid': return '画布数据无效，已停止写入。'
     case 'oa:error.forbidden': return '无法访问当前工作区。'
+    case 'oa:error.disconnected':
     case 'oa:error.offline': return '后端服务已断开'
     case 'oa:error.timeout': return '连接超时'
     default: return '工作区暂不可用'
@@ -68,7 +69,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
 
   function failed(error: unknown) {
     if (closed) return
-    const code = publicError(error).code
+    const code = remoteError(error).code
     banner.hidden = false
     dots.hidden = true
     retry.hidden = code === 'oa:error.conflict' || code === 'oa:error.invalid' || code === 'oa:error.forbidden'
@@ -77,15 +78,14 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
   function navigate(tab?: TabRecord) {
     if (loading || closed) return
     const url = tab?.target ? address(tab.target) : ''
-    const pending = tab?.pendingMessageId
-    if (location.search === url && history.state?.['oa:pending'] === pending) return
-    history.replaceState(pending ? { 'oa:pending': pending } : null, '', '/' + url)
+    if (location.search === url) return
+    history.replaceState(null, '', '/' + url)
   }
   function pop() {
-    const record = restore(location.search, history.state)
+    const record = restore(location.search)
     if (record) shell?.navigate(record)
   }
-  function mount(client: BackendConnection, snapshot: LayoutSnapshot, scope: { instanceId: string; workspaceId: string }) {
+  function mount(client: BackendConnection, snapshot: LayoutSnapshot) {
     const doc = parseLayout(snapshot)
     activeApi = client.plugins
     if (writer && shell) {
@@ -95,7 +95,7 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
     } else {
       writer = new LayoutWriter(snapshot, client.backend, failed)
       shell = mountShell(root, {
-        layout: doc, scope,
+        layout: doc,
         change: next => writer?.enqueue(next), navigate,
         plugins, management: management.client, api, quit: exit.quit,
       })
@@ -114,22 +114,17 @@ export function openPage(root: HTMLElement, opening: Promise<BackendConnection>,
       plugins.disconnect()
       writer?.suspend()
       if (exit.disconnected()) return
-      return failed(new BackendError(failure?.code ?? 'oa:error.offline'))
+      return failed(failure ?? new BackendError('oa:error.offline'))
     }
     const { backend } = client
     return (async () => {
-      const bootstrap = await backend[methods.bootstrap]()
-      if (ticket !== generation) return
       const [snapshot, catalog] = await Promise.all([
         backend[methods.loadLayout](),
-        client.plugins.catalog().catch(() => { throw new BackendError('oa:error.unavailable') }),
+        client.plugins.catalog(),
       ])
       if (ticket !== generation) return
-      if (!bootstrap.workspace) {
-        throw new BackendError('oa:error.forbidden')
-      }
       plugins.prepare(catalog)
-      mount(client, snapshot, { instanceId: bootstrap.instanceId, workspaceId: bootstrap.workspace.id })
+      mount(client, snapshot)
     })()
   }
   function beforeUnload(event: BeforeUnloadEvent) {

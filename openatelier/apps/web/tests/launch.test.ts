@@ -32,6 +32,6 @@ test('a rejected ticket is removed before the request and the clean page never r
   location.href = next
   await assert.rejects(beginSession()!, { code: 'oa:error.unauthorized' })
   assert.equal(location.origin, origin)
-  assert.deepEqual(restore(location.search, null), {})
+  assert.deepEqual(restore(location.search), {})
   assert.equal(requests, 1)
 })
