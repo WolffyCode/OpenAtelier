@@ -43,7 +43,10 @@ async function loadPackage(dir, name, { runtime, modules = [], builtins = false 
   }
 }
 
-const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend', { modules: ['zod'] })
+const plugin = '@openatelier/contracts-plugin'
+const declarations = await loadPackage('contracts/plugin', plugin)
+assert.equal(declarations.parseManifest(declarations.publicManifest).id, 'oa:core')
+const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend', { modules: ['zod', plugin] })
 const hello = { type: 'oa:hello', protocol: 'oa:1' }
 assert.deepEqual(api.parseClientFrame(hello), hello)
 assert.throws(() => api.parseClientFrame({ ...hello, protocol: 'legacy' }), api.BackendError)
@@ -90,11 +93,11 @@ await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')
 
 const browser = await loadPackage('frontend/backend-client', '@openatelier/frontend-backend-client', {
-  modules: [contract],
+  modules: [contract,plugin],
 })
 assert.equal(typeof browser.connectBackend, 'function')
 const gateway = await loadPackage('backend-service/gateway', '@openatelier/backend-service-gateway', {
-  modules: [contract, 'ws'], builtins: true,
+  modules: [contract, plugin, '@openatelier/backend-core-plugin-manager', '@openatelier/backend-service-plugin-runtime', 'ws'], builtins: true,
 })
 assert.equal(typeof gateway.startGateway, 'function')
 console.log('Checked built OpenAtelier gateway and browser client')
@@ -113,7 +116,7 @@ try {
 }
 console.log('Checked built OpenAtelier chat model')
 
-const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', { modules: [contract] })
+const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', { modules: [contract,plugin] })
 assert.equal(typeof views.mountChatContent, 'function')
 console.log('Checked built OpenAtelier chat views')
 
@@ -121,3 +124,11 @@ const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base'
 assert.equal(typeof ui.Shortcuts, 'function')
 assert.equal(typeof ui.menu, 'function')
 console.log('Checked built OpenAtelier front-end primitives')
+
+const catalog = await loadPackage('plugins/chat', '@openatelier/plugin-chat/manifest',{ modules: [plugin] })
+assert.equal(declarations.parseManifest(catalog.chatManifest).id,'oa:chat')
+const contribution = await loadPackage('plugins/chat','@openatelier/plugin-chat/plugin',{ modules:[plugin,contract] })
+assert(contribution.chatPlugin,'Missing the official chat plugin')
+const cli = await loadPackage('../../openatelier/apps/cli','@openatelier/cli',{modules:[plugin],builtins:true})
+assert.equal(typeof cli.runCommand,'function')
+console.log('Checked plugin manifests, chat contribution and CLI')

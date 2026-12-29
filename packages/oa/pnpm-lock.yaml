@@ -21,6 +21,19 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  ../../openatelier/apps/cli:
+    dependencies:
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/oa/contracts/plugin
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   ../../openatelier/apps/web:
     dependencies:
       '@openatelier/backend-core-paseo-bridge':
@@ -32,12 +45,18 @@ importers:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../../packages/oa/contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/oa/contracts/plugin
       '@openatelier/frontend-backend-client':
         specifier: workspace:*
         version: link:../../../packages/oa/frontend/backend-client
       '@openatelier/frontend-canvas':
         specifier: workspace:*
         version: link:../../../packages/oa/frontend/canvas
+      '@openatelier/frontend-plugin-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/oa/frontend/plugin-kernel
       '@openatelier/frontend-shell':
         specifier: workspace:*
         version: link:../../../packages/oa/frontend/shell
@@ -91,11 +110,29 @@ importers:
         specifier: workspace:*
         version: link:../../paseo-service/runtime
 
-  backend-service/gateway:
+  backend-core/plugin-manager:
     dependencies:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
+
+  backend-service/gateway:
+    dependencies:
+      '@openatelier/backend-core-plugin-manager':
+        specifier: workspace:*
+        version: link:../../backend-core/plugin-manager
+      '@openatelier/backend-service-plugin-runtime':
+        specifier: workspace:*
+        version: link:../plugin-runtime
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
       ws:
         specifier: 8.23.2
         version: 8.23.2
@@ -107,8 +144,20 @@ importers:
         specifier: 8.18.1
         version: 8.18.1
 
+  backend-service/plugin-runtime:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
+
   contracts/backend:
     dependencies:
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../plugin
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -120,11 +169,16 @@ importers:
         specifier: 0.22.4
         version: 0.22.4
 
+  contracts/plugin: {}
+
   frontend/backend-client:
     dependencies:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
 
   frontend/canvas:
     dependencies:
@@ -147,14 +201,35 @@ importers:
         specifier: workspace:*
         version: link:../ui-base
 
+  frontend/plugin-kernel:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
+      '@openatelier/frontend-canvas':
+        specifier: workspace:*
+        version: link:../canvas
+      '@openatelier/frontend-ui-base':
+        specifier: workspace:*
+        version: link:../ui-base
+
   frontend/shell:
     dependencies:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
       '@openatelier/frontend-canvas':
         specifier: workspace:*
         version: link:../canvas
+      '@openatelier/frontend-plugin-kernel':
+        specifier: workspace:*
+        version: link:../plugin-kernel
       '@openatelier/frontend-ui-base':
         specifier: workspace:*
         version: link:../ui-base
@@ -184,6 +259,15 @@ importers:
       '@openatelier/contracts-backend':
         specifier: workspace:*
         version: link:../../contracts/backend
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
+      '@openatelier/frontend-canvas':
+        specifier: workspace:*
+        version: link:../../frontend/canvas
+      '@openatelier/frontend-plugin-kernel':
+        specifier: workspace:*
+        version: link:../../frontend/plugin-kernel
 
 packages:
 

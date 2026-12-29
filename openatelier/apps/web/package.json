@@ -18,7 +18,9 @@
     "@openatelier/frontend-ui-base": "workspace:*",
     "@openatelier/frontend-canvas": "workspace:*",
     "@openatelier/frontend-shell": "workspace:*",
-    "@openatelier/plugin-chat": "workspace:*"
+    "@openatelier/plugin-chat": "workspace:*",
+    "@openatelier/contracts-plugin": "workspace:*",
+    "@openatelier/frontend-plugin-kernel": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

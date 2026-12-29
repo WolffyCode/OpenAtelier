@@ -36,6 +36,13 @@ const ui = '@openatelier/frontend-ui-base'
 const card = '@openatelier/frontend-card'
 const canvas = '@openatelier/frontend-canvas'
 const shell = '@openatelier/frontend-shell'
+const plugin = '@openatelier/contracts-plugin'
+const manager = '@openatelier/backend-core-plugin-manager'
+const pluginRuntime = '@openatelier/backend-service-plugin-runtime'
+const kernel = '@openatelier/frontend-plugin-kernel'
+const cliDir = '../../openatelier/apps/cli'
+const cli = '@openatelier/cli'
+const pluginTests = [...nodeTests, ...files, 'node:os', 'node:net', 'node:url', 'node:events', 'node:timers/promises', contract, plugin]
 
 function frontend(name, local, vitest = false, external = {}) {
   const imports = [...local, ...Object.keys(external)]
@@ -49,13 +56,14 @@ function frontend(name, local, vitest = false, external = {}) {
 }
 
 const packages = {
+  'contracts/plugin': frontend(plugin, []),
   'contracts/backend': {
     name: contract,
-    dependencies: { zod: '4.6.7' },
+    dependencies: { zod: '4.6.7', [plugin]: 'workspace:*' },
     devDependencies: official,
-    imports: ['zod'],
+    imports: ['zod',plugin],
     types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
-    tests: nodeTests,
+    tests: [...nodeTests,plugin],
     test,
   },
   'paseo-service/runtime': {
@@ -99,36 +107,65 @@ const packages = {
     fixtures: ['tests/provider.mjs'],
     test,
   },
+  'backend-core/plugin-manager': {
+    name: manager,
+    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*' },
+    imports: [...files, contract, plugin],
+    tests: pluginTests,
+    test,
+  },
+  'backend-service/plugin-runtime': {
+    name: pluginRuntime,
+    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*' },
+    imports: [],
+    fileImports: {
+      'src/index.ts': ['node:child_process', 'node:url', contract, plugin],
+      'src/worker.ts': ['node:vm', 'node:readline'],
+    },
+    tests: pluginTests,
+    test,
+  },
   'backend-service/gateway': {
     name: gateway,
-    dependencies: { [contract]: 'workspace:*', ws: '8.23.2' },
+    dependencies: {
+      [contract]: 'workspace:*', [plugin]: 'workspace:*', [manager]: 'workspace:*', [pluginRuntime]: 'workspace:*', ws: '8.23.2',
+    },
     devDependencies: { [backendClient]: 'workspace:*', '@types/ws': '8.18.1' },
-    imports: ['node:crypto', 'node:http', 'ws', contract],
-    tests: [...nodeTests, 'node:events', 'node:http', 'ws', contract, backendClient],
+    imports: [...files, 'node:http', 'node:net', 'node:os', 'ws', contract, plugin, manager, pluginRuntime],
+    tests: [...pluginTests, 'node:http', 'ws', backendClient],
     test,
   },
   'frontend/backend-client': {
     name: backendClient,
-    dependencies: { [contract]: 'workspace:*' },
-    imports: [contract],
-    tests: [...nodeTests, contract],
+    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*' },
+    imports: [contract, plugin],
+    tests: [...nodeTests, contract, plugin],
     test,
   },
   'frontend/ui-base': frontend(ui, []),
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': frontend(canvas, [contract, ui, card], true),
-  'frontend/shell': frontend(shell, [contract, ui, canvas], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
+  'frontend/plugin-kernel': {
+    ...frontend(kernel, [contract, plugin, ui, canvas]),
+    imports: [contract, plugin, ui],
+    types: [canvas],
+  },
+  'frontend/shell': frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
   'plugins/chat': {
     name: chat,
-    dependencies: { [contract]: 'workspace:*' },
-    imports: [contract],
-    tests: [...nodeTests, contract],
-    test: 'node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts',
+    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*', [kernel]: 'workspace:*', [canvas]: 'workspace:*' },
+    imports: [contract,plugin],
+    types: [kernel,canvas],
+    tests: [...nodeTests, contract, plugin],
+    testTypes: [kernel,canvas],
+    test: 'node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts tests/plugin/*.test.ts',
     exports: {
+      './manifest': { types: './lib/manifest.d.ts', default: './lib/manifest.js' },
+      './plugin': { types: './lib/client/plugin/index.d.ts', default: './lib/client/plugin/index.js' },
       './model': { types: './lib/client/model/index.d.ts', default: './lib/client/model/index.js' },
       './views': { types: './lib/client/views/index.d.ts', default: './lib/client/views/index.js' },
     },
-    areas: ['src/client/model/', 'tests/model/', 'src/client/views/', 'tests/views/'],
+    areas: ['src/client/plugin/', 'tests/plugin/', 'src/manifest.ts', 'src/client/model/', 'tests/model/', 'src/client/views/', 'tests/views/'],
     assets: [
       'README.md', 'NOTICE', 'LICENSE-Apache-2.0.txt', 'LICENSE-lucide-ISC.txt',
       ...fonts.map(name => 'fonts/' + name),
@@ -136,25 +173,33 @@ const packages = {
   },
   [webDir]: {
     name: '@openatelier/web',
-    dependencies: Object.fromEntries([bridge, gateway, contract, backendClient, ui, canvas, shell, chat].map(name => [name, 'workspace:*'])),
+    dependencies: Object.fromEntries([bridge, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat].map(name => [name, 'workspace:*'])),
     devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
     build: 'tsc -p tsconfig.json && node lib/build.js',
     test,
     imports: [],
     tests: [...nodeTests, 'node:fs', contract, model, shell, canvas, ui],
-    testTypes: [backendClient, bridge],
+    testTypes: [backendClient, bridge, kernel],
     fileImports: {
       'src/start.ts': ['node:child_process', 'node:readline', contract, './server.ts'],
-      'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, './static.ts'],
+      'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, chat + '/manifest', './static.ts'],
       'src/static.ts': ['node:fs', './assets.ts'],
       'src/assets.ts': [],
       'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
       ...Object.fromEntries(browserEntries.map(name => [
         'src/' + name + '.ts',
-        [contract, backendClient, model, views, ...(['page', 'sessions'].includes(name) ? [shell, canvas, ui] : []),
+        [contract, backendClient, ...(name === 'connection' ? [kernel] : []), ...(name === 'navigation' ? [model] : []),
+          ...(name === 'page' ? [shell, canvas, ui, kernel, plugin, chat + '/plugin'] : []),
           ...browserEntries.map(entry => './' + entry + '.ts')],
       ])),
     },
+  },
+  [cliDir]: {
+    name: cli, dependencies: { [plugin]: 'workspace:*' },
+    devDependencies: { '@types/node': '24.13.3', typescript: '6.0.3' },
+    imports: [plugin, 'node:fs', 'node:path', 'node:net', 'node:os'],
+    tests: [...nodeTests, plugin, 'node:fs', 'node:path', 'node:net', 'node:os', 'node:events'],
+    test,
   },
 }
 
@@ -182,9 +227,11 @@ function checkImports(dir, file, policy) {
           assert(allowed.includes(local), 'Unexpected web import: ' + specifier)
         } else {
           assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
+          if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.fail('Chat manifest can only import the shared plugin contract')
           if (file.startsWith('src/client/model/')) assert(inside('src/client/model'), 'Model cannot import views')
         }
       } else if (specifier) {
+        if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.equal(specifier, plugin)
         const typeOnly = node.isTypeOnly || node.importClause?.isTypeOnly
         const httpType = webSource && sourcePath === 'src/static.ts' && specifier === 'node:http'
         assert(allowed.includes(specifier) || (typeOnly && (httpType || types?.includes(specifier))),
@@ -192,8 +239,12 @@ function checkImports(dir, file, policy) {
       }
     }
     if (ts.isCallExpression(node)) {
-      assert(node.expression.kind !== ts.SyntaxKind.ImportKeyword && node.expression.text !== 'require',
-        'Dynamic module loading in ' + file)
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        assert(policy.name === kernel && sourcePath === 'src/module.ts' && !test && node.arguments.length === 1,
+          'Dynamic module loading in ' + file)
+        assert.equal(node.arguments[0].getText(source), "'/oa:wire/' + location.port + '/plugins/' + record.digest + '.mjs'")
+      }
+      assert(node.expression.text !== 'require', 'Dynamic module loading in ' + file)
     }
     if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
       const access = node.parent
@@ -257,12 +308,11 @@ function checkPackage(dir, policy) {
     assert.deepEqual(declared, Object.fromEntries(locked), dir + ' ' + section)
   }
   if (dir === '.') return
+  assert.deepEqual(pkg.bin, dir === cliDir ? { oa: './lib/main.js' } : undefined)
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.scripts.build, policy.build ?? 'tsc -p tsconfig.json')
   assert.equal(pkg.scripts.test, policy.test)
-  if (dir === webDir || policy.name === chat || dir.startsWith('frontend/') || policy.name === layout) {
-    assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.test.json')
-  }
+  assert.equal(pkg.scripts.typecheck, policy.name === runtime ? 'tsc -p tsconfig.tests.json --noEmit' : 'tsc -p tsconfig.test.json')
   if (dir === webDir) {
     assert.equal(pkg.exports, undefined)
     assert.equal(pkg.scripts.start, 'node lib/start.js')

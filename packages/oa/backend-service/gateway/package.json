@@ -17,7 +17,10 @@
   },
   "dependencies": {
     "@openatelier/contracts-backend": "workspace:*",
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "@openatelier/contracts-plugin": "workspace:*",
+    "@openatelier/backend-core-plugin-manager": "workspace:*",
+    "@openatelier/backend-service-plugin-runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "8.18.1",

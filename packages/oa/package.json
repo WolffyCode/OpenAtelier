@@ -9,7 +9,7 @@
     "typecheck": "pnpm -r --workspace-concurrency=2 run typecheck",
     "test": "pnpm -r --workspace-concurrency=2 run test",
     "dev": "pnpm --filter @openatelier/contracts-backend dev",
-    "check": "node ../../openatelier/scripts/v3/check.mjs && pnpm build && node ../../openatelier/scripts/v3/check.mjs --web-output && node ../../openatelier/scripts/v3/smoke.mjs && pnpm typecheck && pnpm test"
+    "check": "node ../../openatelier/scripts/v3/check.mjs && pnpm build && node ../../openatelier/scripts/v3/check.mjs --web-output && node ../../openatelier/scripts/v3/smoke.mjs && node ../../openatelier/scripts/v3/plugins.mjs && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

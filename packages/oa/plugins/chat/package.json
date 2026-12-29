@@ -5,13 +5,32 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./model": { "types": "./lib/client/model/index.d.ts", "default": "./lib/client/model/index.js" },
-    "./views": { "types": "./lib/client/views/index.d.ts", "default": "./lib/client/views/index.js" }
+    "./model": {
+      "types": "./lib/client/model/index.d.ts",
+      "default": "./lib/client/model/index.js"
+    },
+    "./views": {
+      "types": "./lib/client/views/index.d.ts",
+      "default": "./lib/client/views/index.js"
+    },
+    "./plugin": {
+      "types": "./lib/client/plugin/index.d.ts",
+      "default": "./lib/client/plugin/index.js"
+    },
+    "./manifest": {
+      "types": "./lib/manifest.d.ts",
+      "default": "./lib/manifest.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts"
+    "test": "node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts tests/plugin/*.test.ts"
   },
-  "dependencies": { "@openatelier/contracts-backend": "workspace:*" }
+  "dependencies": {
+    "@openatelier/contracts-backend": "workspace:*",
+    "@openatelier/contracts-plugin": "workspace:*",
+    "@openatelier/frontend-plugin-kernel": "workspace:*",
+    "@openatelier/frontend-canvas": "workspace:*"
+  }
 }

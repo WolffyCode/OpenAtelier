@@ -5,7 +5,10 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" }
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -13,7 +16,10 @@
     "test": "node --test --test-concurrency=2 tests/*.test.ts",
     "dev": "tsc -p tsconfig.json --watch"
   },
-  "dependencies": { "zod": "4.6.7" },
+  "dependencies": {
+    "zod": "4.6.7",
+    "@openatelier/contracts-plugin": "workspace:*"
+  },
   "devDependencies": {
     "@getpaseo/client": "0.22.4",
     "@getpaseo/protocol": "0.22.4"

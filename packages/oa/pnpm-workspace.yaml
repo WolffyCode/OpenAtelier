@@ -1,17 +1,22 @@
 packages:
+  - contracts/plugin
   - contracts/backend
   - paseo-service/runtime
   - backend-core/configuration
   - backend-core/layout
   - backend-core/paseo-bridge
+  - backend-core/plugin-manager
+  - backend-service/plugin-runtime
   - backend-service/gateway
   - frontend/backend-client
   - frontend/ui-base
   - frontend/card
   - frontend/canvas
+  - frontend/plugin-kernel
   - frontend/shell
   - plugins/chat
   - ../../openatelier/apps/web
+  - ../../openatelier/apps/cli
 
 # Use the published binaries. Installation must not fetch or compile replacements.
 allowBuilds:

@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src/client/model/**/*.ts", "src/client/views/**/*.ts"]
+  "include": ["src/manifest.ts", "src/client/plugin/**/*.ts", "src/client/model/**/*.ts", "src/client/views/**/*.ts"]
 }

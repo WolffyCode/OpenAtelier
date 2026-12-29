@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": true, "rootDir": ".", "types": ["node"] },
-  "include": ["src/client/model/**/*.ts", "src/client/views/**/*.ts", "tests/model/**/*.ts", "tests/views/**/*.ts"]
+  "include": ["src/manifest.ts", "src/client/plugin/**/*.ts", "src/client/model/**/*.ts", "src/client/views/**/*.ts", "tests/plugin/**/*.ts", "tests/model/**/*.ts", "tests/views/**/*.ts"]
 }
