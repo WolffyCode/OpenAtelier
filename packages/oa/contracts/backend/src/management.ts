@@ -1,7 +1,7 @@
 /** Owned by the settings host. The public plugin client never exposes these methods. */
 import type { PluginCatalog, PluginRecord } from '@openatelier/contracts-plugin'
 import type { PluginStream } from './plugins.ts'
-import type { PublicError } from './errors.ts'
+import type { publicError } from './errors.ts'
 
 /** Source discovery is optional. A damaged authorization registry disables writes. */
 export type ManagementCatalog = PluginCatalog & { settingsIssue?: 'source' | 'registry' }
@@ -37,4 +37,4 @@ export type ManagementFrame =
   | { type: typeof managementWire.change; value: ManagementCatalog }
   | { type: typeof managementWire.preview; key: number; record: PluginRecord }
   | { type: typeof managementWire.reply; key: number; value: ManagementCatalog }
-  | { type: typeof managementWire.reply; key: number; error: PublicError }
+  | { type: typeof managementWire.reply; key: number; error: ReturnType<typeof publicError> }

@@ -1,7 +1,7 @@
 /** Business operations share the authenticated channel with conversations. */
 import { z } from 'zod'
 import { apiWire, type Json, type PluginCatalog } from '@openatelier/contracts-plugin'
-import { BackendError, type PublicError } from './errors.ts'
+import { BackendError, type RemoteError } from './errors.ts'
 
 export interface PluginStream<T> extends AsyncIterable<T> {
   /** Revoke this subscription without affecting the owning plugin. */
@@ -17,7 +17,7 @@ export interface PluginClient {
   catalog(): Promise<PluginCatalog>
   /** Each subscription starts with a complete snapshot and follows changes in revision order. */
   changes(): PluginStream<PluginCatalog>
-  invoke(id: string, input: unknown, pluginId?: string): Promise<Json>
+  invoke(id: string, input?: unknown, pluginId?: string): Promise<Json | undefined>
   subscribe(id: string, input?: unknown, pluginId?: string): PluginStream<Json>
   connect(id: string, input?: unknown, pluginId?: string): PluginDuplex<Json, Json>
 }
@@ -36,7 +36,7 @@ const request = z.discriminatedUnion('type', [
 export type PluginRequest = z.infer<typeof request>
 export type PluginReply =
   | { type: typeof apiWire.result | typeof apiWire.event; key: string; value: unknown }
-  | { type: typeof apiWire.end; key: string; error?: PublicError }
+  | { type: typeof apiWire.end; key: string; error?: RemoteError }
 
 /** Parse the bounded envelope. Only the service holding the active API declaration validates arguments. */
 export function pluginRequest(value: unknown): PluginRequest {
