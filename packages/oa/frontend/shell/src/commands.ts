@@ -1,4 +1,4 @@
-import { Shortcuts, type Key } from '@openatelier/frontend-ui-base'
+import { Shortcuts, toast, type Key } from '@openatelier/frontend-ui-base'
 import type { CanvasCommand, CanvasMode } from '@openatelier/frontend-canvas'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
 import type { Action } from './search.ts'
@@ -65,6 +65,14 @@ export function commands(host: Commands) {
   bind('oa:card.pin', '固定 / 取消固定', command('pin'))
   bind(ids.minimap, '小地图', command('minimap'))
   bind('oa:canvas.arrange', '整理卡片', command('arrange'))
+  if (!browser) {
+    for (const code of ['KeyW', 'KeyT', 'KeyN']) {
+      registry.register({
+        id: `oa:client.reserve${code}`, key: { code }, reserve: true, editing: true,
+        run() { if (code === 'KeyW') toast('关页签按 ⇧⌘W') },
+      })
+    }
+  }
   registry.register({ id: 'oa:canvas.keypadIn', key: shift('NumpadAdd'), run: command('zoomIn'), editing: true })
   registry.register({ id: 'oa:canvas.keypadOut', key: shift('NumpadSubtract'), run: command('zoomOut'), editing: true })
   registry.register({ id: 'oa:canvas.escape', key: { code: 'Escape', primary: false }, run: command('escape') })

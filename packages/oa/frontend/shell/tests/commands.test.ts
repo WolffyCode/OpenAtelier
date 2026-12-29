@@ -36,17 +36,19 @@ for (const client of [false, true]) {
       assert.deepEqual(keys.actions.filter(item => item.id === id).map(item => item.hint), [hint])
       assert.equal(press('Key' + letter, true, alt), true)
       assert.equal(press('Key' + letter, true, !alt), false)
-      assert.equal(press('Key' + letter, false, false), false)
+      if (letter === 'R' || letter === 'D') assert.equal(press('Key' + letter, false, false), false)
       assert.equal(press('Key' + letter, false, true), false)
       assert.deepEqual(invoked.splice(0), [name])
     }
     modal = true
+    for (const code of ['KeyW', 'KeyT', 'KeyN']) assert.equal(press(code, false, false), client)
     assert.equal(press('KeyR', true, false), true)
     assert.equal(press('KeyW', true, !client), false)
     modal = false
     assert.equal(press('KeyR', true, false, true), true)
     assert.deepEqual(invoked, [])
     keys.dispose()
+    for (const code of ['KeyW', 'KeyT', 'KeyN']) assert.equal(press(code, false, false), false)
     assert.equal(press('KeyR', true, false), false)
     assert.equal(press('KeyD', true, false), false)
     assert.deepEqual(invoked, [])
