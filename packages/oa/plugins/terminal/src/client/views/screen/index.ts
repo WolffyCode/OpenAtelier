@@ -3,29 +3,19 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { solarizedDark } from '../colors.ts'
 import { useDomColors } from './dom-colors.ts'
-import { alignColumns, measure } from './metrics.ts'
+import { alignColumns, measure, rasterFont } from './metrics.ts'
 import { silenceQueries } from './queries.ts'
 import { installStyles } from './styles.ts'
 
-interface ScreenOptions {
+export interface ScreenOptions {
   gpu: boolean
   onText(text: string): void
   onSize(cols: number, rows: number): void
 }
 
-function enableGPU(terminal: Terminal) {
-  const renderer = new WebglAddon()
-  renderer.onContextLoss(() => {
-    console.warn('Terminal WebGL context lost; using DOM rendering')
-    renderer.dispose()
-  })
-  try {
-    terminal.loadAddon(renderer)
-  } catch (error) {
-    renderer.dispose()
-    console.warn('Terminal WebGL initialization failed; using DOM rendering', error)
-  }
-}
+// Leave capacity for other canvas components in the same browser window.
+const maxContexts = 12
+let contexts = 0
 
 /** One visible terminal surface. Screen replacements and subsequent output share the same write order. */
 export class TerminalScreen {
@@ -36,6 +26,11 @@ export class TerminalScreen {
   private readonly columns
   private readonly options: ScreenOptions
   private cell = measure('Monaco', 12)
+  private renderer?: WebglAddon
+  private scale = 1
+  private requestedScale = 1
+  private redraw?: number
+  private dragging = false
   private pending = Promise.resolve()
   private measured?: { cols: number; rows: number }
   private disposed = false
@@ -58,12 +53,64 @@ export class TerminalScreen {
     terminal.open(this.element)
     useDomColors(terminal)
     this.removeStyles = installStyles(this.element.querySelector<HTMLElement>('.xterm-screen')!)
-    this.columns = alignColumns(terminal)
-    if (options.gpu) enableGPU(terminal)
+    this.columns = alignColumns(terminal, () => this.cell.width * this.scale)
+    if (options.gpu) this.setGPU(true)
     terminal.onData(options.onText)
     this.observer = new ResizeObserver(() => this.reportSize())
     this.observer.observe(this.element)
     this.reportSize()
+  }
+
+  setGPU(enabled: boolean) {
+    if (!enabled) {
+      this.releaseGPU()
+      return
+    }
+    if (this.renderer || contexts >= maxContexts) return
+    const renderer = new WebglAddon()
+    renderer.onContextLoss(() => {
+      console.warn('Terminal WebGL context lost; using DOM rendering')
+      this.releaseGPU()
+    })
+    try {
+      this.terminal.loadAddon(renderer)
+      this.renderer = renderer
+      contexts++
+    } catch (error) {
+      renderer.dispose()
+      console.warn('Terminal WebGL initialization failed; using DOM rendering', error)
+    }
+  }
+
+  private releaseGPU() {
+    if (!this.renderer) return
+    const canvas = this.element.querySelector<HTMLCanvasElement>('.xterm-screen > canvas:not([class])')!
+    const gl = canvas.getContext('webgl2')
+    this.renderer.dispose()
+    this.renderer = undefined
+    contexts--
+    // Removing a canvas alone leaves the context active until the next garbage collection.
+    if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+
+  setDragging(dragging: boolean) {
+    this.dragging = dragging
+    if (dragging) {
+      clearTimeout(this.redraw)
+      return
+    }
+    this.reportSize()
+    this.setScale(this.requestedScale)
+  }
+
+  setScale(scale: number) {
+    this.requestedScale = scale
+    clearTimeout(this.redraw)
+    if (this.dragging || scale === this.scale) return
+    this.redraw = window.setTimeout(() => {
+      this.scale = scale
+      this.renderFont()
+    }, 150)
   }
 
   /** @param theme - Terminal colors, including the surface outside the character grid. */
@@ -78,12 +125,20 @@ export class TerminalScreen {
   /** @param family - Primary family. @param size - Font size in CSS pixels. */
   setFont(family: string, size: number) {
     this.cell = measure(family, size)
-    const { fontFamily, fontSize, lineHeight } = this.cell
-    this.terminal.options = { fontFamily, fontSize, lineHeight }
+    this.renderFont()
     this.reportSize()
   }
 
+  private renderFont() {
+    const surface = this.terminal.element!
+    surface.style.transformOrigin = 'top left'
+    surface.style.transform = `scale(${1 / this.scale})`
+    surface.style.width = `${100 * this.scale}%`
+    this.terminal.options = rasterFont(this.cell, this.scale)
+  }
+
   private reportSize() {
+    if (this.dragging) return
     const style = getComputedStyle(this.element)
     const cols = Math.floor((this.element.clientWidth - 2 * parseFloat(style.paddingLeft)) / this.cell.width)
     const rows = Math.floor((this.element.clientHeight - 2 * parseFloat(style.paddingTop)) / this.cell.height)
@@ -136,7 +191,9 @@ export class TerminalScreen {
   /** Release the surface without affecting its process. */
   dispose() {
     this.disposed = true
+    clearTimeout(this.redraw)
     this.observer.disconnect()
+    this.releaseGPU()
     this.columns.dispose()
     this.removeStyles()
     this.terminal.dispose()

@@ -3,9 +3,7 @@ import type { Terminal } from '@xterm/xterm'
 /** @param family - Primary monospace family. @param size - Size in CSS pixels. @returns Grid with the font's leading included. */
 export function measure(family: string, size: number) {
   const fontFamily = `"${family}", "Symbols Nerd Font Mono", "Symbols Nerd Font", "PingFang SC", monospace`
-  const context = new OffscreenCanvas(1, 1).getContext('2d')!
-  context.font = `${size}px ${fontFamily}`
-  const glyph = context.measureText('W')
+  const glyph = fontMetrics(fontFamily, size)
   // Measure normal line boxes at high resolution before rounding. At display size the fractional leading is lost.
   const em = 2048
   const probe = document.createElement('span')
@@ -15,13 +13,33 @@ export function measure(family: string, size: number) {
   document.body.append(probe)
   const height = Math.ceil(probe.offsetHeight * size / em)
   probe.remove()
+  return { fontFamily, fontSize: size, lineHeight: leading(glyph, height), height, width: Math.round(glyph.width) }
+}
+
+function fontMetrics(family: string, size: number) {
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!
+  context.font = `${size}px ${family}`
+  return context.measureText('W')
+}
+
+function leading(glyph: TextMetrics, height: number) {
   // xterm floors the product in device pixels. Round the ratio upward so an integer height never loses a pixel.
-  const lineHeight = height / (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent) * (1 + Number.EPSILON)
-  return { fontFamily, fontSize: size, lineHeight, height, width: Math.round(glyph.width) }
+  return height / (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent) * (1 + Number.EPSILON)
+}
+
+/** @returns A fresh raster size without changing the logical grid or its reported dimensions. */
+export function rasterFont(cell: ReturnType<typeof measure>, scale: number) {
+  const { fontFamily } = cell
+  const fontSize = cell.fontSize * scale
+  const height = Math.floor(cell.height * scale * devicePixelRatio) / devicePixelRatio
+  const glyph = fontMetrics(fontFamily, fontSize)
+  // At small scales a rasterized glyph can occupy more than the scaled line. xterm cannot use negative leading.
+  const lineHeight = leading(glyph, Math.max(height, glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent))
+  return { fontFamily, fontSize, lineHeight }
 }
 
 /** @param terminal - Both renderers and xterm mouse reporting must use the same integral advance. */
-export function alignColumns(terminal: Terminal) {
+export function alignColumns(terminal: Terminal, advance: () => number) {
   // xterm 6.0 rounds WebGL down to a device pixel but leaves DOM advances fractional.
   const { _charSizeService: glyph, _renderService: renderer } = (terminal as Terminal & {
     _core: {
@@ -30,7 +48,7 @@ export function alignColumns(terminal: Terminal) {
     }
   })._core
   function align() {
-    glyph.width = Math.round(glyph.width)
+    glyph.width = Math.max(1, Math.floor(advance() * devicePixelRatio)) / devicePixelRatio
     renderer.handleCharSizeChanged()
   }
   align()
