@@ -138,18 +138,17 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     return view
   }
 
-  function render(canvas: CanvasRecord, geo: Geometry) {
+  /**
+   * Draw the canvas.
+   * @param still - how far the stage just moved under the other cards while one grows over them. They stay as they are.
+   */
+  function render(canvas: CanvasRecord, geo: Geometry, still?: { x: number; y: number }) {
     const tabs = canvas.cards.flatMap(card => card.tabs)
     const alive = new Set(tabs.map(tab => tab.id))
     for (const [id, view] of views) if (!alive.has(id)) release(id, view)
     for (const id of statuses.keys()) if (!alive.has(id)) { statuses.delete(id); replied.delete(id) }
     reading = canvas.cards.find(card => card.id === canvas.focus)?.selected
     if (reading) replied.delete(reading)
-    const ids = new Set(canvas.cards.map(card => card.id))
-    for (const [id, frame] of frames) if (!ids.has(id)) {
-      frame.dispose()
-      frames.delete(id)
-    }
     labels.clear()
     const copies = new Map<string,number>()
     for (const tab of tabs) copies.set(identity(tab),(copies.get(identity(tab)) ?? 0) + 1)
@@ -169,7 +168,9 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     const retained = new Set<string>()
     const { w,h } = geo.box
     const buffer = { x:-w/2, y:-h/2, w:w*2, h:h*2 }
-    for (const card of canvas.cards) {
+    // A tab that changes cards goes to the focused one. Its element moves there before its old card lets go of it.
+    const focused = canvas.cards.filter(card => card.id === canvas.focus)
+    for (const card of [...focused, ...canvas.cards.filter(card => card.id !== canvas.focus)]) {
       let frame = frames.get(card.id)
       const rect = geo.screen(card)
       if (!card.pinned && !card.maximized && !rectsOverlap(buffer,rect)) {
@@ -178,7 +179,16 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
         continue
       }
       for (const tab of card.tabs) retained.add(tab.id)
-      if (full && full !== card) { frame?.frame.remove(); continue }
+      if (full && full !== card) {
+        frame?.frame.toggleAttribute('data-covered',!still)
+        if (frame) frame.frame.style.translate = still ? still.x + 'px ' + still.y + 'px' : ''
+        if (still && views.get(card.selected)?.shown) visible.add(card.selected)
+        continue
+      }
+      if (frame) {
+        frame.frame.removeAttribute('data-covered')
+        frame.frame.style.translate = ''
+      }
       if (!frame) {
         frame = createFrame(card.id,(name,tab) => events.action(card.id,name,tab),pictures)
         frames.set(card.id, frame)
@@ -186,10 +196,13 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const active = card.tabs.find(tab => tab.id === card.selected)!
       const { x, y, w, h, zoom } = rect
       if (frame.frame.parentNode !== world) world.append(frame.frame)
-      Object.assign(frame.frame.style, {
-        transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')',
-        width: w / zoom + 'px', height: h / zoom + 'px', zIndex: String(card.pinned ? 1_000_000 + card.z : card.z),
-      })
+      // The hand places the card it drags. A redraw for a new status must not put the card back where it was.
+      if (!frame.frame.hasAttribute('data-dragging')) {
+        Object.assign(frame.frame.style, {
+          transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')',
+          width: w / zoom + 'px', height: h / zoom + 'px', zIndex: String(card.pinned ? 1_000_000 + card.z : card.z),
+        })
+      }
       const shown = card.maximized || card.pinned ? 'normal' : tier
       frame.update({ card, focused: card.id === canvas.focus, labels, tier: shown, zoom, color: canvas.color })
       if (shown === 'summary' || shown === 'block') continue
@@ -215,13 +228,23 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
         }
       }
       const moved = view.body.parentNode !== frame.body
-      if (moved) frame.body.replaceChildren(view.body)
+      if (moved) {
+        frame.body.replaceChildren()
+        // Taking a connected element out first would drop its focus, scroll positions and embedded pages.
+        if (view.body.isConnected) frame.body.moveBefore(view.body,null)
+        else frame.body.append(view.body)
+      }
       view.zoom = zoom
       if (inView && (moved || !view.shown)) {
         view.shown = true
         giveZoom(view)
         view.instance?.onShow?.()
       } else if (inView && view.zoom !== view.givenZoom) giveZooms()
+    }
+    const ids = new Set(canvas.cards.map(card => card.id))
+    for (const [id, frame] of frames) if (!ids.has(id)) {
+      frame.dispose()
+      frames.delete(id)
     }
     for (const [id,view] of views) {
       if (!retained.has(id)) release(id,view)
