@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { methods } from '@openatelier/contracts-backend'
 import type { AgentMessageReceipt, Bootstrap } from '@openatelier/contracts-backend'
-import { createChatModel } from '../../src/client/model/index.ts'
-import { bootstrap, fixture, flush, prompt, target } from './fixtures.ts'
+import { createChatModel, type PermissionResult } from '../../src/client/model/index.ts'
+import { bootstrap, disconnected, fixture, flush, prompt, target } from './fixtures.ts'
 
 const expired = { name: 'Handshake', code: 'oa:error.unauthorized', message: 'synthetic private fragment' } as const
 
@@ -89,10 +89,10 @@ test('an expired reconnect replaces offline on the same card and preserves both 
   model.commands.composer.setText('submitted')
   const pending = model.commands.composer.send()
   model.commands.composer.setText('keep')
-  old.abort()
+  old.abort(disconnected)
   const lost = state()
   assert.equal(lost.composer.unsent, 'submitted')
-  assert.equal(lost.composer.error?.code, 'oa:error.unconfirmed')
+  assert.deepEqual(lost.composer.error, disconnected)
   for (let i = 0; i < 2; i++) {
     model.reportConnectionFailure(expired)
     await model.commands.session.refresh()
@@ -123,9 +123,41 @@ test('after abort a current handshake failure replaces generic offline with the 
   const model = createChatModel()
   const life = new AbortController()
   await model.connect(fixture().backend, life.signal)
-  life.abort()
-  assert.equal(model.getSnapshot().session.error?.code, 'oa:error.offline')
+  life.abort(disconnected)
+  assert.deepEqual(model.getSnapshot().session.error, disconnected)
   model.reportConnectionFailure(expired)
   assert.equal(model.getSnapshot().session.error?.message, expired.message)
   assert.match(JSON.stringify(model.getSnapshot()), /private fragment/)
+})
+
+test('one channel reason reaches the connection, in-flight send and pending approval without losing fields', async (t) => {
+  const send = Promise.withResolvers<AgentMessageReceipt>()
+  const approve = Promise.withResolvers<PermissionResult>()
+  const f = fixture({ [methods.send]: () => send.promise, [methods.respond]: () => approve.promise })
+  const life = new AbortController()
+  const model = createChatModel({ target, text: 'one' })
+  t.after(model.dispose)
+  await model.connect(f.backend, life.signal)
+  const feed = f.feeds[0]!
+  feed.snapshot()
+  feed.event({ type: 'permission_requested', provider: 'codex', request: { id: 'ask', kind: 'plan', name: 'Plan', provider: 'codex' } })
+  await flush()
+  const sending = model.commands.composer.send()
+  const submitting = model.commands.requests.respond('ask', { behavior: 'allow' })
+  assert.equal(model.getSnapshot().composer.sending, true)
+  assert.deepEqual(model.getSnapshot().requests.submitting, { ask: true })
+  const error = { name: 'Error', code: 'oa:error.disconnected', message: 'lost channel', outcome: 'unknown', detail: { id: 'a' } }
+  life.abort(error)
+  const { session, composer, requests } = model.getSnapshot()
+  assert.deepEqual(session.error, error)
+  assert.equal(composer.error, session.error)
+  assert.equal(requests.failures.ask, session.error)
+  assert.equal(composer.text, 'one')
+  assert.deepEqual(requests.submitting, {})
+  assert.equal(feed.releases, 1)
+  send.resolve({})
+  approve.reject(new Error('late'))
+  await Promise.all([sending, submitting])
+  assert.equal(model.getSnapshot().composer, composer)
+  assert.equal(model.getSnapshot().requests, requests)
 })

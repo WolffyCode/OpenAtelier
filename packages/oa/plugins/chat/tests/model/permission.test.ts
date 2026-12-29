@@ -79,7 +79,7 @@ test('a full decision, mismatched result or late response cannot clear a differe
   feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'deny' } })
   feed.event({ type: 'permission_requested', provider: 'codex', request: { ...request, id: 'new' } })
   await flush()
-  reply.reject(new BackendError('oa:error.unconfirmed'))
+  reply.reject(Object.assign(new Error('timeout'), { code: 'DAEMON_REQUEST_TIMEOUT' }))
   await waiting
   assert.deepEqual(state().requests.pending.map(p => p.id), ['new'])
   assert.equal(state().requests.failures[request.id], undefined)
@@ -89,14 +89,14 @@ test('an unconfirmed permission decision allows a second explicit answer', async
   let count = 0
   const { model, feed, state } = await opened({ [methods.respond]: async () => {
     count++
-    throw new BackendError('oa:error.unconfirmed')
+    throw Object.assign(new Error('timeout'), { code: 'DAEMON_REQUEST_TIMEOUT' })
   } })
   feed.event({ type: 'permission_requested', provider: 'codex', request })
   await flush()
   await model.commands.requests.respond(request.id, { behavior: 'allow' })
   await model.commands.requests.respond(request.id, { behavior: 'deny' })
   assert.equal(count, 2)
-  assert.equal(state().requests.failures[request.id]?.code, 'oa:error.unconfirmed')
+  assert.equal(state().requests.failures[request.id]?.code, 'DAEMON_REQUEST_TIMEOUT')
   assert.equal(canStop(state()), true)
 })
 
@@ -145,7 +145,7 @@ test('an unconfirmed decision remains retryable by ID across snapshots until nat
   let calls = 0
   const { model, state, feed } = await opened({ [methods.respond]: async () => {
     calls++
-    throw new BackendError('oa:error.unconfirmed')
+    throw Object.assign(new Error('timeout'), { code: 'DAEMON_REQUEST_TIMEOUT' })
   } })
   feed.snapshot({ ...agent, pendingPermissions: [request] })
   await flush()
@@ -297,7 +297,7 @@ for (const replace of ['request', 'turn', 'snapshot'] as const) {
 
 test('a matching native resolution settles only its own unconfirmed decision', async () => {
   const { model, feed, state } = await opened({
-    [methods.respond]: async () => { throw new BackendError('oa:error.unconfirmed') },
+    [methods.respond]: async () => { throw Object.assign(new Error('timeout'), { code: 'DAEMON_REQUEST_TIMEOUT' }) },
   })
   feed.event({ type: 'permission_requested', provider: 'codex', request })
   await flush()
@@ -306,7 +306,7 @@ test('a matching native resolution settles only its own unconfirmed decision', a
   feed.event({ type: 'permission_resolved', provider: 'codex', requestId: 'other', resolution })
   await flush()
   assert.equal(state().requests.result, null)
-  assert.equal(state().requests.failures[request.id]?.code, 'oa:error.unconfirmed')
+  assert.equal(state().requests.failures[request.id]?.code, 'DAEMON_REQUEST_TIMEOUT')
   feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
   await flush()
   assert.equal(state().requests.failures[request.id], undefined)
@@ -421,12 +421,12 @@ for (const nativeFirst of [true, false]) {
   })
 }
 
-for (const code of ['oa:error.rejected', 'oa:error.unconfirmed'] as const) {
+for (const code of ['oa:error.rejected', 'DAEMON_REQUEST_TIMEOUT'] as const) {
   test('missing turn metadata preserves the approval retry policy for ' + code, async (t) => {
     let calls = 0
     const { model, state, feed } = await opened({ [methods.respond]: async () => {
       calls++
-      throw new BackendError(code)
+      throw Object.assign(new Error(code), { code })
     } })
     t.after(model.dispose)
     feed.snapshot({ ...activeA, pendingPermissions: [request] })

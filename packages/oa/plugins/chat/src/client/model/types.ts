@@ -96,7 +96,7 @@ export interface PartHandle<Commands> {
   connected?(): void | Promise<void>
   restore?(draft: Draft): void
   refreshing?(): void
-  disconnected?(): void
+  disconnected?(error: RemoteError): void
   dispose?(): void
 }
 export type ChatPart<K extends keyof ChatState> = Part<ChatState[K], ChatCommands[K]>

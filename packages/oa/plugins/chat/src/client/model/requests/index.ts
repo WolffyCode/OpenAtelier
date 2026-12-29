@@ -80,11 +80,11 @@ export function requests(settle: () => (apply: () => void) => void): ChatPart<'r
 
       return {
         commands: { respond }, snapshot, sent: clear,
-        disconnected() {
+        disconnected(error) {
           generation++
           const { failures, submitting } = read().requests
           const changed = { ...failures }
-          for (const key of Object.keys(submitting)) changed[key] = remoteError(new BackendError('oa:error.unconfirmed'))
+          for (const key of Object.keys(submitting)) changed[key] = error
           write({ submitting: {}, failures: changed })
         },
         receive(item) {

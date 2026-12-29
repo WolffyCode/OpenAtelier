@@ -10,6 +10,8 @@ import { displayRows } from '../../src/client/views/thread/rows.ts'
 import { agent, page, target, timestamp } from './entries.ts'
 export { agent, answer, entry, id, page, prompt, target } from './entries.ts'
 
+export const disconnected = { name: 'Error', code: 'oa:error.disconnected', message: 'Connection lost', outcome: 'unknown' }
+
 export const bootstrap: Bootstrap = {
   instanceId: target.instanceId, workspace: { id: target.workspaceId, cwd: agent.cwd }, status: 'oa:ready',
 }

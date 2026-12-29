@@ -49,14 +49,15 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
     }
     batch(() => {
       write({ connection: 'oa:offline', error })
-      if (!reading) for (const part of parts) part.disconnected?.()
+      if (!reading) for (const part of parts) part.disconnected?.(error)
     })
   }
 
   function offline() {
+    const reason = source!.ended!.reason
     source = undefined
     receipts.length = 0
-    fail(new BackendError('oa:error.offline'))
+    fail(reason)
   }
 
   function snapshot(agent: AgentSnapshotPayload) {
@@ -155,7 +156,8 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
     if (disposed) return
     if (source) {
       source.ended?.removeEventListener('abort', offline)
-      batch(() => { for (const part of parts) part.disconnected?.() })
+      const replaced = remoteError(new BackendError('oa:error.cancelled'))
+      batch(() => { for (const part of parts) part.disconnected?.(replaced) })
     }
     receipts.length = 0
     source = { client, ended }

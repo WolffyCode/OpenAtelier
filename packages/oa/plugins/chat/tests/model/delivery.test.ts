@@ -6,7 +6,7 @@ import test from 'node:test'
 import { BackendError, methods } from '@openatelier/contracts-backend'
 import type { AgentMessageReceipt, AgentSnapshotPayload } from '@openatelier/contracts-backend'
 import { createChatModel } from '../../src/client/model/index.ts'
-import { agent, bootstrap, providers, fixture, flush, id, opened, prompt, target } from './fixtures.ts'
+import { agent, bootstrap, disconnected, providers, fixture, flush, id, opened, prompt, target } from './fixtures.ts'
 
 test('two cards create independent agents only on first submit and trim only the outer whitespace', async () => {
   const f = fixture()
@@ -92,10 +92,10 @@ test('creation leaves the draft addressable until acknowledgement and a reload r
   assert.equal(session.target, null)
   assert.equal(composer.sending, true)
   assert.equal(attempts[0]!.clientMessageId, composer.draftId + ':initial-message')
-  deferred.reject(new BackendError('oa:error.unconfirmed'))
+  deferred.reject(disconnected)
   await creating
   assert.equal(model.getSnapshot().composer.text, 'first')
-  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.unconfirmed')
+  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.disconnected')
   const restored = createChatModel({ draftId: composer.draftId, text: model.getSnapshot().composer.text })
   await restored.connect(f.backend)
   assert.equal(attempts.length, 1)
@@ -140,7 +140,7 @@ test('losing a follow-up receipt preserves later edits and never reconciles or r
   model.commands.composer.setText('same')
   const sending = model.commands.composer.send()
   model.commands.composer.setText('next')
-  deferred.reject(new BackendError('oa:error.unconfirmed'))
+  deferred.reject(disconnected)
   await sending
   assert.equal(state().composer.unsent, 'same')
   assert.equal(state().composer.text, 'next')
@@ -171,10 +171,10 @@ test('delivery and turn completion before a lost receipt keep the finished turn'
   feed.live(1, prompt(sent))
   feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'one' })
   await flush()
-  deferred.reject(new BackendError('oa:error.unconfirmed'))
+  deferred.reject(disconnected)
   await sending
   assert.equal(state().composer.text, 'same')
-  assert.equal(state().composer.error?.code, 'oa:error.unconfirmed')
+  assert.equal(state().composer.error?.code, 'oa:error.disconnected')
   assert.equal(state().timeline.running, false)
 })
 
@@ -267,8 +267,8 @@ test('abort while sending cannot turn a late reply into another send or clear a 
   await flush()
   model.commands.composer.setText('first')
   const sending = model.commands.composer.send()
-  life.abort()
-  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.unconfirmed')
+  life.abort(disconnected)
+  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.disconnected')
   model.commands.composer.setText('draft')
   const other = fixture()
   await model.connect(other.backend)
@@ -277,7 +277,7 @@ test('abort while sending cannot turn a late reply into another send or clear a 
   write.resolve({ messageId })
   await sending
   assert.equal(model.getSnapshot().composer.text, 'draft')
-  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.unconfirmed')
+  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.disconnected')
   assert.equal(model.getSnapshot().composer.text, 'draft')
   assert.equal(other.sends.length + other.creates.length, 0)
   other.feeds[0]!.live(1, { type: 'user_message', text: 'first', messageId })
@@ -288,21 +288,24 @@ test('abort while sending cannot turn a late reply into another send or clear a 
   assert.notEqual(other.sends[0]?.[2]?.messageId, messageId)
 })
 
-test('an unconfirmed cancel stays locked until the authoritative terminal event', async () => {
-  let count = 0
-  const { feed, model, state } = await opened({
-    [methods.cancel]: async () => { count++; throw new BackendError('oa:error.unconfirmed') },
+for (const code of ['DAEMON_REQUEST_TIMEOUT', 'DAEMON_CONNECTION_LOST']) {
+  test('a native stop error allows another explicit attempt: ' + code, async () => {
+    let count = 0
+    const { feed, model, state } = await opened({
+      [methods.cancel]: async () => { count++; throw Object.assign(new Error(code), { code }) },
+    })
+    feed.event({ type: 'turn_started', provider: 'codex', turnId: 't' })
+    await flush()
+    await model.commands.composer.stop()
+    await model.commands.composer.stop()
+    assert.equal(count, 2)
+    assert.equal(state().composer.stopError?.code, code)
+    assert.equal(state().composer.stopping, false)
+    feed.event({ type: 'turn_completed', provider: 'codex', turnId: 't' })
+    await flush()
+    assert.equal(state().composer.stopping, false)
   })
-  feed.event({ type: 'turn_started', provider: 'codex', turnId: 't' })
-  await flush()
-  await model.commands.composer.stop()
-  await model.commands.composer.stop()
-  assert.equal(count, 1)
-  assert.equal(state().composer.stopping, true)
-  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 't' })
-  await flush()
-  assert.equal(state().composer.stopping, false)
-})
+}
 
 function active(turnId: string): AgentSnapshotPayload {
   return { ...agent, status: 'running', activeTurn: { turnId, startedAt: null } }
@@ -333,10 +336,10 @@ test('a late stop rejection cannot release a later cancellation on the same obse
   assert.equal(canStop(during), false)
 })
 
-test('reconnection preserves an unconfirmed stop only while the same turn is active', async () => {
+test('a rejected stop allows a new request after reconnect whether the active turn changed or not', async () => {
   const f = fixture({
     [methods.get]: async () => ({ agent: active('a'), project: null }),
-    [methods.cancel]: async () => { throw new BackendError('oa:error.unconfirmed') },
+    [methods.cancel]: async () => { throw Object.assign(new Error('lost'), { code: 'DAEMON_CONNECTION_LOST' }) },
   })
   const model = createChatModel({ target })
   const ended = new AbortController()
@@ -344,7 +347,7 @@ test('reconnection preserves an unconfirmed stop only while the same turn is act
   f.feeds[0]!.snapshot(active('a'))
   await flush()
   await model.commands.composer.stop()
-  ended.abort()
+  ended.abort(disconnected)
   for (const turn of ['a', 'b']) {
     const other = fixture({ [methods.get]: async () => ({ agent: active(turn), project: null }) })
     await model.connect(other.backend)
@@ -352,7 +355,7 @@ test('reconnection preserves an unconfirmed stop only while the same turn is act
     await flush()
     await model.commands.composer.stop()
     const cancels = other.calls.filter(call => call === 'cancel/' + id)
-    assert.equal(cancels.length, turn === 'a' ? 0 : 1)
+    assert.equal(cancels.length, 1)
     assert.equal(model.getSnapshot().composer.stopping, true)
   }
 })

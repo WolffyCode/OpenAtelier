@@ -1,5 +1,5 @@
-import { BackendError, methods, remoteError } from '@openatelier/contracts-backend'
-import type { AgentSnapshotPayload } from '@openatelier/contracts-backend'
+import { methods, remoteError } from '@openatelier/contracts-backend'
+import type { AgentSnapshotPayload, RemoteError } from '@openatelier/contracts-backend'
 import type { ChatCommands, ChatPart, ChatState, Draft } from '../types.ts'
 import { draftCreationKey } from './creation-key.ts'
 import { resolveSubmissionReadiness } from './readiness.ts'
@@ -32,11 +32,11 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, ac
       let revision = 0
       let cancellation: { turnId?: string } | undefined
 
-      function rejected(reason: unknown) {
+      function rejected(error: RemoteError) {
         if (!delivery) return
         const { text, revision: sent, retry } = delivery
         delivery = undefined
-        write({ sending: false, pending: null, error: remoteError(reason), ...(!retry && revision === sent ? { text } : { unsent: text }) })
+        write({ sending: false, pending: null, error, ...(!retry && revision === sent ? { text } : { unsent: text }) })
       }
 
       async function submit(retry: boolean, behavior?: Parameters<ChatCommands['composer']['send']>[0]) {
@@ -70,7 +70,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, ac
           delivery = undefined
           write({ receipt, pending: null, sending: false })
         } catch (error) {
-          if (delivery === attempt) rejected(error)
+          if (delivery === attempt) rejected(remoteError(error))
         }
       }
 
@@ -99,10 +99,8 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, ac
         } catch (error) {
           complete(() => {
             if (cancellation !== operation) return
-            const failure = remoteError(error)
-            const stopping = failure.code === 'oa:error.unconfirmed'
-            if (!stopping) cancellation = undefined
-            write({ stopping, stopError: failure })
+            cancellation = undefined
+            write({ stopping: false, stopError: remoteError(error) })
           })
         }
       }
@@ -128,7 +126,7 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, ac
           revision++
           write(restored(draft))
         },
-        disconnected() { rejected(new BackendError('oa:error.unconfirmed')) },
+        disconnected: rejected,
       }
     },
   }

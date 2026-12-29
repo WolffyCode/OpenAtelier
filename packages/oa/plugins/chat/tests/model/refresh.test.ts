@@ -5,7 +5,7 @@ import test from 'node:test'
 import { BackendError, methods } from '@openatelier/contracts-backend'
 import type { AgentSnapshotPayload } from '@openatelier/contracts-backend'
 import { createChatModel } from '../../src/client/model/index.ts'
-import { agent, fixture, flush, id, target } from './fixtures.ts'
+import { agent, disconnected, fixture, flush, id, target } from './fixtures.ts'
 
 const request = { id: 'first', provider: 'codex', name: 'CodexBash', kind: 'tool', input: { command: 'echo sample' } } as const
 const decision = { behavior: 'allow' } as const
@@ -50,7 +50,7 @@ async function scenario(action: 'approve' | 'cancel') {
 }
 
 for (const action of ['approve', 'cancel'] as const) {
-  for (const code of ['oa:error.rejected', 'oa:error.overflow', 'oa:error.unconfirmed'] as const) {
+  for (const code of ['oa:error.rejected', 'oa:error.overflow', 'DAEMON_REQUEST_TIMEOUT', 'DAEMON_CONNECTION_LOST'] as const) {
     test(action + ' settles ' + code + ' after refreshing the same target', async (t) => {
       const f = await scenario(action)
       t.after(f.model.dispose)
@@ -59,14 +59,14 @@ for (const action of ['approve', 'cancel'] as const) {
       assert.equal(f.locked(), true)
       await f.act()
       assert.equal(f.calls(), 1)
-      f.receipt.reject(new BackendError(code))
+      f.receipt.reject(Object.assign(new Error(code), { code }))
       await pending
       assert.equal(f.failure()?.code, code)
-      assert.equal(f.locked(), action === 'cancel' && code === 'oa:error.unconfirmed')
+      assert.equal(f.locked(), false)
       await f.refresh()
       assert.equal(f.calls(), 1)
       await f.act()
-      assert.equal(f.calls(), action === 'cancel' && code === 'oa:error.unconfirmed' ? 1 : 2)
+      assert.equal(f.calls(), 2)
     })
   }
 
@@ -125,7 +125,7 @@ for (const action of ['approve', 'cancel'] as const) {
       const f = await scenario(action)
       t.after(f.model.dispose)
       const pending = f.act()
-      if (ended) f.life.abort()
+      if (ended) f.life.abort(disconnected)
       const fresh = fixture({ [methods.get]: async () => ({ agent: current, project: null }) })
       await f.model.connect(fresh.backend)
       fresh.feeds[0]!.snapshot(current)
@@ -134,7 +134,7 @@ for (const action of ['approve', 'cancel'] as const) {
       await pending
       assert.equal(f.locked(), action === 'cancel')
       assert.equal(f.state().session.error, null)
-      if (action === 'approve') assert.equal(f.failure()?.code, 'oa:error.unconfirmed')
+      if (action === 'approve') assert.equal(f.failure()?.code, ended ? disconnected.code : 'oa:error.cancelled')
     })
   }
 
