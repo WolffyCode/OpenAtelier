@@ -42,7 +42,6 @@ async function takeOver(config: Launch, previous: Address, lease: Lease, supervi
 async function run(config: Launch) {
   const { root } = config
   mkdirSync(join(root, 'run', 'guard'), { recursive: true, mode: 0o700 })
-  mkdirSync(join(root, 'logs'), { recursive: true, mode: 0o700 })
   const guard = { ...identity(process.pid), path: endpoint(root) }
   const lease = new Lease(root, guard)
   const supervisor = new Supervisor(config, guard.path)

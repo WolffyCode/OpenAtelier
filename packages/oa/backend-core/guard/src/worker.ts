@@ -17,7 +17,11 @@ async function run() {
     if (!server.listening) return
     server.close()
     setTimeout(() => process.exit(1), stopMs)
-    void owner.started.then(() => worker?.stop()).then(() => process.exit(process.exitCode ?? 0), () => process.exit(1))
+    // A failed or still pending start may already have spawned children.
+    void Promise.resolve().then(() => worker?.stop()).then(
+      () => process.exit(process.exitCode ?? 0),
+      () => process.exit(1),
+    )
   }
   async function start() {
     const module: Worker = await import(pathToFileURL(program).href)

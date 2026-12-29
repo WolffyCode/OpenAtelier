@@ -1,4 +1,4 @@
-import { appendFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { failure, GuardError } from './errors.ts'
 import { alive, type Identity } from './process.ts'
@@ -32,7 +32,14 @@ export class Supervisor {
   }
 
   private log(reason: string) {
-    appendFileSync(join(this.config.root, 'logs', 'guard.log'), `${new Date().toISOString()} ${reason}\n`, { mode: 0o600 })
+    try {
+      const directory = join(this.config.root, 'logs')
+      mkdirSync(directory, { recursive: true, mode: 0o700 })
+      appendFileSync(join(directory, 'guard.log'), `${new Date().toISOString()} ${reason}\n`, { mode: 0o600 })
+    } catch (error) {
+      // Reporting a crash must not trigger another crash.
+      process.stderr.write(`看守日志写入失败：${failure(error)}\n`)
+    }
   }
 
   get(name: string) {

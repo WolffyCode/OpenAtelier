@@ -40,6 +40,10 @@ export async function start({ args: [name], root, mode, input, onOpen, updateFai
 }
 
 export async function stop() {
+  if (!record) {
+    await barrier(directory, role + '-before-start')
+    return
+  }
   record('stop')
   await barrier(directory, role + '-stop')
   if (shell) {
