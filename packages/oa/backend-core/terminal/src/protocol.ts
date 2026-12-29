@@ -11,6 +11,8 @@ export interface TerminalCreate {
   rows: number
   history: number
   notice: string | null
+  /** Of the shell, not of the terminal process, which must not wait for a login. */
+  env: Record<string, string>
 }
 
 export type TerminalCommand =

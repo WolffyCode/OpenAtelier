@@ -14,7 +14,6 @@ interface Prompt {
 }
 
 export interface ShellHost {
-  env: Record<string, string>
   Prompt: new (shell: Shell, shadow: Shadow, title: string) => Prompt
 }
 
@@ -33,7 +32,7 @@ export class Session {
   private disposed?: Promise<void>
 
   constructor(host: ShellHost, records: Records, options: TerminalCreate, palette: TerminalPalette, full: boolean, changed: () => void) {
-    const { id, title, cwd, cols, rows, shell } = options
+    const { id, title, cwd, cols, rows, shell, env } = options
     this.changed = changed
     this.fallbackTitle = basename(shell)
     this.info = {
@@ -42,7 +41,7 @@ export class Session {
     }
     try {
       if (full) throw new Error('已经开了 64 个，关掉几个再开')
-      this.shell = openShell(records, { id, cwd, cols, rows, shell, env: host.env })
+      this.shell = openShell(records, { id, cwd, cols, rows, shell, env })
     } catch (error) {
       this.info.state = 'failed'
       this.failure = (error as Error).message

@@ -11,7 +11,7 @@ import { palette } from './screen-helpers.ts'
 export function options(root: string, id: string) {
   const cwd = join(root, id)
   mkdirSync(cwd, { recursive: true })
-  return { id, cwd, shell: '/bin/zsh', title: id, cols: 80, rows: 24, history: 10_000, notice: null }
+  return { id, cwd, shell: '/bin/zsh', title: id, cols: 80, rows: 24, history: 10_000, notice: null, env: environment(root) }
 }
 
 export function fakeLayout(initial: string[] | null) {
@@ -92,7 +92,7 @@ let link: Awaited<ReturnType<typeof openTerminalLink>> | undefined
 export async function start({ root, guard, args, mode, previousExit, onOpen }: Context) {
   const [role] = args
   if (role !== 'backend') {
-    host = await listenTerminal({ root, previousExit, version: role!, env: environment(root), Prompt: TestPrompt })
+    host = await listenTerminal({ root, previousExit, version: role!, Prompt: TestPrompt })
     process.on('SIGUSR2', () => host?.disconnect())
     return
   }

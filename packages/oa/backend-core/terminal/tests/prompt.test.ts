@@ -230,7 +230,7 @@ test('离开不让别的窗口接管尺寸，重连重新进入，发送失败�
 test('名册直接使用实际 shell 的当前命令、标题、目录和橙点', async (t) => {
   const { Registry } = await import('../src/host/roster.ts')
   const app = await setup()
-  const { env, ...create } = options(app.root, 'live')
+  const create = options(app.root, 'live')
   let shell!: ReturnType<typeof openShell>
   class ObservedPrompt extends Prompt {
     constructor(...args: ConstructorParameters<typeof Prompt>) {
@@ -238,7 +238,7 @@ test('名册直接使用实际 shell 的当前命令、标题、目录和橙点'
       shell = args[0]
     }
   }
-  const registry = new Registry({ Prompt: ObservedPrompt, env }, app.records, () => {})
+  const registry = new Registry({ Prompt: ObservedPrompt }, app.records, () => {})
   t.after(async () => { await registry.dispose(); await app.dispose() })
   registry.setPalette(palette)
   registry.setTabs(['live'])
