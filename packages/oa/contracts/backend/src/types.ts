@@ -98,19 +98,21 @@ export type CallFrame = {
   [M in CallMethod]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
 }[CallMethod]
 /** A subscription ID belongs only to the connection that opened it. */
-export type OpenFrame = { type: 'oa:stream.open'; subscriptionId: string; method: typeof methods.watch; args: Args<typeof methods.watch> }
+export type OpenFrame<Name extends string = typeof methods.watch, Arguments = Args<typeof methods.watch>> = { type: 'oa:stream.open'; subscriptionId: string; method: Name; args: Arguments }
 /** Releases one subscription without cancelling the agent. */
 export type CloseFrame = { type: 'oa:stream.close'; subscriptionId: string }
 /** Accepted browser traffic. */
-export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame
+export type SendFrame = { type: 'oa:stream.send'; subscriptionId: string; value: unknown }
+export type OpenedFrame = { type: 'oa:stream.opened'; subscriptionId: string }
+export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame | SendFrame
 /** A successful void return uses JSON null. */
 export type ResultFrame = { type: 'oa:result'; requestId: string } & (
   | { ok: true; value: Exclude<Result<CallMethod>, void> | null }
   | { ok: false; error: PublicError }
 )
 /** The transport ID is independent of the native subscription ID inside the item. */
-export type ItemFrame = { type: 'oa:stream.item'; subscriptionId: string; item: TimelineItem }
+export type ItemFrame<Value = TimelineItem> = { type: 'oa:stream.item'; subscriptionId: string; item: Value }
 /** Final frame for either release or failure. */
 export type EndFrame = { type: 'oa:stream.end'; subscriptionId: string; error?: PublicError }
 /** Server traffic on the authenticated connection. */
-export type ServerFrame = HelloFrame | ResultFrame | ItemFrame | EndFrame
+export type ServerFrame = HelloFrame | ResultFrame | OpenedFrame | ItemFrame<unknown> | EndFrame
