@@ -588,9 +588,12 @@ html[data-fullscreen] .windowRow {
   color: var(--oa-alias-link);
 }
 
+.card:is([data-merge-source], [data-dragging]) {
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
 .card[data-merge-source] {
   opacity: 0;
-  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .card[data-merge-target] {
@@ -679,16 +682,6 @@ html[data-fullscreen] .windowRow {
   }
 }
 
-.ghost {
-  position: absolute;
-  z-index: -1;
-  box-sizing: border-box;
-  border: 1px dashed var(--oa-border-strong);
-  border-radius: var(--oa-radius-island);
-  background: var(--oa-bg-ghost);
-  pointer-events: none;
-}
-
 .card[data-oa-face='summary'],
 .card[data-oa-face='block'] {
   background: none;
@@ -774,7 +767,7 @@ html[data-fullscreen] .windowRow {
   width: 2px;
   margin-left: -1px;
   border-radius: 1px;
-  background: var(--oa-tone-primary);
+  background: var(--oa-merge);
   pointer-events: none;
 }
 

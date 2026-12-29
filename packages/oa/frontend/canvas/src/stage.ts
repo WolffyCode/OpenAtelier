@@ -44,8 +44,18 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   let frame = 0
   let flight = 0
   let transient: Camera | undefined
+  /** An unsaved change shown while the hand still holds a card. It is applied again to every accepted change. */
+  let draft: { change(canvas: CanvasRecord): CanvasRecord; from?: CanvasRecord; result?: CanvasRecord } | undefined
   let pinch: { zoom: number; until: number } | undefined
-  const geo = () => geometry(transient ? { ...canvas, camera: transient } : canvas, area())
+  function shown(): CanvasRecord {
+    if (!draft) return canvas
+    if (draft.from !== canvas || !draft.result) {
+      draft.result = draft.change(canvas)
+      draft.from = canvas
+    }
+    return draft.result
+  }
+  const geo = () => geometry(transient ? { ...shown(), camera: transient } : shown(), area())
   const overlay = overlays(stage,reveal,() => options.minimapFollows?.() ?? false)
   const views = createViews(world,options,{
     closeSelf(id) {
@@ -57,13 +67,14 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     open: (id,scene,patch,background) => links.open(id,scene,patch,background),
     invalidate,
   })
-  const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal }
+  const owner: Stage = { element: stage, views, options, current: shown, geo, commit, reveal }
   const drops = fileDrops(owner, signal)
   const links = bindings(owner,signal)
   const controls = cardActions(owner,links.panel,links.linked)
-  const drag = gestures(owner,overlay,preview,interrupt,links.pick,signal)
+  const drag = gestures(owner,overlay,{ preview, propose, settle },interrupt,links.pick,signal)
   function draw() {
     if (signal.aborted) return
+    const canvas = shown()
     const geometry = geo()
     stage.dataset.oaCanvas = canvas.id
     stage.style.setProperty('--oa-canvas-color', projectColorVar(projectColorOf(canvas.color)))
@@ -79,9 +90,24 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     if (frame || signal.aborted) return
     frame = requestAnimationFrame(() => { frame = 0; draw() })
   }
-  function preview(camera?: Camera) {
+  function preview(camera: Camera) {
     transient = camera
     draw()
+  }
+  function propose(change: (canvas: CanvasRecord) => CanvasRecord) {
+    draft = { change }
+    draw()
+  }
+  /**
+   * End what is previewed.
+   * @param next - what it led to, saved without undoing the preview on the screen first. Without it nothing changes.
+   */
+  function settle(next?: CanvasRecord) {
+    const saved = canvas
+    transient = undefined
+    draft = undefined
+    if (next) commit(next)
+    if (canvas === saved) draw()
   }
   function interrupt() {
     if (flight) cancelAnimationFrame(flight)

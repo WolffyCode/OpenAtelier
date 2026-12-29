@@ -13,6 +13,8 @@ export const DRAG_MS = {
   /** Reveal the merge destination, or return to the original scroll position on cancellation. */
   reveal: 160,
   restoreStrip: 180,
+  /** A card held over a header this long shrinks to its chip. Passing over one changes nothing. */
+  dwell: 120,
   /** A card shrinks to its chip, or grows back. */
   shrink: 180,
   /** The chip flies into the header it merges into. */
@@ -25,8 +27,6 @@ export const DRAG_MS = {
   tabStagger: 30,
   /** The merge tint of the header merged into fades, after {@link DRAG_MS.tabInDelay}. */
   tint: 220,
-  /** The ghost at the place the card left fades. */
-  ghost: 180,
   /** A cancelled move flies back. */
   back: 220,
   /** A tab dragged out leaves its strip. */
@@ -443,21 +443,48 @@ export function closeTab(tab: HTMLElement): LeavingTab {
 
 /**
  * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」), by its width and
- * height, so its title and ring keep their own size all the way. Its header holds the title alone, and the picture under
- * it is laid out once at its full size and cut by the card's edge (showContentPicture): a frame lays out the card's box
- * and header and nothing more.
+ * height, so its title and ring keep their own size all the way. Its content is laid out once at its full size and cut
+ * by the card's edge: a frame lays out the card's box and header and nothing more.
  * @param card - the card, just drawn at its full size.
+ * @param body - the card's content.
  * @param chip - the chip's size, in the card's own (world) pixels.
  * @param chip.width - its width.
  * @param chip.height - its height.
  * @returns the animation while the card's size changes; undefined when it has its full size at once.
  */
-export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): Animation | undefined {
+export function openTabCard(
+  card: HTMLElement, body: HTMLElement, chip: { readonly width: number; readonly height: number },
+): Animation | undefined {
   if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
-  return card.animate([
+  const timing = { duration: DRAG_MS.expand, easing: DRAG_EASE }
+  const release = holdBody(card, body)
+  body.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  const opening = card.animate([
     { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
     { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
-  ], { duration: DRAG_MS.expand, easing: DRAG_EASE })
+  ], timing)
+  opening.addEventListener('finish', release)
+  opening.addEventListener('cancel', release)
+  return opening
+}
+
+/**
+ * Keep a card's content at its present size, in the middle of the card, while the card's own size is animated.
+ * @param card - the card, at the size it ends with.
+ * @param body - its content.
+ * @returns gives the content back to the card's layout.
+ */
+function holdBody(card: HTMLElement, body: HTMLElement): () => void {
+  const { offsetWidth: width, offsetHeight: height } = body
+  Object.assign(body.style, {
+    flex: 'none', contain: 'strict', width: `${String(width)}px`, height: `${String(height)}px`,
+    marginLeft: `calc(50% - ${String(width / 2)}px)`,
+  })
+  card.style.overflow = 'clip'
+  return () => {
+    Object.assign(body.style, { flex: '', contain: '', width: '', height: '', marginLeft: '' })
+    card.style.overflow = ''
+  }
 }
 
 /**
