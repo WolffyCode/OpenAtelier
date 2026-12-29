@@ -93,14 +93,8 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     await manager.close()
     throw error
   }
-  function settingsCatalog() {
-    const snapshot = manager.catalog(true)
-    const plugins = snapshot.plugins.filter(entry => entry.kind !== 'public')
-    const apis = plugins.flatMap(entry => entry.enabled ? entry.manifest.apis : [])
-    return { ...snapshot, plugins, apis }
-  }
   return {
-    settingsCatalog,
+    settingsCatalog: manager.settingsCatalog,
     inspect(bundle: unknown) {
       try { return manager.inspect(bundle) } catch (error) { throw boundary(error) }
     },
@@ -109,7 +103,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
         const { bundle, ...approval } = input
         await invoke('settings', id, approval, revision, bundle)
       } else await invoke('settings', id, input, revision)
-      return settingsCatalog()
+      return manager.settingsCatalog()
     },
     list: () => invoke('web', apiIds.list, {}),
     changes: manager.changes,

@@ -3,7 +3,7 @@ import {
   acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, publicManifest, validateValue, type Json,
   type PluginCatalog, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
-import { BackendError, PluginFeed, type PluginProcess } from '@openatelier/contracts-backend'
+import { BackendError, PluginFeed, type ManagementCatalog, type PluginProcess } from '@openatelier/contracts-backend'
 import { inspectBundle, installed, maxPlugins, openRegistry, type Registry, type Receipt } from './store.ts'
 
 type User = { receipt: Receipt; record: PluginRecord; process?: PluginProcess }
@@ -88,6 +88,22 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     return structuredClone(parseCatalog({
       revision, plugins, apis: manifests().flatMap(item => item.apis), preferences,
     }))
+  }
+
+  function settingsCatalog(): ManagementCatalog {
+    let snapshot: PluginCatalog
+    let settingsIssue: ManagementCatalog['settingsIssue']
+    try {
+      snapshot = catalog(true)
+    } catch {
+      // Staged files are optional and cannot invalidate a committed registry change.
+      snapshot = catalog()
+      settingsIssue = 'source'
+    }
+    if (blocked) settingsIssue = 'registry'
+    const plugins = snapshot.plugins.filter(entry => entry.kind !== 'public')
+    const apis = plugins.flatMap(entry => entry.enabled ? entry.manifest.apis : [])
+    return { ...snapshot, plugins, apis, ...(settingsIssue && { settingsIssue }) }
   }
 
   function write(receipts: Receipt[], choices = preferences, disabled = fixed.filter(p => !p.enabled).map(p => p.manifest.id)) {
@@ -324,7 +340,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
   }
 
   return {
-    start: () => serial(restore), manage, catalog, inspect,
+    start: () => serial(restore), manage, catalog, settingsCatalog, inspect,
     changes() {
       if (closed) throw unavailable()
       const feed = new PluginFeed<PluginCatalog>(() => peers.delete(feed))

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { request } from 'node:http'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
@@ -12,7 +12,7 @@ import { endpoint, fake } from './fixture.ts'
 
 const navigation = { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'same-origin' }
 
-async function setupSettings(t: TestContext) {
+async function setupSettings(t: TestContext, brokenRegistry = false) {
   const root = realpathSync(mkdtempSync('/tmp/oa-settings-'))
   const source = join(root, 'plugins', 'demo')
   mkdirSync(source, { recursive: true, mode: 0o700 })
@@ -23,6 +23,8 @@ async function setupSettings(t: TestContext) {
     writeFileSync(descriptor, JSON.stringify({ ...demo, version }), { mode: 0o600 })
   }
   stage('1')
+  const registry = join(root, 'oa-plugins-v1.json')
+  if (brokenRegistry) writeFileSync(registry, '{invalid', { mode: 0o600 })
   const { backend } = fake()
   const gateway = await startGateway({
     backend, dataRoot: root, official: [chat],
@@ -76,7 +78,7 @@ async function setupSettings(t: TestContext) {
     }
     return { ws, send, read, rejected, reply }
   }
-  return { base, document, connect, login, stage, origin, demo, chat }
+  return { base, document, connect, login, stage, origin, demo, chat, registry, staging: join(root, 'plugins') }
 }
 
 test('ordinary fetch, prefetch, foreign navigation and child frames cannot obtain a host grant', async (t) => {
@@ -190,4 +192,59 @@ test('a local selection is inspected and approved only by its reviewed host acti
   const result = await client.reply(4, apiIds.install, approval, 0)
   assert.equal(typeof result === 'object' && result.plugins.find(p => p.manifest.id === id)?.state, 'disabled')
   assert.equal(await client.reply(5, apiIds.enable, { id, bundle }, 1), 'oa:error.invalid')
+})
+
+test('failed discovery preserves installed records, notifications and committed settings receipts', async (t) => {
+  const { document, connect, login, staging, registry, demo, chat } = await setupSettings(t)
+  const cookie = await login()
+  const client = await connect(cookie)
+  client.send({ type: wire.open, ticket: (await document(cookie)).token })
+  await client.read(wire.ready)
+  const available = (await client.read(wire.change)).value
+  assert.equal(available.settingsIssue, undefined)
+  const digest = available.plugins[1]!.digest
+  const install = await client.reply(1, apiIds.install, { id: demo.id, grants: [], digest }, 0)
+  assert(typeof install === 'object')
+  await client.read(wire.change)
+  renameSync(staging, staging + '-away')
+  writeFileSync(staging, 'private-source-path', { mode: 0o600 })
+  client.send({ type: wire.list, key: 2 })
+  const list = await client.read(wire.reply)
+  assert('value' in list)
+  assert.deepEqual(list.value, { ...install, settingsIssue: 'source' })
+  const result = await client.reply(3, apiIds.enable, { id: demo.id }, 1)
+  assert(typeof result === 'object')
+  assert.equal(result.settingsIssue, 'source')
+  assert.equal(result.plugins[1]?.enabled, true)
+  assert.equal(result.revision, 2)
+  assert.equal(JSON.parse(readFileSync(registry, 'utf8')).entries[0].enabled, true)
+  assert.deepEqual((await client.read(wire.change)).value, result)
+  rmSync(staging)
+  renameSync(staging + '-away', staging)
+  chmodSync(staging, 0o777)
+  const disabled = await client.reply(4, apiIds.disable, { id: chat.id }, 2)
+  assert(typeof disabled === 'object')
+  assert.equal(disabled.plugins[0]?.enabled, false)
+  assert.equal(disabled.settingsIssue, 'source')
+  assert.deepEqual((await client.read(wire.change)).value, disabled)
+  chmodSync(staging, 0o700)
+  client.send({ type: wire.list, key: 5 })
+  const refreshed = await client.read(wire.reply)
+  assert('value' in refreshed)
+  assert.equal(refreshed.value.settingsIssue, undefined)
+  assert.equal(refreshed.value.revision, 3)
+})
+
+test('an invalid registry remains read-only and reports a safe cause without showing public providers', async (t) => {
+  const { document, connect, login, registry, chat } = await setupSettings(t, true)
+  const cookie = await login()
+  const client = await connect(cookie)
+  client.send({ type: wire.open, ticket: (await document(cookie)).token })
+  await client.read(wire.ready)
+  const initial = (await client.read(wire.change)).value
+  assert.equal(initial.settingsIssue, 'registry')
+  assert.deepEqual(initial.plugins.map(entry => entry.kind), ['official', 'user'])
+  assert.equal(JSON.stringify(initial).includes(registry), false)
+  assert.equal(await client.reply(1, apiIds.disable, { id: chat.id }, 0), 'oa:error.unavailable')
+  assert.equal(readFileSync(registry, 'utf8'), '{invalid')
 })

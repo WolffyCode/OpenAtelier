@@ -52,7 +52,7 @@ export function managementAccess() {
     function send(frame: ManagementFrame) {
       if (closed || ws.readyState !== WebSocket.OPEN) return
       const body = JSON.stringify(frame)
-      if (Buffer.byteLength(body) + ws.bufferedAmount > 8 * 1024 * 1024) return stop(1008)
+      if (Buffer.byteLength(body) + ws.bufferedAmount > 8 * 1024 * 1024) return stop(1011)
       ws.send(body, (error) => { if (error) stop(1006) })
     }
 
@@ -61,14 +61,14 @@ export function managementAccess() {
     }
 
     async function follow() {
-      feed = plugins.changes()
       try {
+        feed = plugins.changes()
         for await (const change of feed) {
           if (closed) return
           const value = snapshot()
           if (value.revision === change.revision) send({ type: wire.change, value })
         }
-      } catch { stop(1008) }
+      } catch { stop(1011) }
     }
 
     async function handle(text: string) {
