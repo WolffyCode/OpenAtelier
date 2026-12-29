@@ -1,7 +1,7 @@
 /** A controlled bootstrap exercises the page's actual connection lifecycle without an account. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BackendError, methods, PluginFeed, type Backend } from '@openatelier/contracts-backend'
+import { BackendError, capabilities, methods, PluginFeed, type Backend } from '@openatelier/contracts-backend'
 import type { BackendConnection } from '@openatelier/frontend-backend-client'
 import { createChatModel } from '@openatelier/plugin-chat/model'
 import { pageApi, PageConnection } from '../src/connection.ts'
@@ -12,8 +12,11 @@ function client() {
   function unexpected(): never {
     throw new Error('Only bootstrap is allowed')
   }
+  const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
   const backend: Backend = {
-    [methods.history]: unexpected, [methods.loadLayout]: unexpected, [methods.saveLayout]: unexpected,
+    ...defaults,
     [methods.bootstrap]: async () => ({
       instanceId: 'instance', status: 'oa:ready', workspace: { id: 'work', cwd: '/work' },
       providers: [
@@ -21,9 +24,6 @@ function client() {
         { id: 'custom-beta', family: 'codex', model: 'test-beta', available: reads > 1 },
       ],
     }),
-    [methods.get]: unexpected, [methods.watch]: unexpected, [methods.fetch]: unexpected,
-    [methods.create]: unexpected, [methods.send]: unexpected, [methods.cancel]: unexpected,
-    [methods.respond]: unexpected,
   }
   const plugins = { catalog: unexpected, changes: unexpected, subscribe: unexpected, connect: unexpected, invoke: unexpected }
   return { backend, plugins, ended: lifetime.signal, close: () => lifetime.abort(), reads: () => reads }

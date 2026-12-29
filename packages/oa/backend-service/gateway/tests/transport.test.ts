@@ -55,9 +55,9 @@ test('authenticated peers can call before bootstrap and still own separate obser
     [methods.respond, a, 'request', { behavior: 'allow' }], [methods.watch, a, undefined]])
   await two.backend[methods.get]({ agentId: b })
   const old = one.backend[methods.watch]([a])
+  assert.deepEqual((await old[Symbol.asyncIterator]().next()).value, first(a))
   const other = two.backend[methods.watch]([b])
   const second = other[Symbol.asyncIterator]()
-  assert.deepEqual((await old[Symbol.asyncIterator]().next()).value, first(a))
   assert.deepEqual((await second.next()).value, first(b))
   await old.release()
   await f.watches[1]!.released

@@ -1,5 +1,5 @@
 /** Deterministic backend data and a manually driven observation for model tests. */
-import { methods, parseClientFrame } from '@openatelier/contracts-backend'
+import { capabilities, methods, parseClientFrame } from '@openatelier/contracts-backend'
 import type {
   AgentSnapshotPayload, AgentStreamMessage, AgentTimelineItem, Backend, Bootstrap, Args, ProviderSnapshot,
   FetchAgentTimelinePayload as Page, TimelineItem, TimelineWatch,
@@ -78,12 +78,12 @@ export function fixture(overrides: Partial<Backend> = {}) {
   const reads: FetchOptions[] = []
   const watches: (WatchOptions | undefined)[] = []
   const feeds: Feed[] = []
+  const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
+    [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
+  )) as Record<keyof Backend, () => never>
   const backend: Backend = {
-    [methods.history]: async () => { throw new Error('Unexpected history') },
-    [methods.list]: async () => { throw new Error('Unexpected list') },
+    ...defaults,
     [methods.providers]: async () => providers,
-    [methods.loadLayout]: async () => { throw new Error('Unexpected read') },
-    [methods.saveLayout]: async () => { throw new Error('Unexpected write') },
     [methods.bootstrap]: async () => { calls.push('bootstrap'); return bootstrap },
     [methods.get]: async (input) => { calls.push('get'); return { agent: { ...agent, id: typeof input === 'string' ? input : input.agentId }, project: null } },
     [methods.create]: async (input) => {
