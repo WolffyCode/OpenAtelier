@@ -62,7 +62,7 @@ export class FakeBackend {
         send(value: Json) {
           if (!ended) return void attached.sent.push(value as TerminalUp)
           attached.refused.push(value as TerminalUp)
-          throw new BackendError('oa:error.conflict')
+          throw Object.assign(new Error('closed stream'), { code: 'oa:error.conflict' })
         },
       }
     },

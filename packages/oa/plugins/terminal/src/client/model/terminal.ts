@@ -1,5 +1,5 @@
 import {
-  BackendError, terminalApis, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalUp,
+  terminalApis, type TerminalCreateInput, type TerminalDown, type TerminalInfo, type TerminalUp,
 } from '@openatelier/contracts-backend'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import type { Business } from '@openatelier/frontend-plugin-kernel'
@@ -265,7 +265,7 @@ export class TerminalModel {
       this.send({ type: 'processed', sequence })
     } catch (error) {
       // The channel can close before receive() reads its end.
-      if (!(error instanceof BackendError && error.code === 'oa:error.conflict')) throw error
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'oa:error.conflict') throw error
     }
   }
 
