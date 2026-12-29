@@ -57,6 +57,7 @@ export async function suite(t: TestContext) {
     return !all.some(target => alive(target, table))
   }
   const first = await launch()
+  assert.ok(first.state === 'started')
   t.after(async () => {
     for (const name of readdirSync(root)) if (name.endsWith('.hold')) rmSync(join(root, name))
     for (const row of history(root)) {

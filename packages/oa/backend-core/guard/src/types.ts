@@ -15,9 +15,12 @@ export interface Launch {
 }
 
 export interface Address extends Identity { path: string }
-export interface Opened { guard: Address; state: 'started' | 'focused' | 'cancelled' | 'updated' }
+/** `reply` is the backend's own answer to being opened. The guard passes it on unread and never logs it. */
+export type Opened =
+  | { guard: Address; state: 'started' | 'focused' | 'updated'; reply: unknown }
+  | { guard: Address; state: 'cancelled' }
 
-export type Opening = { type: 'focus' } | { type: 'update'; versions: Launch['versions'] }
+export type Opening = { type: 'opened' } | { type: 'update'; versions: Launch['versions'] }
 export type Decision = { stop: string[] } | null
 
 /** Observation time in Unix microseconds, tied to one particular predecessor. */
@@ -31,7 +34,10 @@ export interface Context {
   args: string[]
   input: unknown
   updateFailed: boolean
-  onOpen(handler: (event: Opening) => Promise<Decision>): void
+  /** Runs after every start by a launching window, and when one finds this version already running. */
+  onOpen(handler: () => Promise<unknown>): void
+  /** Another version wants to take over. Null declines. */
+  onUpdate(handler: (versions: Launch['versions']) => Promise<Decision>): void
 }
 
 export interface Worker {
@@ -48,4 +54,4 @@ export type Command =
 
 export type Offer = Opened | { state: 'retry' } | { state: 'transfer'; workers: [string, Address][] }
 export type Control = { type: 'claim' | 'handover' | 'settled' | 'stop' } | Opening
-export interface Boot extends Omit<Context, 'onOpen'> { path: string; program: string }
+export interface Boot extends Omit<Context, 'onOpen' | 'onUpdate'> { path: string; program: string }

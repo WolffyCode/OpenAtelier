@@ -58,7 +58,7 @@ export class Prompt {
 
   private automaticTitle({ cwd, program }: Snapshot) {
     if (this.applicationTitle) return this.applicationTitle
-    if (program) return program
+    if (program) return program.split('\n', 1)[0]!
     if (!this.reported) return this.shell.name
     return cwd === this.shell.home ? '~' : basename(cwd) || cwd
   }

@@ -120,7 +120,7 @@ function declare<Type extends ApiDeclaration['type']>(
 /**
  * Error codes, besides `invalid` for malformed arguments and `offline` for a lost page connection:
  * - `not-found`: no such terminal. It was closed, or its process is gone.
- * - `unavailable`: the terminal process cannot be reached yet. Try again after the next `changes`.
+ * - `unavailable`: the terminal process cannot be reached. Try again a little later.
  *
  * A shell that cannot start is not an error. `create` returns it as `failed`.
  */
@@ -128,8 +128,11 @@ export const terminalApis = {
   /** Input {@link TerminalCreateInput}, output {@link TerminalInfo}. An existing ID returns the terminal it already names. */
   create: declare('call', 'oa:terminal.create', '开一个终端，编号已存在时返回原来那个', 'write',
     object({ id: text, cwd: text, shell: text, title: text, cols: integer, rows: integer }), terminalInfo),
-  /** Every item is the complete roster, a {@link TerminalInfo} array. */
-  changes: declare('subscribe', 'oa:terminal.changes', '订阅全部终端的状态', 'read', none, { type: 'array', items: terminalInfo }),
+  /**
+   * Every item is the complete roster, a {@link TerminalInfo} array, or null while the terminal process is out of reach.
+   * Null says nothing about the terminals. Only a missing ID in an array means that one is gone.
+   */
+  changes: declare('subscribe', 'oa:terminal.changes', '订阅全部终端的状态', 'read', none, { type: 'array', items: terminalInfo, nullable: true }),
   /**
    * Send {@link TerminalUp}, receive {@link TerminalDown}, beginning with a complete screen.
    * The stream ends without an error once the terminal has ended or was closed elsewhere, and with one in all other cases.

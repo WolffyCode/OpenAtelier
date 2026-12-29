@@ -11,7 +11,7 @@ import { palette } from './screen-helpers.ts'
 export function options(root: string, id: string) {
   const cwd = join(root, id)
   mkdirSync(cwd, { recursive: true })
-  return { id, cwd, shell: '/bin/zsh', title: id, cols: 80, rows: 24, history: 10_000, notice: null }
+  return { id, cwd, shell: '/bin/zsh', title: id, cols: 80, rows: 24, history: 10_000, notice: null, env: environment(root) }
 }
 
 export function fakeLayout(initial: string[] | null) {
@@ -92,11 +92,17 @@ let link: Awaited<ReturnType<typeof openTerminalLink>> | undefined
 export async function start({ root, guard, args, mode, previousExit, onOpen }: Context) {
   const [role] = args
   if (role !== 'backend') {
-    host = await listenTerminal({ root, previousExit, version: role!, env: environment(root), Prompt: TestPrompt })
+    host = await listenTerminal({ root, previousExit, version: role!, Prompt: TestPrompt })
     process.on('SIGUSR2', () => host?.disconnect())
     return
   }
+  let isFirstLaunch = mode === 'fresh'
   onOpen(async () => {
+    // The scenario waits for the test's own second launch.
+    if (isFirstLaunch) {
+      isFirstLaunch = false
+      return
+    }
     const layout = fakeLayout(mode === 'resume' ? ['kept'] : ['kept', 'removed'])
     link = await openTerminalLink({
       root, guard: guardClient(guard), version: 'one', program: program(root, 'one'), layout, palette, report: console.error,
@@ -109,7 +115,7 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
       })
       if (!restored) throw new Error('没有接回原来的画面')
       await view.input({ type: 'text', text: 'print -r -- "after:$$" > result\r' })
-      return { stop: [] }
+      return
     }
     await link.create(options(root, 'kept'))
     await link.create(options(root, 'removed'))
@@ -134,7 +140,6 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
       await delay(10)
     }
     await layout.save(['kept'])
-    return { stop: [] }
   })
 }
 

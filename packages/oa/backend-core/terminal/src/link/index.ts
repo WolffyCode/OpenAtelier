@@ -94,7 +94,17 @@ export class TerminalLink {
       }
     }
     this.snapshot = items
-    for (const listener of this.listeners) listener()
+    this.notify()
+  }
+
+  private notify() { for (const listener of this.listeners) listener() }
+
+  private get current() { return [...this.hosts.values()].find(host => host.endpoint.version === this.options.version) }
+
+  /** False while the last roster may be out of date, including before the first one. */
+  get connected() {
+    const { current } = this
+    return !!current && !current.disconnected && current.confirmedTabs !== null
   }
 
   private async retire(host: Host) {
@@ -141,6 +151,7 @@ export class TerminalLink {
     void host.connection.done.then(() => {
       if (this.hosts.get(endpoint.path) !== host) return
       host.disconnected = true
+      this.notify()
       if (host.retiring) {
         this.hosts.delete(endpoint.path)
         this.publish()
@@ -153,7 +164,8 @@ export class TerminalLink {
     return host
   }
 
-  private retry(after: number) {
+  /** Starts, and starts again until it succeeds. */
+  retry(after = 0) {
     if (this.disposed) return
     clearTimeout(this.reconnect)
     this.reconnect = setTimeout(() => {
@@ -241,6 +253,8 @@ export class TerminalLink {
     return this.snapshot.filter(item => item.state === 'running')
   }
 
+  has(id: string) { return this.owners.has(id) }
+
   private owner(id: string) {
     const host = this.owners.get(id)
     if (!host) throw new Error('终端不存在')
@@ -278,7 +292,7 @@ export class TerminalLink {
         await owner.retiring
       }
     }
-    const current = [...this.hosts.values()].find(host => host.endpoint.version === this.options.version)
+    const { current } = this
     if (!current) throw new Error('终端连接已断开')
     return current.connection.request<TerminalInfo>({ type: 'create', options, full: this.atCapacity(id) })
   }
