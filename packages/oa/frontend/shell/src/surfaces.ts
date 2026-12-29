@@ -205,6 +205,18 @@ html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
   inset: -2px 2px calc(var(--bar-bottom-padding) - 2px);
   writing-mode: vertical-rl;
 }
+/* An empty bottom bar has a frame but reserves no space on the button tracks. */
+.oa-bars:has(> .oa-bar-bottom.oa-bar-dropFrame:not([data-on]))
+  > .oa-bar-dropFrame:is(.oa-bar-left, .oa-bar-right):not(:has(.oa-bar-end > .oa-bar-slot)) > span {
+  bottom: calc(2 * var(--oa-bar-row) - 2px);
+}
+/* A side slot at the foot still lands in the corner. Give it that end of the bottom frame. */
+.oa-bars:has(> .oa-bar-left .oa-bar-end > .oa-bar-slot) > .oa-bar-bottom.oa-bar-dropFrame > span {
+  left: calc(2 * var(--oa-bar-column));
+}
+.oa-bars:has(> .oa-bar-right .oa-bar-end > .oa-bar-slot) > .oa-bar-bottom.oa-bar-dropFrame > span {
+  right: calc(2 * var(--oa-bar-column));
+}
 .oa-bar-dropFrame[data-on] > span {
   border-color: var(--oa-tone-primary);
   background: color-mix(in srgb, var(--oa-tone-primary) 10%, transparent);
