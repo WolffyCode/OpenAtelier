@@ -256,7 +256,17 @@ export class TerminalModel {
   }
 
   private async acknowledge(stream: Attachment, sequence: number, drawn: Promise<boolean>) {
-    if (await drawn && this.stream === stream) this.send({ type: 'processed', sequence })
+    // The kernel handles a failed view. It did not process the frame.
+    try {
+      if (!await drawn) return
+    } catch { return }
+    if (this.stream !== stream) return
+    try {
+      this.send({ type: 'processed', sequence })
+    } catch (error) {
+      // The channel can close before receive() reads its end.
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'oa:error.conflict') throw error
+    }
   }
 
   /** Keys typed while disconnected are lost on purpose. Sent later, they could reach another program. */

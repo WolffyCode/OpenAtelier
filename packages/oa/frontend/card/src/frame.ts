@@ -2,7 +2,7 @@ import { element, icon, menu, paletteVar } from '@openatelier/frontend-ui-base'
 import { flowLightOf, FLOW_COLOR_PROPERTY } from './flow-light.ts'
 import { ICON_TAB_WIDTH, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, revealedScrollLeft, unseenTabCount } from './tab-strip.ts'
 import { DRAG_MS, isMotionReduced, openTab, slideTabs, tabPlacesIn } from './drag-motion.ts'
-import { mostUrgent, statusWord, type CardRecord } from './records.ts'
+import { mostUrgent, statuses, statusWord, type CardRecord } from './records.ts'
 
 /** Browsing selects a tab like `select`, but the keyboard stays on the tab titles. */
 export type CardAction = 'select' | 'browse' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
@@ -16,13 +16,6 @@ export interface FrameInput {
   color: string
 }
 
-const states = new Map([
-  ['执行中', ['running', 'flow']], ['正在开', ['creating', 'flow']], ['等你批准', ['approval', 'glow']],
-  ['要你看', ['calling', 'glow']],
-  ['不在线', ['offline', 'quiet']], ['已归档', ['archived', 'quiet']], ['打不开', ['cannot-open', 'quiet']],
-  ['出错', ['error', 'glow']], ['回了话', ['replied', 'lit']],
-])
-
 function control(label: string, glyph: string, run: () => void, cls = 'headButton', size = 16) {
   const button = element('button', cls, icon(glyph, size))
   button.type = 'button'
@@ -34,7 +27,7 @@ function control(label: string, glyph: string, run: () => void, cls = 'headButto
 }
 
 function statusMark(status: string, selected: boolean) {
-  const [kind, light] = states.get(status) ?? ['failed', 'glow']
+  const { kind, light } = statuses.get(status) ?? statuses.get('失败')!
   const word = statusWord(status)
   const isChip = selected && !!word
   const mark = element('span', isChip ? 'statusChip' : 'tabMark')
@@ -245,14 +238,14 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
     const tabLabels = card.tabs.map(tab => labels.get(tab.id)!)
     const status = mostUrgent(tabLabels)?.status || ''
     // A status that is only a dot leaves the card's own outline to the other tabs.
-    const [kind, light] = states.get(mostUrgent(tabLabels.filter(label => statusWord(label.status)))?.status ?? '') ?? []
+    const outline = statuses.get(mostUrgent(tabLabels.filter(label => statusWord(label.status)))?.status ?? '')
     frame.toggleAttribute('data-focused', focused)
     frame.toggleAttribute('data-pinned', !!card.pinned)
     frame.toggleAttribute('data-maximized', !!card.maximized)
     frame.dataset.oaFace = tier
-    if (kind && light) {
-      frame.dataset.oaStatus = kind
-      frame.dataset.oaStatusLight = light
+    if (outline && !outline.tabOnly) {
+      frame.dataset.oaStatus = outline.kind
+      frame.dataset.oaStatusLight = outline.light
     } else {
       delete frame.dataset.oaStatus
       delete frame.dataset.oaStatusLight
@@ -263,7 +256,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
       lastChrome = chrome
       drawHeader(card, labels)
     }
-    const line = lineFor(kind, focused)
+    const line = outline?.line ?? (focused ? 'focused' : '')
     const paint = [line, color, face, !!card.maximized].join('/')
     if (paint !== lastFlow) {
       lastFlow = paint
@@ -303,13 +296,6 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
     popup?.()
     frame.remove()
   } }
-}
-
-function lineFor(kind: string | undefined, focused: boolean) {
-  if (kind === 'approval') return 'waiting'
-  if (kind === 'running' || kind === 'creating') return 'running'
-  if (kind === 'error' || kind === 'replied') return 'still'
-  return focused ? 'focused' : ''
 }
 
 /** Render the grid as a view, replacing its contents in place when a component is chosen. */

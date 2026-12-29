@@ -10,6 +10,7 @@ import type { TerminalViewer } from '../src/client/model/index.ts'
 export interface Attached {
   id: string
   sent: TerminalUp[]
+  refused: TerminalUp[]
   push(frame: TerminalDown): void
   /** Without a code the terminal has ended. */
   end(code?: ErrorCode): void
@@ -49,15 +50,20 @@ export class FakeBackend {
     connect: (id, input) => {
       this.check(id)
       const feed = new PluginFeed<Json>(() => { attached.isReleased = true }, 'ordered')
+      let ended = false
       const attached: Attached = {
-        id: (input as { id: string }).id, sent: [], isReleased: false,
+        id: (input as { id: string }).id, sent: [], refused: [], isReleased: false,
         push: frame => feed.push(frame),
-        end: code => feed.end(code && new BackendError(code)),
+        end(code) { ended = true; feed.end(code && new BackendError(code)) },
       }
       this.attached.push(attached)
       return {
         opened: Promise.resolve(), release: () => feed.release(), [Symbol.asyncIterator]: () => feed[Symbol.asyncIterator](),
-        send: (value: Json) => { attached.sent.push(value as TerminalUp) },
+        send(value: Json) {
+          if (!ended) return void attached.sent.push(value as TerminalUp)
+          attached.refused.push(value as TerminalUp)
+          throw Object.assign(new Error('closed stream'), { code: 'oa:error.conflict' })
+        },
       }
     },
   }

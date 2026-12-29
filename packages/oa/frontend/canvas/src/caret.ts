@@ -9,8 +9,7 @@ export function focusedElement(): Element | null {
 }
 
 /** @returns The text field the user is in. */
-function usedField(): Element | undefined {
-  const element = focusedElement()
+export function usedField(element = focusedElement()): Element | undefined {
   const isField = element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea,input,[role=textbox]'))
   return isField ? element : undefined
 }
@@ -35,7 +34,7 @@ export function caret(signal: AbortSignal) {
   listen('click', act)
   listen('keydown', (event) => {
     if (event.metaKey || event.ctrlKey) act()
-    else type()
+    else if (usedField()) type()
   })
   listen('beforeinput', type)
   listen('compositionstart', type)

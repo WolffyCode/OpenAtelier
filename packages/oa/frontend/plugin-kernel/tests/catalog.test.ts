@@ -261,15 +261,16 @@ async function replaceable(t: TestContext, create: (name: string) => ComponentVi
     { manifest, kind: 'official', priority: 0, state: enabled ? 'active' : 'disabled', enabled },
   ])
   await send(true)
-  const view = trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
+  const mount = () => trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
     status() {}, update() {}, open() {}, closeSelf() {},
   })
+  const view = mount()
   t.after(async () => {
     view.dispose()
     await trial.dispose()
     Reflect.deleteProperty(globalThis, 'document')
   })
-  return { view, async replace() { await send(false); await send(true) } }
+  return { view, mount, messages: trial.messages, async replace() { await send(false); await send(true) } }
 }
 
 test('a view replaced while its tab is dragged learns of the drag, and the drag ends once', async (t) => {
@@ -299,6 +300,17 @@ test('a view replaced while it shows learns the present zoom before it is shown,
   view.onHide?.()
   await replace()
   assert.deepEqual(events, [])
+})
+
+test('a built-in view that fails on every frame is reported once, and again only after it was mounted anew', async (t) => {
+  const { view, mount, messages } = await replaceable(t, () => ({ onZoom() { throw new Error('broken') }, dispose() {} }))
+  for (let frame = 0; frame < 5; frame++) view.onZoom?.(1)
+  assert.deepEqual(messages, ['插件「Sample」已停止'])
+  view.dispose()
+  const next = mount()
+  t.after(() => next.dispose())
+  for (let frame = 0; frame < 5; frame++) next.onZoom?.(1)
+  assert.deepEqual(messages, ['插件「Sample」已停止', '插件「Sample」已停止'])
 })
 
 test('the mounted view can only close its own tab and loses the callback on disposal', (t) => {
@@ -395,3 +407,22 @@ for (const kind of ['official', 'user'] as const) {
     assert.deepEqual(closed, kind === 'user' ? [] : ['first', 'second'])
   })
 }
+
+test('clicking a declared button with no payload sends an empty object', async (t) => {
+  const button = { append() {}, onclick: () => assert.fail('missing click handler') }
+  const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const trial = harness()
+  t.after(() => trial.dispose())
+  const api = 'oa:agents.history'
+  const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api }], [points.tiles, 'oa:agents.read'])
+  await trial.send([plugin])
+  const item = trial.host.at(points.tiles)[0]!
+  const calls: unknown[][] = []
+  t.mock.method(item.plugin, 'api', () => ({ async invoke(...args: unknown[]) { calls.push(args) } }))
+  const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
+  button.onclick()
+  assert.deepEqual(calls, [[api, {}]])
+  mounted.dispose()
+})

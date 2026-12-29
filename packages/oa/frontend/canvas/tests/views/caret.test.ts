@@ -175,6 +175,90 @@ test('content that shows because of a drag, a zoom, a pan or another canvas does
   assert.equal(await canvas.caret(), '')
 })
 
+test('clicking the blank header keeps typing in the same field at the same position', async (t) => {
+  const { page } = await open(t)
+  const field = page.locator('[data-sample="b1"] textarea')
+  await field.fill('ab')
+  await page.keyboard.press('ArrowLeft')
+  await page.locator('[data-oa-card="B"] [data-oa-head-blank]').click()
+  await page.keyboard.press('x')
+  assert.equal(await field.inputValue(), 'axb')
+})
+
+test('double clicks on the blank header still maximize and restore the card while typing', async (t) => {
+  const { page, saved, box, caret } = await open(t)
+  const card = '[data-oa-card="B"]'
+  const original = await box(card)
+  await page.locator('[data-sample="b1"] textarea').fill('a')
+  for (const maximized of [true, false]) {
+    assert.equal(await caret(), 'b1')
+    await page.locator(card + ' [data-oa-head-blank]').dblclick()
+    assert.equal(!!(await saved()).cards.find(item => item.id === 'B')!.maximized, maximized)
+    await page.locator(card + '[data-resizing]').waitFor({ state: 'detached' })
+    const current = await box(card)
+    if (maximized) assert.ok(current.width > original.width && current.height > original.height)
+    else assert.deepEqual(current, original)
+  }
+  await page.keyboard.press('x')
+  assert.equal(await page.locator('[data-sample="b1"] textarea').inputValue(), 'ax')
+})
+
+test('clicking the blank header while typing still dismisses an open menu', async (t) => {
+  const { page, caret } = await open(t)
+  const field = page.locator('[data-sample="b1"] textarea')
+  await page.evaluate(() => { window.openFieldMenu() })
+  await field.focus()
+  assert.equal(await caret(), 'b1')
+  assert.equal(await page.locator('.oa-menu').count(), 1)
+  await page.locator('[data-oa-card="B"] [data-oa-head-blank]').click()
+  assert.equal(await page.locator('.oa-menu').count(), 0)
+  await page.keyboard.press('x')
+  assert.match(await field.inputValue(), /x/)
+})
+
+for (const way of ['clicking the blank header', 'panning the canvas'] as const) {
+  test(`${way} while a tab is being renamed stores the name`, async (t) => {
+    const canvas = await open(t)
+    const { page } = canvas
+    await page.locator('[data-tab="b1"]').click({ button: 'right' })
+    await page.locator('.oa-menu').getByText('重命名').dispatchEvent('click')
+    await page.locator('.cardNameField input').fill('new name')
+    if (way === 'clicking the blank header') {
+      const { x, y, width, height } = await canvas.box('[data-oa-card="B"] .head')
+      await page.mouse.click(x + width - 120, y + height / 2)
+    } else {
+      await page.keyboard.down('Shift')
+      await page.keyboard.down('Meta')
+      await canvas.drag({ x: 1100, y: 100 }, { x: 1070, y: 100 })
+      await page.mouse.up()
+      await page.keyboard.up('Meta')
+      await page.keyboard.up('Shift')
+    }
+    assert.equal(await page.locator('.cardNameField').count(), 0)
+    assert.equal((await canvas.saved()).cards.find(card => card.id === 'B')!.tabs[0]!.name, 'new name')
+  })
+}
+
+test('panning from blank canvas or another card keeps typing in the original field', async (t) => {
+  const canvas = await open(t, 'A')
+  const { page } = canvas
+  const field = page.locator('[data-sample="b1"] textarea')
+  await field.fill('a')
+  for (const place of ['canvas', 'tab']) {
+    const from = place === 'canvas' ? { x: 1100, y: 100 } : await canvas.tabAt('a1')
+    const before = (await canvas.saved()).camera.x
+    await page.keyboard.down('Shift')
+    await page.keyboard.down('Meta')
+    await canvas.drag(from, { x: from.x - 30, y: from.y })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
+    assert.equal((await canvas.saved()).camera.x, before + 30)
+    await page.keyboard.press('x')
+  }
+  assert.equal(await field.inputValue(), 'axx')
+})
+
 for (const way of ['its header', 'its edge', 'its header, then Escape'] as const) {
   test(`a card dragged by ${way} gives the caret back to where it was`, async (t) => {
     const canvas = await open(t)
@@ -245,6 +329,19 @@ test('a hidden tab that draws its content only after the drag gets the caret the
   await page.mouse.up()
   await page.waitForTimeout(400)
   assert.equal(await canvas.caret(), 'a2')
+})
+
+test('a key outside a field leaves the caret reserved for content that comes late', async (t) => {
+  const canvas = await open(t)
+  const { page } = canvas
+  await canvas.setKind('a2', 'oa:late')
+  await canvas.reveal('A', 'a2')
+  assert.equal(await canvas.caret(), '')
+  await page.keyboard.press('x')
+  await page.evaluate(() => { window.scene.arrive() })
+  assert.equal(await canvas.caret(), 'a2')
+  await page.keyboard.press('y')
+  assert.match(await page.locator('[data-sample="a2"] textarea').inputValue(), /y/)
 })
 
 for (const elsewhere of ['nowhere', 'a click', 'typing'] as const) {
