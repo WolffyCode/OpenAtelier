@@ -18,6 +18,7 @@ export class Timeline {
   private ticket?: FetchOptions
   private buffer = new Map<number, LiveItem>()
   private epoch?: string
+  private pendingEpoch?: string
   private position: Window['cursor']
   private pages: Window['pages']
   private live: Window['live']
@@ -47,6 +48,7 @@ export class Timeline {
   clear() {
     clearTimeout(this.retryTimer)
     this.ticket = undefined
+    this.pendingEpoch = undefined
     this.buffer.clear()
   }
 
@@ -89,7 +91,9 @@ export class Timeline {
     if (this.retired.has(epoch)) return
     if (this.epoch !== undefined && epoch !== this.epoch) {
       if (seq !== 1) {
-        if (!this.ticket) this.resume()
+        // An in-flight read may have taken its snapshot before the generation changed.
+        if (this.ticket) this.pendingEpoch = epoch
+        else if (!this.error) this.resume()
         return
       }
       this.start(epoch)
@@ -101,7 +105,7 @@ export class Timeline {
     this.buffer.set(seq, message)
     if (!this.position) return
     this.drain()
-    if (this.buffer.size && !this.ticket) this.read()
+    if (this.buffer.size && !this.ticket && !this.error) this.read()
     this.emit()
   }
 
@@ -132,6 +136,7 @@ export class Timeline {
     const options: FetchOptions = this.position
       ? { ...pageOptions, direction: 'after', cursor: this.position }
       : { ...pageOptions, direction: 'tail' }
+    this.pendingEpoch = undefined
     this.ticket = options
     void this.fetch(options)
   }
@@ -160,7 +165,7 @@ export class Timeline {
 
   private finish(page?: Page) {
     this.error = null
-    if (page?.hasNewer || this.buffer.size) {
+    if (page?.hasNewer || this.buffer.size || this.pendingEpoch) {
       if (!page && this.retry) throw new BackendError('oa:error.unavailable')
       this.retry = !page
       this.read()

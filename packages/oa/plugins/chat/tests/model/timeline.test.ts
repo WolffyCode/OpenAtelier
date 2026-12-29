@@ -510,3 +510,61 @@ test('catch-up failure only retries history while a send and a plan are in fligh
   assert.equal(state().timeline.error, null)
   assert.deepEqual(rows(state()).map(row => row.item), [prompt('start'), answer('甲乙')])
 })
+
+for (const reply of ['empty', 'advance', 'reset'] as const) {
+  test('a foreign jump during an after read catches up serially after ' + reply, async (t) => {
+    const held = Promise.withResolvers<Page>()
+    const reset = page([entry(1, prompt('new')), entry(2, answer('abc'), 4)], { epoch: 'two', direction: 'after', reset: true })
+    const reads: FetchOptions[] = []
+    let inFlight = 0
+    let peak = 0
+    const { model, state, feed, sends } = await opened({ [methods.fetch]: async (_, options) => {
+      reads.push(options!)
+      peak = Math.max(peak, ++inFlight)
+      try {
+        if (reads.length === 1) return page([entry(1, answer('old'), 2)])
+        if (reads.length === 2) return await held.promise
+        return reset
+      } finally { inFlight-- }
+    } })
+    t.after(model.dispose)
+    feed.snapshot()
+    await flush()
+    feed.live(4, answer('c'), 'two')
+    await flush()
+    assert.deepEqual(reads, [tail, after(2)])
+    assert.equal(state().timeline.syncing, true)
+    model.commands.composer.setText('during catch-up')
+    await model.commands.composer.send()
+    assert.equal(sends.length, 1)
+    assert.equal(sends[0]?.[1], 'during catch-up')
+    held.resolve(reply === 'reset' ? reset : page(reply === 'advance' ? [entry(3, answer('old'))] : [], { direction: 'after' }))
+    await flush()
+    assert.equal(peak, 1)
+    assert.deepEqual(reads, reply === 'reset' ? [tail, after(2)] : [tail, after(2), after(reply === 'advance' ? 3 : 2)])
+    assert.deepEqual(state().timeline.pages, [reset])
+    assert.deepEqual(state().timeline.live, [])
+    assert.deepEqual(state().timeline.cursor, { epoch: 'two', seq: 4 })
+    assert.equal(state().timeline.syncing, false)
+    assert.deepEqual(rows(state()).map(row => row.item), [prompt('new'), answer('abc')])
+  })
+}
+
+test('two hundred live fragments cannot bypass the retry delay after history fails', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let reads = 0
+  const { model, feed, state } = await opened({ [methods.fetch]: async () => {
+    if (++reads === 1) return page()
+    throw new Error('unavailable')
+  } })
+  t.after(model.dispose)
+  for (let seq = 2; seq <= 201; seq++) {
+    feed.live(seq, answer('fragment'))
+    await flush()
+  }
+  assert.equal(reads, 2)
+  assert.equal(state().timeline.error?.message, 'unavailable')
+  t.mock.timers.tick(1500)
+  await flush()
+  assert.equal(reads, 3)
+})
