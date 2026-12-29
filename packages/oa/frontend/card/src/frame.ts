@@ -152,7 +152,9 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
       button.onclick = () => run('select', tab.id)
       button.onkeydown = (event) => {
         const keys = ['ArrowLeft','ArrowRight','Home','End','Enter',' ']
-        if (!keys.includes(event.key)) return
+        // With a modifier the key belongs to a window command.
+        const isModified = event.metaKey || event.shiftKey || event.ctrlKey || event.altKey
+        if (isModified || !keys.includes(event.key)) return
         event.preventDefault()
         const list = card.tabs
         let index = list.indexOf(tab)

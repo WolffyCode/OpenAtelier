@@ -126,7 +126,11 @@ export function mountShell(root: HTMLElement, options: Options) {
   selector.onclick = select
   selector.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); select() }
   function zoom(opener: HTMLElement) {
-    showZoom = zoomMenu(opener, canvas, () => board().canvas, () => { showZoom = undefined })
+    showZoom = zoomMenu(opener, {
+      canvas, get: () => board().canvas,
+      hint: id => keys.actions.find(action => action.id === id)?.hint,
+      closed: () => { showZoom = undefined },
+    })
   }
   function available(id: string) {
     if (id === ids.newSession) return !!plugins.at(points.newChat, focused()).length

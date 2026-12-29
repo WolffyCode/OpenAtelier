@@ -8,7 +8,8 @@ for (const client of [false, true]) {
     t.mock.getter(navigator, 'userAgent', () => client ? 'Browser OpenAtelierClient' : 'Browser')
     const page = new EventTarget()
     let modal = false
-    Object.assign(globalThis, { window: page, document: { querySelector: () => modal }, HTMLElement: class {} })
+    const panel = { querySelector: () => null, querySelectorAll: () => modal ? [{ dataset: {} }] : [] }
+    Object.assign(globalThis, { window: page, document: panel, HTMLElement: class {} })
     t.after(() => {
       for (const key of ['window', 'document', 'HTMLElement']) Reflect.deleteProperty(globalThis, key)
     })

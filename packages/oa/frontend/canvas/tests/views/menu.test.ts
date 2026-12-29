@@ -24,6 +24,18 @@ test('without a field in use, the row under the pointer has the focus', async (t
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), '回到 100%')
 })
 
+for (const [cover, expected] of [['menu', ['oa:offered']], ['dialog', []]] as const) {
+  test(`with a ${cover} open, only the keys of what the menu offers run`, async (t) => {
+    const { page } = await openCanvas()
+    t.after(() => page.close())
+    await page.evaluate((cover) => { window.openCovered(cover) }, cover)
+    // Also while a value is being typed above the rows.
+    if (cover === 'menu') await page.locator('.oa-menu input').click()
+    for (const key of ['Digit0', 'Digit1', 'KeyD']) await page.keyboard.press('Shift+Meta+' + key)
+    assert.deepEqual(await page.evaluate(() => Reflect.get(window, 'ran') as string[]), expected)
+  })
+}
+
 test('a press outside a choice menu keeps the keyboard on its button, or moves it to the field pressed', async (t) => {
   const { page, box, count } = await openCanvas()
   t.after(() => page.close())
