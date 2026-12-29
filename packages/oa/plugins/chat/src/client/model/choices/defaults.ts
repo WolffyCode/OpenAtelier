@@ -110,12 +110,12 @@ export function selectModel(current: Fields, models: Models, reference: string, 
 }
 
 /** Display and submit the same choices without replacing the stored selection. */
-export function resolveEffectiveSelection(form: Fields, entry: ProviderSnapshotEntry | undefined) {
+export function resolveEffectiveSelection(form: Fields, entry: ProviderSnapshotEntry | undefined, isModelLoading: boolean) {
   const models = (entry?.models ?? []).filter(canSelectModel)
   const effectiveModelId = form.model?.trim() || resolveDefaultModel(models)?.id || ''
   const modes = entry?.modes ?? []
   const selectedMode = form.modeId?.trim() ?? ''
-  const keepMode = entry?.status === 'loading' || modes.some(mode => mode.id === selectedMode)
+  const keepMode = isModelLoading || modes.some(mode => mode.id === selectedMode)
   const effectiveModeId = keepMode ? selectedMode : modes[0]?.id ?? ''
   const effectiveThinkingOptionId = form.thinkingOptionId?.trim()
     || models.find(model => model.id === effectiveModelId)?.defaultThinkingOptionId || ''

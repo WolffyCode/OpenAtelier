@@ -114,6 +114,7 @@ test('modes retain saved values, then use a valid default or first advertised mo
   assert.equal(mode({ modes: [], defaultModeId: null }), '')
   assert.equal(mode({ status: 'loading' }), 'auto')
   assert.equal(mode({ status: 'unavailable' }), '')
+  assert.equal(mode({ status: 'error' }), '')
   assert.equal(resolveAgentForm({ entries, preferences, initialValues: { modeId: ' ' } }).modeId, 'saved')
 })
 
@@ -127,7 +128,7 @@ test('switching providers drops the previous provider’s initial, mode and thin
     userModified: { provider: true, model: true },
   }), { ...selected, waitingForModels: false })
   assert.equal(selectProviderAndModel(current, target, '', {})?.modeId, 'auto')
-  assert.equal(selectProviderAndModel(current, entry, '', saved)?.modeId, 'ask')
+  assert.equal(selectProviderAndModel({ ...current, modeId: ' ask ' }, entry, '', saved)?.modeId, 'ask')
   assert.equal(selectProviderAndModel(current, { ...target, enabled: false }, 'large'), null)
   assert.equal(selectProviderAndModel(current, { ...target, status: 'loading' }, 'large'), null)
 })
@@ -183,22 +184,22 @@ test('only the selected provider can delay settling defaults, even when the read
 
 test('effective choices trim explicit values and use only an exact model’s declared default thinking', () => {
   const form = { ...current, model: ' large ', modeId: ' auto ', thinkingOptionId: ' low ' }
-  assert.deepEqual(resolveEffectiveSelection(form, entry), {
+  assert.deepEqual(resolveEffectiveSelection(form, entry, false), {
     effectiveModelId: 'large', effectiveModeId: 'auto', effectiveThinkingOptionId: 'low',
   })
   const blank = { ...form, model: ' ', thinkingOptionId: ' ' }
   const noDefault = { ...large, isDefault: false, defaultThinkingOptionId: undefined }
-  const effective = resolveEffectiveSelection(blank, { ...entry, models: [noDefault, small] })
+  const effective = resolveEffectiveSelection(blank, { ...entry, models: [noDefault, small] }, false)
   assert.equal(effective.effectiveModelId, 'large')
   assert.equal(effective.effectiveThinkingOptionId, '')
-  assert.equal(resolveEffectiveSelection({ ...blank, model: 'old' }, entry).effectiveThinkingOptionId, '')
-  assert.equal(resolveEffectiveSelection(blank, { ...entry, models: [] }).effectiveModelId, '')
+  assert.equal(resolveEffectiveSelection({ ...blank, model: 'old' }, entry, false).effectiveThinkingOptionId, '')
+  assert.equal(resolveEffectiveSelection(blank, { ...entry, models: [] }, false).effectiveModelId, '')
 })
 
 test('effective mode keeps a loading or offered choice, otherwise uses the first offered mode or none', () => {
   const form = { ...current, modeId: ' retired ' }
-  assert.equal(resolveEffectiveSelection(form, { ...entry, status: 'loading' }).effectiveModeId, 'retired')
-  assert.equal(resolveEffectiveSelection(form, entry).effectiveModeId, 'ask')
-  assert.equal(resolveEffectiveSelection(form, { ...entry, modes: [] }).effectiveModeId, '')
-  assert.equal(resolveEffectiveSelection(form, undefined).effectiveModeId, '')
+  assert.equal(resolveEffectiveSelection(form, { ...entry, status: 'loading' }, true).effectiveModeId, 'retired')
+  assert.equal(resolveEffectiveSelection(form, entry, false).effectiveModeId, 'ask')
+  assert.equal(resolveEffectiveSelection(form, { ...entry, modes: [] }, false).effectiveModeId, '')
+  assert.equal(resolveEffectiveSelection(form, undefined, false).effectiveModeId, '')
 })
