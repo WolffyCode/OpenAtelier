@@ -15,16 +15,19 @@ function harness(grants: string[]) {
   }
   const life = new AbortController()
   const calls: unknown[] = []
+  const requests: unknown[][] = []
   function stream(name: string) {
     const feed = new PluginFeed<Json>(() => calls.push(name))
     return Object.assign(feed, { opened: Promise.resolve(), send(value: Json) { calls.push(value) } })
   }
   const client: PluginClient = {
     changes() { throw new Error() }, catalog() { throw new Error() },
-    async invoke() { calls.push('call'); return null }, subscribe: () => stream('feed'), connect: () => stream('duplex'),
+    async invoke(...args) { requests.push(args); calls.push('call'); return null },
+    subscribe(...args) { requests.push(args); return stream('feed') },
+    connect(...args) { requests.push(args); return stream('duplex') },
   }
   const api = scopedApi(record, life.signal, { client: () => client, apis: () => apis, report: () => assert.fail() })
-  return { api, life, calls }
+  return { api, life, calls, requests }
 }
 
 test('an idle subscription and duplex close synchronously with their view, exactly once', async () => {
@@ -50,4 +53,19 @@ test('grants and declaration type are required before touching any transport', a
     for (const id of ['oa:layout.load', 'oa:layout.save']) await assert.rejects(api.invoke(id, {}), denied)
     assert.deepEqual(calls, [])
   }
+})
+
+test('the host identifies the registered plugin for calls and both streams, ignoring a caller-supplied identity', async () => {
+  const { api, life, requests } = harness([permission])
+  const input = { example: true }
+  await Reflect.apply(api.invoke, api, ['oa:sample.call', input, 'oa:user.other'])
+  api.subscribe('oa:sample.subscribe')
+  const channel = api.connect('oa:sample.duplex', input)
+  await channel.opened
+  life.abort()
+  assert.deepEqual(requests, [
+    ['oa:sample.call', input, 'oa:user.counter'],
+    ['oa:sample.subscribe', undefined, 'oa:user.counter'],
+    ['oa:sample.duplex', input, 'oa:user.counter'],
+  ])
 })

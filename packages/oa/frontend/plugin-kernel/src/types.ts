@@ -31,7 +31,12 @@ export interface Models {
 }
 
 export type Dispose = () => void
-export type Business = Pick<PluginClient, 'invoke' | 'subscribe' | 'connect'>
+/** The host binds the caller identity, never the plugin. */
+export interface Business {
+  invoke(id: string, input: unknown): ReturnType<PluginClient['invoke']>
+  subscribe(id: string, input?: unknown): ReturnType<PluginClient['subscribe']>
+  connect(id: string, input?: unknown): ReturnType<PluginClient['connect']>
+}
 export type UI = { element: typeof element; icon: typeof icon; menu: typeof menu; toast: typeof toast; confirm: typeof confirm }
 export interface OpenRequest {
   kind: string

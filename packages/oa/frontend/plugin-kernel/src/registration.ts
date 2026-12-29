@@ -28,6 +28,7 @@ export function ensure(signal: AbortSignal) {
 
 /** A contribution cannot retain a backend subscription beyond either its view or its owner. */
 export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<Operations, 'client' | 'apis' | 'report'>): Business {
+  const pluginId = record.manifest.id
   function check(id: string, type: ApiDeclaration['type']) {
     ensure(signal)
     const client = host.client()
@@ -38,7 +39,7 @@ export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<
         !record.manifest.permissions.includes(api.permission) || api.permission === 'oa:plugins.manage') {
       throw new BackendError('oa:error.forbidden')
     }
-    const own = id.startsWith(record.manifest.id + '.')
+    const own = id.startsWith(pluginId + '.')
     if (!own && id.startsWith('oa:user.') &&
       !record.manifest.requires?.some(owner => id.startsWith(owner + '.'))) throw new BackendError('oa:error.forbidden')
     return client
@@ -65,15 +66,15 @@ export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<
   }
   return Object.freeze({
     async invoke(id: string, input: unknown) {
-      const result = await check(id, 'call').invoke(id, input)
+      const result = await check(id, 'call').invoke(id, input, pluginId)
       ensure(signal)
       return result
     },
     subscribe(id: string, input?: unknown) {
-      return bindStream(check(id, 'subscribe').subscribe(id, input))
+      return bindStream(check(id, 'subscribe').subscribe(id, input, pluginId))
     },
     connect(id: string, input?: unknown) {
-      const source = check(id, 'duplex').connect(id, input)
+      const source = check(id, 'duplex').connect(id, input, pluginId)
       return {
         ...bindStream(source), opened: source.opened,
         send(value: Json) {
