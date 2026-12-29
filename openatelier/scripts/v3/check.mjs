@@ -61,7 +61,6 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
-const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
 const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
