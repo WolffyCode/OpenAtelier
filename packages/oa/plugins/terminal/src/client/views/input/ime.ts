@@ -1,53 +1,50 @@
-/** Adapted from packages/oa/component-terminal/src/client/view/terminal-ime.ts at 42559876 (MIT). */
 import type { Terminal } from '@xterm/xterm'
 
 /**
- * Keep preedit with xterm, but own direct IME insertions from keydown to keyup. Its deferred textarea diff
- * cannot order an insertText event against the next Return, a second identical key, or tab disposal.
- * @param terminal - The mounted emulator, not its surrounding view or search field.
- * @param signal - Lifetime of the input binding.
- * @returns Key handler deciding which physical keys xterm should process itself.
+ * Leave preedit rendering with xterm, but submit all inserted text synchronously from the browser.
+ * @param terminal - Mounted emulator whose textarea receives committed text.
+ * @param signal - Lifetime of this input binding.
+ * @returns Whether the key should reach xterm's control-key handler.
  */
 export function observeImeCommits(terminal: Terminal, signal: AbortSignal) {
   const textarea = terminal.textarea!
   const root = terminal.element!
-  let direct: number | undefined
-  let start: number | undefined
-  let composing = false
-  const sent = terminal.onData((text) => {
-    if (start !== undefined && !composing && text === textarea.value.slice(start)) start = undefined
-  })
-  signal.addEventListener('abort', () => sent.dispose(), { once: true })
-  textarea.addEventListener('compositionstart', () => {
-    composing = true
-    start = textarea.value.length
-  }, { signal })
-  textarea.addEventListener('compositionend', () => {
-    composing = false
-    direct = undefined
-  }, { signal })
+  const overlay = root.querySelector<HTMLElement>('.composition-view')!
+  // xterm 6.0.0 CompositionHelper.compositionend also queues a textarea diff. End only the preview,
+  // otherwise that delayed diff can include the next committed punctuation or even the next word.
+  const helper = (terminal as Terminal & { _core: { _compositionHelper: { _isComposing: boolean } } })._core._compositionHelper
+
+  function commit(text: string) {
+    textarea.value = ''
+    if (text) terminal.input(text, true)
+  }
+
+  root.addEventListener('compositionend', (event) => {
+    event.stopPropagation()
+    helper._isComposing = false
+    overlay.classList.remove('active')
+    // Hiding a tab can end composition with empty data but leave the accepted text in the textarea.
+    commit(event.data || textarea.value)
+  }, { capture: true, signal })
+  root.addEventListener('input', (event) => {
+    if (event.isComposing || event.inputType !== 'insertText') return
+    event.stopPropagation()
+    commit(event.data ?? textarea.value)
+  }, { capture: true, signal })
   root.addEventListener('blur', (event) => {
-    const from = start ?? direct
-    direct = undefined
-    if (from === undefined) return
-    // When the window loses focus the same field can keep the composition. Don't let xterm erase it.
-    if (composing && document.activeElement === textarea) {
+    if (helper._isComposing && document.activeElement === textarea) {
+      // A window focus change can leave the candidate active. Do not clear the textarea under it.
       event.stopPropagation()
       return
     }
-    const text = textarea.value.slice(from)
-    start = undefined
-    if (text) terminal.input(text, true)
+    // A tab can be removed during capture, before the input event reaches this element.
+    if (textarea.value) commit(textarea.value)
   }, { capture: true, signal })
-  root.addEventListener('input', (event) => {
-    if (direct === undefined || event.isComposing || event.inputType !== 'insertText' || !event.data) return
-    direct = undefined
-    event.stopPropagation()
-    terminal.input(event.data, true)
-  }, { capture: true, signal })
+
   return (event: KeyboardEvent) => {
-    if (event.type === 'keydown') direct = event.keyCode === 229 ? textarea.value.length : undefined
-    if (event.type === 'keyup') direct = undefined
-    return direct === undefined
+    if (event.type === 'keyup') return true
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Dead') return false
+    if (event.ctrlKey || event.metaKey) return true
+    return event.type !== 'keypress' && event.key.length !== 1
   }
 }

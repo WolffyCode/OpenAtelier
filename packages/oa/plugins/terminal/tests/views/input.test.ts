@@ -60,7 +60,7 @@ test('IME preedit, commit and blur deliver only the text Chromium commits', asyn
   await page.evaluate(() => {
     const input = document.body.appendChild(document.createElement('input'))
     input.id = 'other'
-    window.screenView.terminal.textarea!.addEventListener('compositionend', (event) => { input.dataset.committed = event.data })
+    document.addEventListener('compositionend', (event) => { input.dataset.committed = event.data }, { capture: true })
   })
   await compose('zhong')
   await page.locator('#other').click()
@@ -420,8 +420,7 @@ for (const committed of [true, false]) {
     await page.evaluate(() => {
       const events: string[] = []
       Object.assign(window, { events })
-      const textarea = window.screenView.terminal.textarea!
-      textarea.addEventListener('compositionend', event => events.push('end:' + event.data))
+      document.addEventListener('compositionend', event => events.push('end:' + event.data), { capture: true })
       window.addEventListener('blur', () => events.push('away'))
       window.addEventListener('focus', () => events.push('back'))
     })
