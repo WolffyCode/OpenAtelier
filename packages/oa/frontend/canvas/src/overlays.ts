@@ -1,5 +1,5 @@
 import { element, menu, paletteVar } from '@openatelier/frontend-ui-base'
-import { mostUrgent, statusWord, type TabLabel } from '@openatelier/frontend-card'
+import { mostUrgent, statuses, statusWord, type TabLabel } from '@openatelier/frontend-card'
 import { edgeDotsOf, type MarkedCard } from './layout/edge.ts'
 import { boundsOf, NO_INSETS, type AreaSize, type WorldRect } from './layout/world.ts'
 import type { Geometry } from './model.ts'
@@ -68,11 +68,12 @@ export function overlays(stage: HTMLElement, reveal: (id: string) => void, follo
       for (const card of canvas.cards) {
         if (card.pinned) continue
         const label = mostUrgent(card.tabs.map(tab => labels.get(tab.id)))
-        if (label && !['回了话','等你批准','要你看','出错','失败'].includes(label.status)) continue
         if (!label) continue
+        const level = statuses.get(label.status)?.edge
+        if (!level) continue
         const word = statusWord(label.status)
         cards.push({ id: card.id, rect: geo.world(card),
-          mark: { level: label.status === '回了话' ? 'info' : 'action', word: word ? label.title + ' · ' + word : label.title } })
+          mark: { level, word: word ? label.title + ' · ' + word : label.title } })
       }
     }
     const groups = edgeDotsOf(cards, geo.camera, area, NO_INSETS)

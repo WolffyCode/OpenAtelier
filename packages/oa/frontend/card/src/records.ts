@@ -46,24 +46,48 @@ export function withTabs(card: CardRecord, incoming: TabRecord[], selected: stri
   return { ...card, tabs, selected }
 }
 
-/** Something in the tab asks for a look, as a terminal's bell does. It shows as a dot and is never written out. */
-const CALLING = '要你看'
+interface Status {
+  kind: string
+  rank: number
+  light: 'glow' | 'lit' | 'flow' | 'quiet'
+  color?: string
+  line?: 'still' | 'waiting' | 'running'
+  edge?: 'action' | 'info'
+  /** Show a dot without text and leave the outline to the other tabs. */
+  dotOnly?: boolean
+  /** A failed tab wins priority but does not decorate the card itself. */
+  tabOnly?: boolean
+}
 
-/** @returns What to write for a status. */
-export const statusWord = (status: string) => status === CALLING ? '' : status
+const error = 'var(--oa-alias-state-error-primary)'
+const attention = 'var(--oa-attention)'
+const running = 'var(--oa-status-running)'
 
-/** Card chrome and off-screen notices share severity. Ties keep tab order. */
-const priority = new Map([
-  ['出错',5], ['失败',5], ['等你批准',4], [CALLING,3], ['回了话',2], ['执行中',1], ['正在开',1], ['打不开',0], ['不在线',0], ['已归档',-1],
+/** The same status drives the tab, card outline, summary and off-screen mark. */
+export const statuses: ReadonlyMap<string, Status> = new Map<string, Status>([
+  ['出错', { kind: 'error', rank: 5, light: 'glow', color: error, line: 'still', edge: 'action' }],
+  ['失败', { kind: 'failed', rank: 5, light: 'glow', color: error, tabOnly: true, edge: 'action' }],
+  ['等你批准', { kind: 'approval', rank: 4, light: 'glow', color: attention, line: 'waiting', edge: 'action' }],
+  ['要你看', { kind: 'calling', rank: 3, light: 'glow', color: attention, dotOnly: true, edge: 'action' }],
+  ['回了话', { kind: 'replied', rank: 2, light: 'lit', color: 'var(--oa-unread)', line: 'still', edge: 'info' }],
+  ['执行中', { kind: 'running', rank: 1, light: 'flow', color: running, line: 'running' }],
+  ['正在开', { kind: 'creating', rank: 1, light: 'flow', color: running, line: 'running' }],
+  ['打不开', { kind: 'cannot-open', rank: 0, light: 'quiet' }],
+  ['不在线', { kind: 'offline', rank: 0, light: 'quiet' }],
+  ['已归档', { kind: 'archived', rank: -1, light: 'quiet' }],
 ])
 
+/** @returns What to write for a status. */
+export const statusWord = (status: string) => statuses.get(status)?.dotOnly ? '' : status
+
+/** Ties keep tab order. Unknown statuses do not compete. */
 export function mostUrgent<T extends { status: string }>(labels: Array<T | undefined>): T | undefined {
   let selected: T | undefined
-  let rank = -2
+  let rank = -Infinity
   for (const tab of labels) {
     if (!tab) continue
-    const value = priority.get(tab.status) ?? -2
-    if (value > rank) {
+    const value = statuses.get(tab.status)?.rank
+    if (value !== undefined && value > rank) {
       selected = tab
       rank = value
     }
