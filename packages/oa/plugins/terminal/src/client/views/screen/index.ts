@@ -2,6 +2,7 @@
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { solarizedDark } from '../colors.ts'
+import { useDomColors } from './dom-colors.ts'
 import { alignColumns, measure } from './metrics.ts'
 import { silenceQueries } from './queries.ts'
 import { installStyles } from './styles.ts'
@@ -55,6 +56,7 @@ export class TerminalScreen {
     const { coreService } = (terminal as Terminal & { _core: { coreService: { isCursorInitialized: boolean } } })._core
     coreService.isCursorInitialized = true
     terminal.open(this.element)
+    useDomColors(terminal)
     this.removeStyles = installStyles(this.element.querySelector<HTMLElement>('.xterm-screen')!)
     this.columns = alignColumns(terminal)
     if (options.gpu) enableGPU(terminal)
@@ -68,6 +70,8 @@ export class TerminalScreen {
   setTheme(theme: ITheme & { background: string; foreground: string }) {
     this.element.style.setProperty('--oa-terminal-background', theme.background)
     this.element.style.setProperty('--oa-terminal-foreground', theme.foreground)
+    this.element.style.setProperty('--oa-terminal-blue', theme.blue ?? solarizedDark.blue)
+    this.element.style.setProperty('--oa-terminal-white', theme.brightWhite ?? solarizedDark.brightWhite)
     this.terminal.options.theme = theme
   }
 

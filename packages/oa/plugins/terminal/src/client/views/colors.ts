@@ -10,3 +10,6 @@ export const solarizedDark = {
   brightBlack: '#335e69', brightRed: '#cb4b16', brightGreen: '#586e75', brightYellow: '#657b83',
   brightBlue: '#839496', brightMagenta: '#6c71c4', brightCyan: '#93a1a1', brightWhite: '#fdf6e3',
 } satisfies ITheme
+
+/** Search text stays black even when the matched text carries ANSI colors. */
+export const matchColors = { foreground: '#000000', background: '#ffff00', active: solarizedDark.brightRed }
