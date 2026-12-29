@@ -102,7 +102,7 @@ export class Shadow {
     })
   }
 
-  private enqueue(work: () => void) {
+  private enqueue(work: () => void | Promise<void>) {
     this.flush()
     this.tail = this.tail.then(work)
     return this.tail
@@ -154,9 +154,10 @@ export class Shadow {
   }
 
   private clear() {
-    void this.enqueue(() => {
+    void this.enqueue(async () => {
       this.serialized = undefined
-      this.emulator.clear()
+      // Erase display and scrollback without resetting the program's palette or terminal modes.
+      await new Promise<void>(resolve => this.emulator.write('\x1b[2J\x1b[3J\x1b[H', resolve))
       ++this.sequence
       for (const watcher of this.watchers) this.snapshot(watcher)
     })

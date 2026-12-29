@@ -173,3 +173,30 @@ test('等整屏时积满窗口就丢缓存，不等半秒；回执后只补一�
   const newest = frames[2]!
   assert.ok(newest.type === 'screen' && newest.text.includes('DONE'))
 })
+
+test('异步发送拒绝也只断失败的一端，断开的输入失效', async (t) => {
+  const { shadow } = await screen(t, `
+    print "ONE";sysread STDIN,my $key,1; print $key eq 'b' ? "TWO" : "WRONG";sysread STDIN,my $end,1;
+  `)
+  let initial = -1
+  let failures = 0
+  const a = await shadow.attach((frame) => {
+    if (frame.type === 'screen') initial = frame.sequence
+    if (frame.type !== 'output') return
+    failures++
+    return Promise.reject(new Error('send rejected'))
+  })
+  a.input({ type: 'processed', sequence: initial })
+  const frames: TerminalDown[] = []
+  const b = await watch(shadow, 0, frame => frames.push(frame))
+  b.input({ type: 'text', text: '!' })
+  await until(() => body(frames).includes('ONE'))
+  a.input({ type: 'text', text: 'a' })
+  b.input({ type: 'text', text: 'b' })
+  await until(() => frames.filter(frame => frame.type === 'output').length >= 2)
+  assert.equal(failures, 1)
+  assert.equal(frames.filter(frame => frame.type === 'output').map(frame => frame.text).join(''), 'ONETWO')
+  const third: TerminalDown[] = []
+  await shadow.attach(frame => third.push(frame))
+  assert.ok(body(third).includes('ONETWO'))
+})
