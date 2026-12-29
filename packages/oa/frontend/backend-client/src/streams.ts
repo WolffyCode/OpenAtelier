@@ -21,19 +21,19 @@ function snapshot(item: StoreItem): QueueSnapshot {
 export function publicStreams(send: (frame: object) => void, allocate: () => string, table: CapabilityTable) {
   const active = new Map<string, Channel>()
 
-  function open(method: string, args: unknown[], pluginId?: string) {
+  function open(method: string, args: unknown[], delivery: 'watch' | 'ordered', pluginId?: string) {
     const subscriptionId = allocate()
     send({ type: 'oa:stream.open', method, subscriptionId, args, pluginId })
     const feed = new PluginFeed<unknown>(() => {
       if (active.delete(subscriptionId)) send({ type: 'oa:stream.close', subscriptionId })
-    }, table[method]?.kind === 'watch' ? 'watch' : 'ordered')
+    }, delivery)
     return { subscriptionId, feed }
   }
 
   function subscribe(method: string, input?: unknown, pluginId?: string) {
     const row = table[method]
     const args = row?.kind === 'watch' || row?.kind === 'store' ? directArguments(row, input) : input === undefined ? [] : [input]
-    const { subscriptionId, feed } = open(method, args, pluginId)
+    const { subscriptionId, feed } = open(method, args, row?.kind === 'watch' ? 'watch' : 'ordered', pluginId)
     active.set(subscriptionId, { feed, store: row?.kind === 'store', end: error => feed.end(error) })
     return {
       release: () => feed.release(),
@@ -52,7 +52,7 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
   }
 
   function connect(method: string, input?: unknown, pluginId?: string): PluginDuplex<Json, Json> {
-    const { subscriptionId, feed } = open(method, input === undefined ? [] : [input], pluginId)
+    const { subscriptionId, feed } = open(method, input === undefined ? [] : [input], 'watch', pluginId)
     const ready = Promise.withResolvers<void>()
     // A view may be gone before it awaits opened. Both opened and the reader expose failures.
     void ready.promise.catch(error => feed.end(error))

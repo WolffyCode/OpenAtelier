@@ -1,6 +1,7 @@
 /** Controlled browser callbacks for delivery order, handshakes and reader pressure. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { methods, protocol, type ClientFrame, type TimelineItem } from '@openatelier/contracts-backend'
 import { connectBackend } from '../src/index.ts'
 
@@ -156,6 +157,26 @@ test('releasing a duplex before opening needs no waiting consumer and preserves 
     { type: 'oa:stream.open', subscriptionId: '1', method: 'oa:sample.duplex', pluginId: 'oa:user.listener', args: [{}] },
     { type: 'oa:stream.close', subscriptionId: '1' },
   ])
+})
+
+test('a slow duplex reader receives every item before the remote error', async (t) => {
+  const { plugins, socket } = await setup(t)
+  const port = plugins.connect('oa:sample.duplex', {}, 'oa:user.listener')
+  const subscriptionId = '1'
+  socket.receive({ type: 'oa:stream.opened', subscriptionId })
+  await port.opened
+  const error = { name: 'Error', code: 'oa:error.forbidden', message: 'Access revoked' }
+  const received: unknown[] = []
+  const reading = assert.rejects(async () => {
+    for await (const value of port) {
+      received.push(value)
+      await delay(20)
+    }
+  }, error)
+  for (const item of [1, 2, 3]) socket.receive({ type: 'oa:stream.item', subscriptionId, item })
+  socket.receive({ type: 'oa:stream.end', subscriptionId, error })
+  await reading
+  assert.deepEqual(received, [1, 2, 3])
 })
 
 test('direct plugin calls keep positional nulls and undefined receipts and reject argument gaps locally', async (t) => {
