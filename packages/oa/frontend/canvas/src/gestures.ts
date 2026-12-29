@@ -191,7 +191,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
       stage.dataset.panning = ''
       active.camera = cameraInExtent({ x:x-dx/zoom, y:y-dy/zoom, zoom },g.extent,g.box)
       preview(active.camera)
-      overlay.show(current(),owner.geo())
+      overlay.follow(current(),owner.geo())
       return
     }
     const source = frame(card?.id)
@@ -248,7 +248,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     if (edge) {
       badge.textContent = Math.round(result.w/scale)+' × '+Math.round(result.h/scale)
       source.append(badge)
-    } else if (!card.pinned) overlay.show(current(),g,{ id:card.id, rect:result })
+    } else if (!card.pinned) overlay.follow(current(),g,{ id:card.id, rect:result })
   }
 
   function end(event: PointerEvent) {

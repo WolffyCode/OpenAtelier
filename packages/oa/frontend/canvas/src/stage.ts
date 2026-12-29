@@ -46,7 +46,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   let transient: Camera | undefined
   let pinch: { zoom: number; until: number } | undefined
   const geo = () => geometry(transient ? { ...canvas, camera: transient } : canvas, area())
-  const overlay = overlays(stage,reveal)
+  const overlay = overlays(stage,reveal,() => options.minimapFollows?.() ?? false)
   const views = createViews(world,options,{
     closeSelf(id) {
       const match = tabAt(canvas, id)
@@ -193,7 +193,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
         const x = g.camera.x + (name === 'panRight' ? step : 0) - (name === 'panLeft' ? step : 0)
         const y = g.camera.y + (name === 'panDown' ? step : 0) - (name === 'panUp' ? step : 0)
         move({ x,y,zoom:g.camera.zoom })
-        overlay.show(canvas,g)
+        overlay.follow(canvas,g)
         return
       }
       case 'revealFocused': if (card && canvas.mode !== 'fixed') reveal(card.id,undefined,true); return
