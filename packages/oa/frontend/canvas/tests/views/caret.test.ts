@@ -216,6 +216,29 @@ test('clicking the blank header while typing still dismisses an open menu', asyn
   assert.match(await field.inputValue(), /x/)
 })
 
+for (const way of ['clicking the blank header', 'panning the canvas'] as const) {
+  test(`${way} while a tab is being renamed stores the name`, async (t) => {
+    const canvas = await open(t)
+    const { page } = canvas
+    await page.locator('[data-tab="b1"]').click({ button: 'right' })
+    await page.locator('.oa-menu').getByText('重命名').dispatchEvent('click')
+    await page.locator('.cardNameField input').fill('new name')
+    if (way === 'clicking the blank header') {
+      const { x, y, width, height } = await canvas.box('[data-oa-card="B"] .head')
+      await page.mouse.click(x + width - 120, y + height / 2)
+    } else {
+      await page.keyboard.down('Shift')
+      await page.keyboard.down('Meta')
+      await canvas.drag({ x: 1100, y: 100 }, { x: 1070, y: 100 })
+      await page.mouse.up()
+      await page.keyboard.up('Meta')
+      await page.keyboard.up('Shift')
+    }
+    assert.equal(await page.locator('.cardNameField').count(), 0)
+    assert.equal((await canvas.saved()).cards.find(card => card.id === 'B')!.tabs[0]!.name, 'new name')
+  })
+}
+
 test('panning from blank canvas or another card keeps typing in the original field', async (t) => {
   const canvas = await open(t, 'A')
   const { page } = canvas
