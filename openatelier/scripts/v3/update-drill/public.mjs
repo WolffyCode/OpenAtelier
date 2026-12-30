@@ -16,12 +16,19 @@ import { verifyApp } from '../../../apps/desktop/scripts/sign.mjs'
 import { macUpdateConfig } from '../../../apps/desktop/scripts/packaged-update-feed.mjs'
 import { archiveName, feed, manifest, releaseUrl } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
 import { about, checkTerminal, connect, startTerminal } from './window.mjs'
+import { verifyOffer } from './offer.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
 const firstRelease = {
   version: '0.1.0',
   build: 'ad9126aced',
   digest: '438c9b0b0c45dd155ae106e7b4808b0194eda42bc55fc383946c268a35f3730d',
+}
+const released = process.argv[2] === '--released'
+const publishedUpdate = {
+  version: '0.1.1',
+  build: 'a859bd6cdc',
+  digest: 'a4f28e0173cf942551515165f2ab9b04b8b3afdcfe402e37b59090f636f55095',
 }
 const product = JSON.parse(readFileSync(new URL('../../../apps/desktop/product.json', import.meta.url), 'utf8'))
 
@@ -30,7 +37,12 @@ function requireHosted(env) {
   assert.equal(process.arch, 'arm64')
   assert.equal(env.GITHUB_ACTIONS, 'true')
   assert.equal(env.OA_RUNNER_CLASS, 'github-hosted')
-  requireBetaPush(env)
+  if (released) {
+    assert.equal(env.GITHUB_REPOSITORY, 'WolffyCode/OpenAtelier')
+    assert.equal(env.GITHUB_EVENT_NAME, 'push')
+    assert.equal(env.GITHUB_REF, 'refs/heads/oa-verify-beta-0.1.1')
+    assert.equal(betaVersion(), publishedUpdate.version)
+  } else requireBetaPush(env)
   assert.ok(!env.OA_MAC_SIGNING_P12 && !env.OA_MAC_SIGNING_P12_PASSWORD && !env.PASEO_HOME && !env.OA_DATA_ROOT)
   assert.equal(execFileSync('/usr/bin/git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), env.GITHUB_SHA)
 }
@@ -132,7 +144,7 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   await page.getByRole('treeitem', { name: '关于', exact: true }).click()
   const card = page.locator('[data-oa-update]')
   await card.getByText(firstRelease.version + ' · Beta', { exact: true }).waitFor()
-  const offer = card.getByText('新版本 ' + version, { exact: true })
+  const offer = page.locator('[data-oa-update="available"]')
   await until(async () => {
     if (await offer.isVisible()) return true
     const check = card.getByRole('button', { name: /^(检查更新|再试)$/ })
@@ -141,20 +153,21 @@ async function upgrade({ root, installed, first, current, version, build, proof,
       await delay(5000)
     }
   }, 120_000)
-  await card.getByText(readNotes(version).slice(2), { exact: true }).waitFor()
   await card.screenshot({ path: join(proof, 'offer.png') })
+  await verifyOffer(card, version, current.size, readNotes(version))
   step('desktop-download')
   await button(card, '下载').click()
   const ready = button(card, '重启并安装…')
   await ready.waitFor({ timeout: 450_000 })
   await ready.click()
   const dialog = page.getByRole('alertdialog')
-  await dialog.getByText('重启并安装 ' + version + '？', { exact: true }).waitFor()
+  await dialog.getByRole('heading', { name: '重启并安装 ' + version + '？', exact: true }).waitFor()
   await dialog.screenshot({ path: join(proof, 'confirmation.png') })
   const sent = conversation.unfinished()
   step('native-installation')
   await button(dialog, '重启并安装').click().catch(() => assert.ok(page.isClosed() || !browser.isConnected()))
   await until(() => !alive(initial) && !browser.isConnected(), 180_000)
+  step('installer-log')
   await until(() => installerSteps(log()).includes('launched'), 420_000)
   assertInstaller(log(), installed)
   step('automatic-relaunch')
@@ -205,7 +218,7 @@ async function run() {
   const baseline = process.argv[2] === '--baseline'
   if (baseline) assert.equal(betaVersion(), '0.1.1')
   const version = baseline ? firstRelease.version : betaVersion()
-  const digest = baseline ? firstRelease.digest : OA_ZIP_SHA256
+  const digest = released ? publishedUpdate.digest : baseline ? firstRelease.digest : OA_ZIP_SHA256
   assert.match(digest, /^[a-f0-9]{64}$/)
   const proof = join(RUNNER_TEMP, 'proof')
   assert.match(readFileSync(join(proof, 'session.log'), 'utf8'), /^console=true gui=true display=true /)
@@ -217,6 +230,7 @@ async function run() {
     phase = name
     record(phase, 'started')
   }
+  let desktop
   try {
     const root = mkdtempSync('/private/tmp/oa-public-')
     const current = await fetchPublished(root, version, digest)
@@ -248,8 +262,10 @@ async function run() {
       '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', timeout: 30_000 })
     step('desktop-connection')
     const { page, browser } = await connect(process.cwd(), root)
+    desktop = page
     if (updating) {
-      await upgrade({ root, installed, first: { page, browser }, current, version, build: GITHUB_SHA.slice(0, 10), proof, step, conversation })
+      const build = released ? publishedUpdate.build : GITHUB_SHA.slice(0, 10)
+      await upgrade({ root, installed, first: { page, browser }, current, version, build, proof, step, conversation })
       record(phase, 'passed')
       return
     }
@@ -261,7 +277,22 @@ async function run() {
     await until(() => !browser.isConnected())
     record(phase, 'passed')
   } catch (error) {
-    record(phase, 'failed', failedAt(error))
+    const details = failedAt(error)
+    if (error?.name === 'TimeoutError' || error?.message === 'Deadline exceeded') details.push('timeout')
+    if (error?.code === 'ERR_ASSERTION') details.push('assertion')
+    if (desktop && !desktop.isClosed()) {
+      try {
+        const card = desktop.locator('[data-oa-update]')
+        if (await card.isVisible()) {
+          const state = await card.getAttribute('data-oa-update')
+          if (/^[a-z-]+$/.test(state)) details.push('state-' + state)
+          await card.screenshot({ path: join(proof, 'failure.png'), animations: 'disabled', timeout: 5000 })
+        }
+      } catch { details.push('capture-unavailable') }
+    }
+    const log = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
+    if (existsSync(log)) details.push(...installerSteps(readFileSync(log, 'utf8')))
+    record(phase, 'failed', details)
     process.exitCode = 1
   }
 }
