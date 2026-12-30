@@ -140,3 +140,5 @@ jobs:
             ${{ runner.temp }}/proof/session.log
             ${{ runner.temp }}/proof/events.jsonl
             ${{ runner.temp }}/proof/installed.png
+            ${{ runner.temp }}/proof/offer.png
+            ${{ runner.temp }}/proof/confirmation.png
