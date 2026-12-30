@@ -26,6 +26,7 @@ before(async () => {
   const output = join(root, 'lib')
   const assets = join(output, 'public')
   mkdirSync(join(assets, 'fonts'), { recursive: true })
+  mkdirSync(join(assets, 'chunks'))
   const entry = join(output, 'static.mjs')
   buildSync({
     stdin: { contents: 'export { staticFiles } from \'./static.ts\'; export { fonts } from \'./assets.ts\'',

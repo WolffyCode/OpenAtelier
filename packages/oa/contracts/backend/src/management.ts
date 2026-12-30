@@ -13,6 +13,11 @@ export interface PluginManagement {
   inspect(bundle: Record<string, string>): Promise<PluginRecord>
   /** Initial snapshot and revisions after every committed management operation. */
   changes(): PluginStream<ManagementCatalog>
+  /**
+   * Hears each time the connection is lost and retried. Until changes() delivers the next snapshot, nothing can be managed.
+   * @returns Stop listening.
+   */
+  onInterrupted(listener: () => void): () => void
   /** Commit the reviewed action only if the revision and the current host interaction still match. */
   apply(event: Event, id: string, input: unknown, revision: number): Promise<ManagementCatalog>
 }

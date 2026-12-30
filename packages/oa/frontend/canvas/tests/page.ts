@@ -1,11 +1,12 @@
 /** The canvas as the shell mounts it, with tabs that hold what a user can lose: typed text, a caret and a scroll position. */
-import { confirm, installStyle, menu, settingSelect, Shortcuts, theme } from '@openatelier/frontend-ui-base'
+import { confirm, installStyle, menu, Shortcuts, theme } from '@openatelier/frontend-ui-base'
 import { createCanvas, mountCanvas, type CanvasController, type CanvasRecord } from '../src/index.ts'
 
 interface Scene {
   controller: CanvasController
   /** What the shell would have stored. */
   saved: CanvasRecord
+  writes: number
   /** The drag notices and disposals the tabs received. */
   notices: string[]
   /** The zooms and the showing and hiding of the tabs, in order. */
@@ -75,7 +76,7 @@ window.openScene = (isMinimapFollowing = false, focus) => {
   const controller = mountCanvas(root, {
     minimapFollows: () => isMinimapFollowing,
     canvas: opened, tiles: [{ kind: 'oa:sample', label: '样品', glyph: 'g-chat', color: 'sky' }], history() { /* No history here. */ }, unfinished: () => [],
-    change(next) { scene.saved = next; controller.sync(next) },
+    change(next) { scene.writes++; scene.saved = next; controller.sync(next) },
     mount(host, record, events) {
       const box = content(record.id)
       host.append(box)
@@ -112,7 +113,7 @@ window.openScene = (isMinimapFollowing = false, focus) => {
   keys.register({ id: 'oa:card.maximize', key: { code: 'Enter', shift: true }, run: () => { controller.command('maximize') } })
   keys.listen()
   const scene: Scene = {
-    controller, saved: opened, notices, shows, layouts,
+    controller, saved: opened, writes: 0, notices, shows, layouts,
     arrive() { for (const show of waiting.splice(0)) show() },
     sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
     maximize(id, isMaximized) {
@@ -149,14 +150,23 @@ window.openCovered = (cover) => {
 
 /** A settings choice above a heading and a number field, neither of which belongs to its menu. */
 window.openChoices = () => {
-  const choice = settingSelect({ value: 'Monaco', onChange() {}, items: ['Monaco', 'Menlo'].map(value => ({ value, label: value })) })
-  choice.field.id = 'choice'
+  const choice = document.createElement('button')
+  choice.id = 'choice'
+  choice.textContent = 'Monaco'
+  choice.onclick = () => {
+    menu({ button: choice, isChoice: true, items: ['Monaco', 'Menlo'].map(label => ({ label, checked: label === 'Monaco', run() {} })) })
+  }
+  choice.onkeydown = (event) => {
+    if (event.key !== 'ArrowDown') return
+    event.preventDefault()
+    choice.click()
+  }
   const heading = document.createElement('h1')
   heading.textContent = '编辑器'
   const other = document.createElement('input')
   other.id = 'other'
   const form = document.createElement('div')
   form.style.cssText = 'position:fixed;inset:0;z-index:100;background:#222;padding:200px 40px'
-  form.append(choice.element, heading, other)
+  form.append(choice, heading, other)
   document.body.append(form)
 }

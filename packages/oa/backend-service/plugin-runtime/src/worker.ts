@@ -17,7 +17,7 @@ function post(line: string, control: boolean) {
 
 // Construct every value passed to plugin code in its own realm. Only JSON strings cross the boundary.
 const attach = runInContext(`
-(post, wake, namespace) => {
+(post, wake, namespace, unpack) => {
   const operations = namespace.default
   const failures = new WeakMap()
   function restore(fields) {
@@ -107,7 +107,7 @@ const attach = runInContext(`
       if (!callback) return
       callbacks.delete(key)
       if (message.error) callback.reject(restore(message.error))
-      else callback.resolve(message.value)
+      else callback.resolve(unpack(message.value, restore))
       return
     }
     if (op === 'cancel') return cancel(key)
@@ -149,10 +149,11 @@ function wake(key: string, ms: number) {
 async function main() {
   for await (const line of lines) {
     if (!receive) {
-      const module = new SourceTextModule(JSON.parse(line).source, { context })
+      const { source, unpack } = JSON.parse(line)
+      const module = new SourceTextModule(source, { context })
       await module.link(() => { throw new Error('External modules are unavailable') })
       await module.evaluate()
-      receive = attach(post, wake, module.namespace)
+      receive = attach(post, wake, module.namespace, runInContext('(' + unpack + ')', context))
     } else void receive(line).catch(() => process.exit(1))
   }
   process.exit(0)

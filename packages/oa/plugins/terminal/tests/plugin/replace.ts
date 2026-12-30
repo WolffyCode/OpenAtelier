@@ -4,13 +4,19 @@ import { chromium, type Page } from 'playwright-core'
 
 const name = '计数界面'
 const manifest = {
-  id: 'oa:user.counter', name, version: '1.0.0', permissions: ['oa:frontend.run', 'oa:terminal.view'],
+  id: 'oa:user.counter', name, version: '1.0.0',
+  permissions: ['oa:frontend.run', 'oa:terminal.view', 'oa:terminal.read', 'oa:terminal.write'],
   frontend: 'frontend.mjs', apis: [], contributes: [{ kind: 'view', id: 'oa:user.counter.view', point: 'oa:terminal.view' }],
 }
 const frontend = `export function activate(context) {
   context.view('oa:user.counter.view', ({ root, model }) => {
     const counter = document.createElement('pre')
-    root.append(counter)
+    const send = document.createElement('button')
+    send.textContent = '查询进程'
+    send.onclick = () => model.commands.text('echo active:$$:\\r')
+    root.append(send, counter)
+    const { info } = model.getSnapshot()
+    model.commands.resize(info?.cols ?? 76, info?.rows ?? 18)
     return model.attach({
       async screen(cols, rows, text) { counter.textContent = text; return true },
       output(text) {
@@ -112,6 +118,31 @@ async function replace(page: Page, address: string) {
   console.log(`Same shell ${pid}, ${ticks.length} consecutive ticks, same chat composer`)
 }
 
+async function toggle(page: Page, label: string, enabled: boolean) {
+  await settings(page)
+  await page.getByRole('switch', { name: label, checked: !enabled }).click()
+  await page.getByRole('switch', { name: label, checked: enabled }).waitFor()
+  await closeSettings(page)
+}
+
+async function userOnly(page: Page) {
+  await install(page)
+  await open(page, '终端')
+  const output = page.locator('[data-oa-plugin="oa:user.counter"] pre').last()
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-oa-plugin="oa:user.counter"] pre')].at(-1)?.textContent?.trim())
+  await page.getByText('查询进程', { exact: true }).last().click()
+  await output.filter({ hasText: /active:\d+:/ }).waitFor()
+  const mark = (await output.textContent())!.match(/active:\d+:/)![0]
+  await toggle(page, name, false)
+  await page.locator('.xterm-rows').filter({ hasText: mark }).waitFor()
+  await toggle(page, name, true)
+  await page.locator('[data-oa-plugin="oa:user.counter"] pre').filter({ hasText: mark }).waitFor()
+  await page.reload()
+  await page.locator('[data-oa-plugin="oa:user.counter"] pre').filter({ hasText: mark }).waitFor()
+  await uninstall(page)
+  await page.locator('.xterm-rows').filter({ hasText: mark }).waitFor()
+}
+
 const address = process.env.TRIAL_URL!
 assert.equal(new URL(address).hostname, '127.0.0.1')
 const browser = await chromium.launch({ headless: true, args: ['--disable-webgl'] })
@@ -119,4 +150,5 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   page.setDefaultTimeout(5000)
   await replace(page, address)
+  await userOnly(page)
 } finally { await browser.close() }

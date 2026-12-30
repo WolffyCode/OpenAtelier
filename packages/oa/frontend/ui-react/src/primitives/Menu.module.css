@@ -1,0 +1,182 @@
+/* Adapted from DeepSeek Harness (MIT), packages/client/ui-primitives/src/client/Menu.module.css. */
+.root {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Below the button, or where there is room: 4px from it, 12px from the edges of the window. */
+.list {
+  --oa-menu-row-height: 26px;
+  --oa-menu-top: max(12px, var(--oa-frame-overlay-top));
+  --oa-menu-below: max(var(--oa-menu-top), calc(anchor(bottom) + 4px));
+  --oa-menu-above: max(12px, calc(anchor(top) + 4px));
+  position: fixed;
+  z-index: 11000;
+  inset: var(--oa-menu-below) 12px 12px max(12px, anchor(left));
+  place-self: start;
+  position-try-fallbacks: --oa-menu-shifted-below, --oa-menu-above, --oa-menu-shifted-above, --oa-menu-beside, --oa-menu-anywhere;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  height: fit-content;
+  min-width: min(200px, 100vw - 24px);
+  max-width: min(360px, 100vw - 24px);
+  max-height: calc(100vh - 12px - var(--oa-menu-top));
+  padding: 5px;
+  border-radius: var(--oa-radius-sm);
+  background: var(--oa-menu-surface-fill);
+  box-shadow: var(--oa-alias-menu-shadow);
+}
+
+.atEnd {
+  --oa-menu-shifted: start;
+  left: 12px;
+  right: max(12px, anchor(right));
+  justify-self: end;
+}
+
+.asWide {
+  min-width: min(anchor-size(width), 100vw - 24px);
+}
+
+.atPoint {
+  --oa-menu-top: 12px;
+  animation: oa-menu-enter 140ms cubic-bezier(.2, 0, 0, 1);
+}
+
+@position-try --oa-menu-shifted-below {
+  left: 12px;
+  right: 12px;
+  justify-self: safe var(--oa-menu-shifted, end);
+}
+
+@position-try --oa-menu-above {
+  top: var(--oa-menu-top);
+  bottom: var(--oa-menu-above);
+  align-self: end;
+}
+
+@position-try --oa-menu-shifted-above {
+  inset: var(--oa-menu-top) 12px var(--oa-menu-above);
+  align-self: end;
+  justify-self: safe var(--oa-menu-shifted, end);
+}
+
+/* Over the button, when neither side of it has the height. */
+@position-try --oa-menu-beside {
+  top: var(--oa-menu-top);
+  align-self: safe start;
+}
+
+@position-try --oa-menu-anywhere {
+  inset: var(--oa-menu-top) 12px 12px;
+  align-self: safe start;
+  justify-self: safe var(--oa-menu-shifted, end);
+}
+
+@keyframes oa-menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes oa-menu-enter {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rows > * {
+  flex: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--oa-menu-row-height);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--oa-radius-xs);
+  outline: 0;
+  background: none;
+  color: var(--oa-alias-menu-label);
+  font: calc(13px + var(--oa-shell-font-delta)) / calc(20px + var(--oa-shell-font-delta)) var(--oa-font-family-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:is(:hover, :focus-visible):not([aria-disabled]) {
+  background: var(--oa-alias-menu-hover);
+  color: var(--oa-alias-label-primary);
+}
+
+.row[aria-disabled] {
+  color: var(--oa-alias-label-caption);
+  cursor: default;
+}
+
+.row[aria-disabled]:focus-visible {
+  background: var(--oa-alias-menu-hover);
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--oa-alias-menu-icon);
+}
+
+.row[aria-disabled] > .icon {
+  opacity: .55;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  flex: none;
+  padding-left: 16px;
+  color: var(--oa-alias-label-caption);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
+}
+
+.check {
+  flex: none;
+  color: var(--oa-alias-label-primary);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  color: var(--oa-alias-label-tertiary);
+  font: 600 calc(11px + var(--oa-shell-font-delta)) / calc(15px + var(--oa-shell-font-delta)) var(--oa-font-family-text);
+}
+
+.separator {
+  height: var(--oa-menu-separator-width);
+  margin: 4px 6px;
+  background: var(--oa-alias-menu-separator);
+}

@@ -1,5 +1,7 @@
 import type { LocalApi, Schema } from '@openatelier/contracts-plugin'
 
+export type TerminalDirectories = { home: string; paths: string[] }
+
 export interface TerminalInfo {
   id: string
   title: string
@@ -98,6 +100,8 @@ function declare<Type extends LocalApi['type']>(
  * A shell that cannot start is not an error. `create` returns it as `failed`.
  */
 export const terminalApis = {
+  directories: declare('subscribe', 'oa:terminal.directories', '订阅最近打开终端的目录', 'read', none,
+    object({ home: text, paths: { type: 'array', items: text } })),
   /** Input {@link TerminalCreateInput}, output {@link TerminalInfo}. An existing ID returns the terminal it already names. */
   create: declare('call', 'oa:terminal.create', '开一个终端，编号已存在时返回原来那个', 'write',
     object({ id: text, cwd: text, shell: text, title: text, cols: integer, rows: integer }), terminalInfo),

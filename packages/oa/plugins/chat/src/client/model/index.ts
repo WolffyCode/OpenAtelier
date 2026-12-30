@@ -3,22 +3,29 @@ import { composer } from './composer/index.ts'
 import { requests } from './requests/index.ts'
 import { initial, session } from './session/index.ts'
 import { timeline } from './timeline/index.ts'
-import type { ChatModel, ChatState, ChatTarget, Draft, PartHandle, PartHost } from './types.ts'
+import type { PluginConnection } from '@openatelier/frontend-plugin-kernel'
+import type { ChatAddress, ChatApi, ChatModel, ChatState, Draft, PartEvents, PartHost } from './types.ts'
 
 export type * from './types.ts'
 export { canSend, canStop } from './composer/index.ts'
+export { selectedProvider } from './choices/index.ts'
 
-export function createChatModel(options: Draft & { target?: ChatTarget } = {}): ChatModel {
+/** @param saved - Resolves once the draft is stored. A model without a tab stores nothing. */
+export function createChatModel(options: Draft & ChatAddress = {}, saved?: () => Promise<void>): ChatModel {
   const listeners = new Set<() => void>()
-  const parts: PartHandle<unknown>[] = []
+  const parts: PartEvents[] = []
   let depth = 0
   let disposed = false
   const connection = session(host('session'), parts, batch)
-  const history = timeline(connection.snapshot)
+  const history = timeline(connection.snapshot, (page, commit) => batch(() => {
+    commit()
+    input.page?.(page)
+  }))
   const approvals = requests(connection.settle)
-  const editor = composer(options, connection.created, connection.settle, connection.sent)
-  const selection = choices(options.provider)
-  let state: ChatState = { session: initial(options.target), timeline: history.initial, requests: approvals.initial,
+  const editor = composer(options, connection.created, connection.settle, connection.sent, connection.edited,
+    connection.missingFolder, saved)
+  const selection = choices(options)
+  let state: ChatState = { session: initial(options.target, options.hostId), timeline: history.initial, requests: approvals.initial,
     composer: editor.initial, choices: selection.initial }
 
   // Listeners must see the entire event, never an agent with the previous turn's requests.
@@ -38,7 +45,7 @@ export function createChatModel(options: Draft & { target?: ChatTarget } = {}): 
   function host<K extends keyof ChatState>(key: K): PartHost<ChatState[K]> {
     return {
       read: () => state,
-      backend: () => connection.backend(),
+      api: () => connection.api(),
       write(change) { batch(() => { state = { ...state, [key]: { ...state[key], ...change } } }) },
     }
   }
@@ -56,6 +63,10 @@ export function createChatModel(options: Draft & { target?: ChatTarget } = {}): 
     commands: { session: connection.commands, timeline: thread.commands, requests: prompts.commands,
       composer: input.commands, choices: picker.commands },
     connect: connection.connect, reconcile: connection.reconcile,
+    receiveProviders(update) {
+      if (state.session.connection === 'oa:ready') batch(() => picker.providers?.(update))
+    },
+    receiveAgent: connection.receive, recheckAgent: connection.recheck,
     reportConnectionFailure: connection.reportConnectionFailure,
     dispose() {
       disposed = true
@@ -63,4 +74,18 @@ export function createChatModel(options: Draft & { target?: ChatTarget } = {}): 
       return connection.dispose()
     },
   }
+}
+
+/** Follow the page's admission state for this model's lifetime, including failed handshakes. */
+export function followConnection(model: ChatModel, api: ChatApi, connection: PluginConnection) {
+  let active: AbortController | undefined
+  return connection.subscribe((online, failure) => {
+    if (online) {
+      active = new AbortController()
+      return model.connect(api, active.signal)
+    }
+    if (active) active.abort(failure)
+    else if (failure) model.reportConnectionFailure(failure)
+    active = undefined
+  })
 }

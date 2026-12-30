@@ -1,210 +1,179 @@
-/** Synthetic local definitions. No ambient file or credential is consulted. */
+/** Only synthetic provider files and login homes are consulted. */
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, linkSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { openDataRoot, prepareHome, readConfiguration, summarize } from '../src/index.ts'
-
-const left = { id: 'example-alpha', family: 'claude', model: 'fixture[1m]' } as const
-const right = { id: 'example-beta', family: 'codex', model: 'fixture-x' } as const
-const alpha = {
-  enabled: true, extends: left.family, label: 'Alpha',
-  env: { ANTHROPIC_AUTH_TOKEN: 'alpha-sentinel', ANTHROPIC_BASE_URL: 'https://alpha.invalid/v1' },
-  models: [{ id: left.model, label: 'First', isDefault: true }, { id: 'extra', label: 'Extra' }],
-  disallowedTools: ['Write', 'Edit'],
-}
-const beta = {
-  enabled: true, extends: right.family, label: 'Beta',
-  env: { OPENAI_API_KEY: 'beta-sentinel', OPENAI_BASE_URL: 'https://beta.invalid' },
-  models: [{ id: right.model, label: 'Second', isDefault: true }],
-}
+import { getLoginEnvironment, readConfiguration, summarize } from '../src/index.ts'
 
 function fixture(t: TestContext) {
-  const root = realpathSync(mkdtempSync('/tmp/oa-provider-config-'))
-  t.after(() => rmSync(root, { recursive: true }))
-  const dataRoot = join(root, 'data')
+  const root = realpathSync(mkdtempSync('/tmp/oa-source-'))
   const workspacePath = join(root, 'project')
-  for (const dir of [dataRoot, workspacePath]) mkdirSync(dir, { mode: 0o700 })
+  const home = join(root, 'home')
+  const dataRoot = join(root, 'data')
   const providerSource = join(root, 'source.json')
-  process.env.OA_DATA_ROOT = dataRoot
-  const input = { workspacePath, executablePath: '/usr/bin', providerSource, providers: [left, right] }
-  function write(providers: object) {
-    writeFileSync(providerSource, JSON.stringify({ agents: { providers } }), { mode: 0o600 })
-  }
-  return { input, write }
+  for (const path of [home, dataRoot, workspacePath]) mkdirSync(path, { mode: 0o700 })
+  const saved = { ...process.env }
+  for (const key of Object.keys(process.env)) delete process.env[key]
+  Object.assign(process.env, { HOME: home, PATH: '/usr/bin:/bin', SHELL: '/bin/zsh', OA_DATA_ROOT: dataRoot })
+  writeFileSync(join(home, '.zshenv'), 'unsetopt GLOBAL_RCS\nexport CODEX_HOME=login-codex\n')
+  t.after(() => {
+    for (const key of Object.keys(process.env)) delete process.env[key]
+    Object.assign(process.env, saved)
+    rmSync(root, { recursive: true })
+  })
+  const input = { workspacePath, providerSource }
+  const key = crypto.randomUUID()
+  const alpha = { enabled: true, extends: 'claude', label: 'First', command: [join(root, 'fake'), '--custom'],
+    env: { ANTHROPIC_AUTH_TOKEN: key, CLAUDE_CONFIG_DIR: 'claude-account' },
+    options: { extraArgs: { name: 'value' } }, params: { other: [1, 2] },
+    models: [{ id: 'one', label: 'One', thinkingOptions: [{ id: 'high', label: 'High' }] }] }
+  const write = (providers: object, file = providerSource) => writeFileSync(file,
+    JSON.stringify({ agents: { providers }, daemon: { appendSystemPrompt: '  hello\n', relay: { enabled: true } } }),
+    { mode: 0o600 })
+  return { home, root, input, key, alpha, write, dataRoot }
 }
 
-test('only selected definitions reach their own overrides and the summary contains no private fields', (t) => {
-  const { input, write } = fixture(t)
-  const definitions = {
-    [left.id]: { ...alpha, additionalModels: [], shownModels: [], order: 1, description: 'private-description' },
-    [right.id]: beta,
-    unselected: { command: ['ignored'], env: { THIRD: 'ignored' } },
-    claude: { enabled: false }, codex: { enabled: false },
-  }
-  write(definitions)
-  const { config, overrides } = readConfiguration(input)
-  assert.deepEqual(overrides, { [left.id]: alpha, [right.id]: beta })
-  assert.deepEqual(summarize(config, 'instance', 'work'), {
-    instanceId: 'instance', status: 'oa:ready', workspace: { id: 'work', cwd: input.workspacePath },
-  })
-  assert.doesNotMatch(JSON.stringify(config), /sentinel|invalid|source\.json|description|Alpha|Beta/u)
-  assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!), ['oa-root.json'])
-  prepareHome(config)
-  assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!, { recursive: true }).sort(), ['home', 'oa-root.json'])
-  assert.deepEqual(readConfiguration({ ...input, providers: [right] }).overrides, { [right.id]: beta })
+test('omission selects enabled Claude and Codex profiles on each launch, without projecting private settings', async (t) => {
+  const { input, key, alpha, write } = fixture(t)
+  const { config } = readConfiguration(input)
+  const second = { extends: 'claude', label: 'Second', models: [] }
+  const third = { extends: 'codex', label: 'Third', options: { service_tier: 'private-tier' } }
+  write({ first: alpha, second, third, codex: { enabled: true }, off: { ...alpha, enabled: false }, other: { extends: 'acp' } })
+  const first = await config.launch()
+  assert.ok(first.environment === await getLoginEnvironment())
+  assert.ok(JSON.stringify(first.agents.providers.first) === JSON.stringify(alpha))
+  assert.deepEqual(Object.keys(first.agents.providers), ['first', 'second', 'third', 'codex'])
+  assert.deepEqual(first.agents.providers.second, second)
+  assert.deepEqual(first.agents.providers.third, third)
+  assert.equal('appendSystemPrompt' in first && first.appendSystemPrompt, '  hello\n')
+  assert.equal('daemon' in first, false)
+  const publicData = JSON.stringify([config, summarize('server', { id: 'workspace', cwd: input.workspacePath })])
+  assert.ok(!publicData.includes(key) && !publicData.includes(input.providerSource))
+  const { config: selected } = readConfiguration({ ...input, providers: [
+    { id: 'first', family: 'claude', model: 'different' }, { id: 'second', family: 'claude' },
+  ] })
+  assert.deepEqual(Object.keys((await selected.launch()).agents.providers), ['first', 'second'])
+  write({ third })
+  assert.deepEqual(Object.keys((await config.launch()).agents.providers), ['third'])
+  await assert.rejects(selected.launch(), { code: 'oa:error.invalid' })
 })
 
-test('missing, ambiguous, inactive or unsafe selections fail without echoing source material', (t) => {
-  const { input, write } = fixture(t)
+test('a new login uses both built-ins until its default source appears on a later launch', async (t) => {
+  const { input, home, write, dataRoot } = fixture(t)
+  const directory = join(home, '.paseo')
+  const source = join(directory, 'config.json')
+  const { config } = readConfiguration({ workspacePath: input.workspacePath })
+  const first = await config.launch()
+  const both = { claude: { enabled: true }, codex: { enabled: true } }
+  assert.deepEqual(first.agents.providers, both)
+  assert.ok(!('providerSource' in first))
+  assert.equal(existsSync(directory), false)
+  mkdirSync(directory)
+  assert.deepEqual((await config.launch()).agents.providers, both)
+  mkdirSync(join(dataRoot, 'paseo'), { mode: 0o700 })
+  writeFileSync(join(dataRoot, 'paseo.lock'), JSON.stringify({ login: { HOME: home } }), { mode: 0o600 })
+  write(both, join(dataRoot, 'paseo/config.json'))
+  const protectedPaths = await config.readProtection(input.workspacePath)
+  assert.ok(protectedPaths.directories.includes(directory))
+  assert.ok(protectedPaths.directories.includes(join(home, '.claude')))
+  assert.ok(protectedPaths.directories.includes(join(home, '.codex')))
+  write({ claude: { enabled: true }, codex: { enabled: false } }, source)
+  assert.deepEqual(await config.readProtection(input.workspacePath), protectedPaths)
+  const next = await config.launch(true)
+  assert.deepEqual(next.agents.providers, { claude: { enabled: true } })
+  assert.ok('providerSource' in next && next.providerSource === source)
+  write({}, source)
+  assert.deepEqual((await config.launch()).agents.providers, {})
+})
+
+test('only a missing implicit source permits the default pair', async (t) => {
+  const { input, home, write, root } = fixture(t)
+  const { workspacePath } = input
+  const path = join(home, '.paseo/config.json')
+  const { config } = readConfiguration({ workspacePath })
+  const missing = { code: 'oa:error.invalid', message: '找不到提供方来源文件。' }
+  await assert.rejects(readConfiguration({ workspacePath, providerSource: path }).config.launch(), missing)
+  await assert.rejects(readConfiguration({ workspacePath, providers: [{ id: 'profile', family: 'claude' }] }).config.launch(), missing)
+  const one = readConfiguration({ workspacePath, providers: [{ id: 'codex', family: 'codex' }] })
+  assert.deepEqual((await one.config.launch()).agents.providers, { codex: { enabled: true } })
+  mkdirSync(join(home, '.paseo'))
+  symlinkSync(join(root, 'absent'), path)
+  await assert.rejects(config.launch(), missing)
+  rmSync(path)
+  writeFileSync(path, '{', { mode: 0o600 })
+  await assert.rejects(config.launch(), { code: 'oa:error.invalid', message: '提供方来源文件格式错误或所选提供方不可用。' })
+  write({ claude: { enabled: true } }, path)
+  chmodSync(path, 0o666)
+  await assert.rejects(config.launch(), { code: 'oa:error.forbidden', message: '提供方来源文件权限不安全或无法读取。' })
+})
+
+test('malformed, ambiguous, mismatched and untrusted sources fail without quoting private data', async (t) => {
+  const { input, key, alpha, write } = fixture(t)
   const invalid = (error: unknown) => {
-    assert.ok(error instanceof Error && 'code' in error && error.code === 'oa:error.invalid')
-    assert.doesNotMatch(String(error) + JSON.stringify(error), /sentinel|source\.json|invalid\/|Alpha|Beta/u)
+    assert.ok(error instanceof Error && !String(error).includes(key) && !JSON.stringify(error).includes(key))
     return true
   }
-  for (const patch of [
-    { enabled: false }, { extends: 'codex' }, { extends: 'unknown' }, { label: 'beta' },
-    { models: [] }, { models: [alpha.models[1]] }, { models: beta.models },
-    { models: [alpha.models[0], alpha.models[0]] }, { models: [...alpha.models, { ...beta.models[0], isDefault: true }] },
-    { shownModels: ['extra'] }, { additionalModels: beta.models }, { command: ['ignored'] }, { params: {} },
-    { options: {} }, { disallowedTools: [''] }, { env: beta.env }, { env: { ...alpha.env, ...beta.env } },
-    { env: { ...alpha.env, ANTHROPIC_AUTH_TOKEN: 'sentinel\n' } },
-    { env: { ...alpha.env, ANTHROPIC_AUTH_TOKEN: '' } },
-    ...['http://alpha.invalid', 'https://user@alpha.invalid', 'https://alpha.invalid/?x', 'https://alpha.invalid/#x']
-      .map(url => ({ env: { ...alpha.env, ANTHROPIC_BASE_URL: url } })),
-  ]) {
-    write({ [left.id]: { ...alpha, ...patch }, [right.id]: beta })
-    assert.throws(() => readConfiguration(input), invalid)
+  const { config } = readConfiguration(input)
+  await assert.rejects(config.launch(), invalid)
+  for (const body of ['{"agents":{},"agents":{"providers":{}}}', '{"' + key + '":', '{"agents":null}']) {
+    writeFileSync(input.providerSource, body, { mode: 0o600 })
+    await assert.rejects(config.launch(), invalid)
   }
-  write({ [right.id]: beta })
-  assert.throws(() => readConfiguration(input), invalid)
-  write({ [right.id]: beta, [left.id]: alpha, [left.id.toUpperCase()]: alpha })
-  assert.throws(() => readConfiguration(input), invalid)
-  write({ [right.id]: beta, [left.id]: alpha })
-  assert.throws(() => readConfiguration({ ...input, providerSource: undefined }), invalid)
-  assert.throws(() => readConfiguration({ ...input, providers: [{ ...left, id: left.family }] }), invalid)
-  writeFileSync(input.providerSource, '{"agents":{},"agents":' + JSON.stringify({
-    providers: { [right.id]: beta, [left.id]: alpha },
-  }) + '}')
-  assert.throws(() => readConfiguration(input), invalid)
-  writeFileSync(input.providerSource, '{"sentinel":')
-  assert.throws(() => readConfiguration(input), invalid)
-})
-
-test('the source must be an explicit trusted file outside the runtime and workspace', (t) => {
-  const { input, write } = fixture(t)
-  write({ [left.id]: alpha, [right.id]: beta })
+  write({ first: alpha, First: alpha })
+  await assert.rejects(config.launch(), invalid)
+  write({ first: alpha })
+  const selected = readConfiguration({ ...input, providers: [{ id: 'first', family: 'codex' }] })
+  await assert.rejects(selected.config.launch(), invalid)
   const link = input.providerSource + '.link'
   symlinkSync(input.providerSource, link)
-  for (const providerSource of [link, 'relative', join(process.env.OA_DATA_ROOT!, 'missing'), input.workspacePath]) {
-    assert.throws(() => readConfiguration({ ...input, providerSource }))
+  await assert.rejects(readConfiguration({ ...input, providerSource: link }).config.launch(), invalid)
+  for (const dir of [config.dataRoot, config.workspacePath]) {
+    const file = join(dir, 'settings')
+    write({ first: alpha }, file)
+    await assert.rejects(readConfiguration({ ...input, providerSource: file }).config.launch(), invalid)
   }
   chmodSync(input.providerSource, 0o666)
-  assert.throws(() => readConfiguration(input), { code: 'oa:error.forbidden' })
+  await assert.rejects(config.launch(), { code: 'oa:error.forbidden' })
+  chmodSync(input.providerSource, 0o600)
+  linkSync(input.providerSource, input.providerSource + '.other')
+  await assert.rejects(config.launch(), { code: 'oa:error.forbidden' })
 })
 
-test('a derived Codex launch never provisions a home in a personal profile or through a linked root', (t) => {
-  const { input, write } = fixture(t)
-  write({ [right.id]: beta })
-  const profile = join(process.env.OA_DATA_ROOT!, '.codex')
-  const link = join(process.env.OA_DATA_ROOT!, 'linked')
-  mkdirSync(profile, { mode: 0o700 })
-  symlinkSync(profile, link)
-  for (const dataRoot of [profile, link + '/']) {
-    process.env.OA_DATA_ROOT = dataRoot
-    assert.throws(() => readConfiguration({ ...input, providers: [right] }), { code: 'oa:error.forbidden' })
+test('the configuration folders of every provider are kept, also of those that do not run, without anything else of them', async (t) => {
+  const { input, alpha, write } = fixture(t)
+  const key = crypto.randomUUID()
+  write({
+    alpha, codex: { env: { CODEX_HOME: '/shared', OPENAI_API_KEY: key } },
+    off: { enabled: false, extends: 'codex', env: { HOME: '/off', OPENAI_API_KEY: key } },
+    other: { extends: 'claude', env: { CLAUDE_CONFIG_DIR: '/other', CODEX_HOME: 7 } }, foreign: { extends: 'acp', env: { HOME: '/foreign' } },
+  })
+  const settings = await readConfiguration(input).config.launch()
+  assert.ok('accounts' in settings)
+  const { accounts, agents } = settings
+  assert.ok(!('off' in agents.providers))
+  assert.deepEqual(accounts.slice(1), [
+    { CODEX_HOME: '/shared' }, { HOME: '/off', CODEX_HOME: '/shared' }, { CLAUDE_CONFIG_DIR: '/other' },
+  ])
+})
+
+test('file protection follows the running daemon, the current login and both source files', async (t) => {
+  const { input, root, dataRoot, alpha, write } = fixture(t)
+  const { config } = readConfiguration(input)
+  const old = join(root, 'previous.json')
+  mkdirSync(join(dataRoot, 'paseo'), { mode: 0o700 })
+  writeFileSync(join(dataRoot, 'paseo.lock'), JSON.stringify({
+    login: { HOME: root, CODEX_HOME: 'old-codex', source: old, accounts: [{ CODEX_HOME: 'stopped' }, { CLAUDE_CONFIG_DIR: 'unused' }] },
+  }), { mode: 0o600 })
+  write({ first: alpha, second: { extends: 'codex', env: { CODEX_HOME: 'moved' } },
+    third: { extends: 'codex' }, off: { enabled: false, extends: 'codex', env: { CODEX_HOME: 'off' } } },
+  join(dataRoot, 'paseo/config.json'))
+  const paths = await config.readProtection(input.workspacePath)
+  for (const path of Object.values(paths).flat()) assert.ok(isAbsolute(path))
+  for (const name of ['login-codex', 'old-codex', 'moved', 'claude-account', 'stopped', 'unused']) {
+    assert.ok(paths.directories.includes(join(input.workspacePath, name)))
   }
-  assert.deepEqual(readdirSync(profile), [])
-})
-
-test('an occupied runtime cannot be used to provision a Codex profile', (t) => {
-  const { input, write } = fixture(t)
-  write({ [right.id]: beta })
-  openDataRoot()
-  writeFileSync(join(process.env.OA_DATA_ROOT!, 'paseo.lock'), 'occupied')
-  assert.deepEqual(readConfiguration({ ...input, providers: [right] }).config.providers, [right])
-  assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!).sort(), ['oa-root.json', 'paseo.lock'])
-})
-
-test('caller directory identities and missing profile leaves are checked before home creation', (t) => {
-  const { input, write } = fixture(t)
-  write({ [right.id]: beta })
-  const root = realpathSync(join(process.env.OA_DATA_ROOT!, '..'))
-  const alias = join(root, 'alias')
-  symlinkSync(process.env.OA_DATA_ROOT!, alias)
-  const selected = { ...input, providers: [right] }
-  const { HOME, CODEX_HOME } = process.env
-  try {
-    for (const [home, profile] of [
-      [alias + '/', ''], [join(alias, 'home') + '/', ''], [root, alias + '/home/.codex/'],
-      [root, alias + '/home/.CODEX'], [root, alias + '/home/more/missing'], [root, root + '/'],
-    ] as const) {
-      process.env.HOME = home
-      process.env.CODEX_HOME = profile
-      assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-      assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!), [])
-    }
-    const dangling = join(root, 'dangling')
-    symlinkSync(join(process.env.OA_DATA_ROOT!, 'home'), dangling)
-    process.env.HOME = dangling + '/'
-    delete process.env.CODEX_HOME
-    assert.throws(() => readConfiguration(selected))
-    assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!), [])
-    process.env.HOME = root
-    openDataRoot()
-    const home = join(process.env.OA_DATA_ROOT!, 'home')
-    mkdirSync(home, { mode: 0o700 })
-    const redirected = join(root, 'redirect')
-    symlinkSync(home, redirected)
-    process.env.HOME = redirected + '/'
-    delete process.env.CODEX_HOME
-    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-    process.env.HOME = root
-    process.env.CODEX_HOME = join(redirected, '.codex') + '/'
-    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-    assert.deepEqual(readdirSync(home), [])
-    const profile = join(root, 'custom-profile')
-    const child = join(profile, 'nested')
-    mkdirSync(child, { recursive: true, mode: 0o700 })
-    process.env.CODEX_HOME = profile + '/'
-    process.env.OA_DATA_ROOT = child
-    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-    process.env.OA_DATA_ROOT = join(root, 'data')
-    assert.deepEqual(readdirSync(child), [])
-    process.env.CODEX_HOME = join(root, 'data-other')
-    const { config } = readConfiguration(selected)
-    assert.equal(config.environment.HOME, home)
-    prepareHome(config)
-    const upper = join(root, '.CODEX')
-    mkdirSync(upper, { mode: 0o700 })
-    const nested = join(upper, 'private')
-    mkdirSync(nested, { mode: 0o700 })
-    process.env.OA_DATA_ROOT = nested
-    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-    process.env.OA_DATA_ROOT = join(root, 'data')
-    assert.deepEqual(readdirSync(nested), [])
-    if (existsSync(join(root, 'DATA'))) {
-      process.env.CODEX_HOME = join(root, 'DATA', 'HOME', '.CODEX') + '/'
-      assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-    }
-    process.env.HOME = redirected
-    delete process.env.CODEX_HOME
-    symlinkSync(profile, join(home, '.codex'))
-    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
-  } finally {
-    if (HOME === undefined) delete process.env.HOME
-    else process.env.HOME = HOME
-    if (CODEX_HOME === undefined) delete process.env.CODEX_HOME
-    else process.env.CODEX_HOME = CODEX_HOME
-  }
-})
-
-test('a stale private daemon record prevents any profile creation', (t) => {
-  const { input, write } = fixture(t)
-  write({ [right.id]: beta })
-  openDataRoot()
-  mkdirSync(join(process.env.OA_DATA_ROOT!, 'paseo'), { mode: 0o700 })
-  writeFileSync(join(process.env.OA_DATA_ROOT!, 'paseo', 'paseo.pid'), 'occupied')
-  assert.deepEqual(readConfiguration({ ...input, providers: [right] }).config.providers, [right])
-  assert.deepEqual(readdirSync(process.env.OA_DATA_ROOT!).sort(), ['oa-root.json', 'paseo'])
+  assert.deepEqual(paths.files.sort(), [old, input.providerSource].sort())
+  assert.deepEqual(paths.pictures.sort(), ['moved', 'old-codex'].map(name => join(input.workspacePath, name, 'generated_images')))
+  rmSync(join(dataRoot, 'paseo/config.json'))
+  await assert.rejects(config.readProtection(root), { code: 'oa:error.forbidden' })
 })

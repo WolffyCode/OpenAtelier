@@ -74,7 +74,7 @@ test('only an exact reviewed digest and complete grant set can activate a fronte
   assert.equal(reopened.catalog(true).plugins.find(item => item.manifest.id === id)?.state, 'available')
 })
 
-test('built-ins are trusted only from assembly and official enablement survives restart', async (t) => {
+test('built-ins are trusted only from assembly and stay on whatever is asked', async (t) => {
   const { stage, start, root } = fixture(t)
   const { path } = stage('fake', { id: core })
   stage('broken', { permissions: [points.chatModel] })
@@ -87,18 +87,35 @@ test('built-ins are trusted only from assembly and official enablement survives 
   assert.equal(broken.error, '未知授权：' + points.chatModel)
   const approval = { id: broken.manifest.id, digest: broken.digest, grants: [points.chatModel] }
   await assert.rejects(service.manage(apiIds.install, approval), denied)
-  for (const action of [apiIds.install, apiIds.disable, apiIds.uninstall, apiIds.priority]) {
-    await assert.rejects(service.manage(action, { id: core }), denied)
+  const before = service.catalog()
+  for (const id of [core, chat.id]) {
+    for (const action of [apiIds.install, apiIds.enable, apiIds.disable, apiIds.uninstall, apiIds.priority]) {
+      await assert.rejects(service.manage(action, { id }), { ...denied, message: /一直开着，不能停用或卸载/ })
+    }
   }
-  await assert.rejects(service.manage(apiIds.uninstall, { id: chat.id }), denied)
-  await service.manage(apiIds.disable, { id: chat.id })
-  assert.equal(service.catalog().plugins[1]?.state, 'disabled')
-  await service.close()
-  const resumed = await start()
-  assert.equal(resumed.catalog().plugins[1]?.enabled, false)
-  await resumed.manage(apiIds.enable, { id: chat.id })
-  assert.equal(resumed.catalog().plugins[1]?.state, 'active')
-  await assert.rejects(resumed.manage(apiIds.prefer, { slot: points.chatModel, id: chat.id }), denied)
+  assert.deepEqual(service.catalog(), before)
+  await assert.rejects(service.manage(apiIds.prefer, { slot: points.chatModel, id: chat.id }), denied)
+})
+
+test('an official plugin that an earlier version had switched off runs again, and the rest of that record is kept', async (t) => {
+  const { stage, start, root } = fixture(t)
+  const registry = join(root, 'oa-plugins-v1.json')
+  stage('demo', { permissions: [points.chatView], contributes: [{ id: id + '.show', kind: 'view', point: points.chatView, text: 'demo' }] })
+  const first = await start()
+  const { digest } = first.catalog(true).plugins.find(entry => entry.manifest.id === id)!
+  await first.manage(apiIds.install, { id, digest, grants: [points.chatView] })
+  await first.manage(apiIds.enable, { id })
+  await first.manage(apiIds.prefer, { slot: points.chatView, id })
+  await first.close()
+  writeFileSync(registry, JSON.stringify({ ...JSON.parse(readFileSync(registry, 'utf8')), disabled: [chat.id] }))
+  const service = await start()
+  const { plugins, preferences } = service.catalog()
+  assert.deepEqual(plugins.map(entry => [entry.manifest.id, entry.state]), [[core, 'active'], [chat.id, 'active'], [id, 'active']])
+  assert.deepEqual(preferences, { [points.chatView]: id })
+  await service.manage(apiIds.prefer, { slot: points.chatView, id: chat.id })
+  await service.manage(apiIds.disable, { id })
+  assert.deepEqual(service.catalog().preferences, { [points.chatView]: chat.id })
+  assert.equal(Object.hasOwn(JSON.parse(readFileSync(registry, 'utf8')), 'disabled'), false)
 })
 
 test('a contribution needs the declared public API permission before installation', async (t) => {

@@ -17,8 +17,8 @@ test('native argument positions and payloads are not narrowed to the old chat UI
   assert.equal(query[0]?.search, 'project')
   assert.deepEqual(rows, [])
   assert.deepEqual(event.value.agentIds, ['a', 'b'])
-  assert.equal(Object.values(capabilities).filter(row => row.kind === 'pass').length, 9)
-  assert.equal(Object.values(capabilities).filter(row => row.kind === 'watch').length, 1)
+  assert.equal(Object.values(capabilities).filter(row => row.kind === 'pass').length, 22)
+  assert.equal(Object.values(capabilities).filter(row => row.kind === 'watch').length, 4)
 })
 
 test('errors retain native names, fields and nested causes across JSON', () => {

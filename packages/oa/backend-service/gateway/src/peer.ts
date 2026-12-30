@@ -1,11 +1,12 @@
 /** One authenticated socket owns its request IDs, cancellation signal and observations. */
 import { WebSocket } from 'ws'
 import {
-  BackendError, parseClientFrame, remoteError, pluginRequest,
+  BackendError, encode, parseClientFrame, remoteError, pluginRequest,
   type PluginReply, type PluginRequest, type RemoteError, type ServerFrame,
 } from '@openatelier/contracts-backend'
 import { apiWire, type Json } from '@openatelier/contracts-plugin'
 import { pluginPeer } from './plugin-peer.ts'
+import type { Session } from './sessions.ts'
 import type { PluginService } from './plugins.ts'
 import type { Access } from './access.ts'
 
@@ -19,7 +20,7 @@ interface Stream {
   ack?(): void
 }
 
-export function servePeer(ws: WebSocket, access: Access, expires: number, plugins?: PluginService) {
+export function servePeer(ws: WebSocket, access: Access, session: Session, plugins?: PluginService) {
   const lifetime = new AbortController()
   const channel = pluginPeer(plugins, emit, lifetime.signal)
   const ids = new Set<string>()
@@ -27,13 +28,13 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
   const releasing = new Set<Promise<void>>()
   let ready = false
   const hello = setTimeout(() => disconnect(1002), 10_000)
-  const expiry = setTimeout(() => disconnect(1008), Math.max(0, expires - Date.now()))
+  let leave: (() => void) | undefined
 
   function disconnect(code?: number) {
     if (lifetime.signal.aborted) return
     lifetime.abort()
     clearTimeout(hello)
-    clearTimeout(expiry)
+    leave?.()
     for (const id of streams.keys()) finish(id)
     if (code) ws.close(code)
     else ws.terminate()
@@ -41,7 +42,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
 
   function emit(frame: ServerFrame | PluginReply) {
     if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return
-    const text = JSON.stringify(frame)
+    const text = encode(frame)
     const buffered = Buffer.byteLength(text) + ws.bufferedAmount
     if (buffered > 64 * 1024 * 1024) {
       disconnect()
@@ -81,15 +82,15 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
       }
       const revoke = async () => finish(subscriptionId, remoteError(new BackendError('oa:error.forbidden')))
       const port = pluginId && plugins
-        ? plugins.connect(method, args, pluginId, signal, out, revoke)
-        : access.dispatch(method, 'duplex', args, out)
+        ? plugins.connect(lifetime.signal, method, args, pluginId, signal, out, revoke)
+        : access.dispatch(lifetime.signal, method, 'duplex', args, out)
       stream.release = () => port.closed()
       stream.receive = value => port.receive(value)
       if (!signal.aborted) emit({ type: 'oa:stream.opened', subscriptionId })
       return
     }
-    const subscription = plugins && (pluginId || !kind) ? plugins.subscribe(method, args, pluginId)
-      : access.dispatch(method, 'subscribe', args)
+    const subscription = plugins && (pluginId || !kind) ? plugins.subscribe(lifetime.signal, method, args, pluginId)
+      : access.dispatch(lifetime.signal, method, 'subscribe', args)
     stream.ack = subscription.ack
     stream.release = () => subscription.release()
     for await (const item of subscription) {
@@ -111,7 +112,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
   async function dispatch(frame: Call | PluginRequest, id: string) {
     try {
       if (frame.type !== 'oa:call') return await channel.receive(frame)
-      const value = await access.dispatch(frame.method, 'call', frame.args)
+      const value = await access.dispatch(lifetime.signal, frame.method, 'call', frame.args)
       emit({ type: 'oa:result', requestId: id, ok: true, value })
     } catch (reason) {
       const error = remoteError(reason)
@@ -135,6 +136,8 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
     if (frame.type === 'oa:hello') {
       if (ready) return disconnect(1002)
       clearTimeout(hello)
+      leave = session.connect()
+      if (!leave) return disconnect(1008)
       ready = true
       return emit(frame)
     }
@@ -156,7 +159,6 @@ export function servePeer(ws: WebSocket, access: Access, expires: number, plugin
   ws.on('close', () => disconnect())
   ws.on('message', (data, binary) => {
     if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return
-    if (Date.now() >= expires) return disconnect(1008)
     if (binary) return disconnect(1002)
     try { receive(JSON.parse(data.toString())) } catch (error) { disconnect(1002) }
   })

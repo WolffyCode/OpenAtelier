@@ -38,15 +38,22 @@ export function rasterFont(cell: ReturnType<typeof measure>, scale: number) {
   return { fontFamily, fontSize, lineHeight }
 }
 
+function rendering(terminal: Terminal) {
+  return (terminal as Terminal & {
+    _core: {
+      _charSizeService: { width: number; onCharSizeChange(listener: () => void): { dispose(): void } }
+      _renderService: {
+        handleCharSizeChanged(): void
+        dimensions: { css: { cell: { width: number; height: number } } }
+      }
+    }
+  })._core
+}
+
 /** @param terminal - Both renderers and xterm mouse reporting must use the same integral advance. */
 export function alignColumns(terminal: Terminal, advance: () => number) {
   // xterm 6.0 rounds WebGL down to a device pixel but leaves DOM advances fractional.
-  const { _charSizeService: glyph, _renderService: renderer } = (terminal as Terminal & {
-    _core: {
-      _charSizeService: { width: number; onCharSizeChange(listener: () => void): { dispose(): void } }
-      _renderService: { handleCharSizeChanged(): void }
-    }
-  })._core
+  const { _charSizeService: glyph, _renderService: renderer } = rendering(terminal)
   function align() {
     glyph.width = Math.max(1, Math.round(advance() * devicePixelRatio)) / devicePixelRatio
     renderer.handleCharSizeChanged()
@@ -58,9 +65,12 @@ export function alignColumns(terminal: Terminal, advance: () => number) {
 /** @param terminal - Open terminal. @param cell - Unscaled logical cell to retain after device-pixel rounding. */
 export function fitRaster(terminal: Terminal, cell: ReturnType<typeof measure>) {
   const root = terminal.element!
-  const grid = root.querySelector<HTMLElement>('.xterm-screen')!
-  const x = cell.width * terminal.cols / grid.offsetWidth
-  const y = cell.height * terminal.rows / grid.offsetHeight
+  // When clipped out of view, xterm can accept new rows and columns before its renderer resizes.
+  // Only a cell of the current renderer describes the pixels we are scaling.
+  const { width, height } = rendering(terminal)._renderService.dimensions.css.cell
+  if (!width || !height) return
+  const x = cell.width / width
+  const y = cell.height / height
   root.style.transformOrigin = 'top left'
   root.style.width = `${100 / x}%`
   root.style.transform = `scale(${x}, ${y})`

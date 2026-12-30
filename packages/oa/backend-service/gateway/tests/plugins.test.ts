@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { methods } from '@openatelier/contracts-backend'
 import { apiIds, apiWire, parseCatalog, type PluginManifest } from '@openatelier/contracts-plugin'
-import { fake, setup } from './fixture.ts'
+import { fake, setup, noGrant } from './fixture.ts'
 import { Access } from '../src/access.ts'
 import { pluginService } from '../src/plugins.ts'
 
@@ -150,10 +151,10 @@ test('revocation releases the caller subscription before its plugin process star
   }, 'export default {}')
   const events: string[] = []
   const changes = 'oa:sample.changes'
-  const access = new Access(fake().backend, [{
+  const access = new Access(() => fake().backend, [{
     kind: 'feed', api: { ...action(changes), type: 'subscribe', permission: 'oa:agents.read' },
     handle: () => ({ getSnapshot: () => 42, subscribe: () => () => { events.push('released') } }),
-  }])
+  }], noGrant)
   const service = await pluginService(root, [], access, async ({ service }) => ({
     invoke: async () => assert.fail('unexpected invocation'),
     subscribe: () => service.subscribe(changes, {}),
@@ -161,7 +162,7 @@ test('revocation releases the caller subscription before its plugin process star
   }))
   t.after(() => service.close())
   await install(listener)
-  const stream = service.subscribe(watch, [{}])
+  const stream = service.subscribe(new AbortController().signal, watch, [{}])
   assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: 42, done: false })
   assert.deepEqual(events, [])
   await invoke(apiIds.disable, { id: listener })
@@ -261,9 +262,9 @@ test('the live table grants a new capability, and missing permissions and APIs r
   const absent = stage('absent', { backend: undefined, permissions: ['oa:chat.new', permission], contributes: [
     { kind: 'action', id: 'oa:user.absent.read', point: 'oa:chat.new', api: 'oa:sample.missing' },
   ] }, '')
-  const access = new Access(fake().backend, [{
+  const access = new Access(() => fake().backend, [{
     kind: 'own', api: { ...action(api), type: 'call', permission }, handle: () => 41,
-  }])
+  }], noGrant)
   const service = await pluginService(root, [], access, async () => assert.fail('no process'))
   t.after(() => service.close())
   const available = service.settingsCatalog().plugins
@@ -275,9 +276,9 @@ test('the live table grants a new capability, and missing permissions and APIs r
     await assert.rejects(install(name), { code: 'oa:error.forbidden', message: reason })
   }
   await install(id)
-  assert.equal(await service.invoke(api, {}, id), 41)
+  assert.equal(await service.invoke(new AbortController().signal, api, {}, id), 41)
   await invoke(apiIds.disable, { id })
-  await assert.rejects(service.invoke(api, {}, id), { code: 'oa:error.forbidden' })
+  await assert.rejects(service.invoke(new AbortController().signal, api, {}, id), { code: 'oa:error.forbidden' })
 })
 
 test('web plugins read feed, store and a dependency over the same stream protocol', async (t) => {
@@ -352,4 +353,29 @@ test('an authenticated command can finish with 32 other sockets still open', asy
     })))
     assert.deepEqual(await invoke(apiIds.history, []), f.history)
   } finally { for (const peer of peers) peer.destroy() }
+})
+
+test('用户替换的对话界面也能核对回执，缺少读对话权限的插件不能查', async (t) => {
+  const { root, stage, install } = fixture(t)
+  const permissions = ['oa:agents.read']
+  const reader = stage('reader', { backend: undefined, permissions }, '')
+  const blocked = stage('blocked', { backend: undefined, permissions: ['oa:app.read'] }, '')
+  const official = { id: 'oa:chat', name: '对话', version: '1', permissions, apis: [], contributes: [] }
+  const f = await setup(t, root, [], [official])
+  let calls = 0
+  f.backend[methods.watchCreation] = () => ({
+    async *[Symbol.asyncIterator]() { calls++; yield { kind: 'snapshot', value: null } },
+    async release() {},
+  })
+  await install(reader)
+  await install(blocked)
+  const { plugins } = await f.connect()
+  const request = { kind: 'agent', idempotencyKey: 'key' }
+  const first = (caller: string, input = request) =>
+    plugins.subscribe(methods.watchCreation, [input], caller)[Symbol.asyncIterator]().next()
+  await assert.rejects(first(blocked), { code: 'oa:error.forbidden' })
+  await assert.rejects(first(reader, { ...request, kind: 'other' }), { code: 'oa:error.invalid' })
+  assert.equal(calls, 0)
+  for (const caller of [reader, official.id]) assert.deepEqual((await first(caller)).value, { kind: 'snapshot', value: null })
+  assert.equal(calls, 2)
 })

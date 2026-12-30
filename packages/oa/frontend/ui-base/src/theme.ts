@@ -3,6 +3,12 @@ export const theme = `
 :root {
   --oa-alias-label-on-color: rgb(255,255,255);
   --oa-focus-ring-width: 2px;
+  --oa-ease-in-out: cubic-bezier(.4,0,.2,1);
+  --oa-shell-font-size: 13px;
+  --oa-shell-font-delta: calc(var(--oa-shell-font-size) - 13px);
+  --oa-radius-sm: 8px;
+  --oa-radius-xs: 4px;
+  --oa-frame-overlay-top: 20px;
   --oa-font-family-keys: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --oa-border-tooltip: var(--oa-alias-tooltip-border);
   --oa-window-close: #ff5f57;

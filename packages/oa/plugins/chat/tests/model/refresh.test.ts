@@ -30,7 +30,7 @@ async function scenario(action: 'approve' | 'cancel') {
   const model = createChatModel({ target })
   const state = model.getSnapshot
   const life = new AbortController()
-  await model.connect(f.backend, life.signal)
+  await model.connect(f.api, life.signal)
   f.feeds[0]!.snapshot(current)
   await flush()
   const act = () => action === 'approve' ? model.commands.requests.respond(request.id, decision) : model.commands.composer.stop()
@@ -127,7 +127,7 @@ for (const action of ['approve', 'cancel'] as const) {
       const pending = f.act()
       if (ended) f.life.abort(disconnected)
       const fresh = fixture({ [methods.get]: async () => ({ agent: current, project: null }) })
-      await f.model.connect(fresh.backend)
+      await f.model.connect(fresh.api)
       fresh.feeds[0]!.snapshot(current)
       await flush()
       f.receipt.reject(new BackendError('oa:error.rejected'))
@@ -167,4 +167,62 @@ test('a successful permission receipt cannot overwrite a replacement request aft
   assert.equal(f.state().requests.result, null)
   assert.equal(f.state().requests.pending[0]?.id, 'second')
   assert.equal(Boolean(f.state().requests.submitting.second), false)
+})
+
+test('a recheck that fails during a send reconnects by itself after the send, which goes out once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const receipt = Promise.withResolvers<void>()
+  const sends: unknown[] = []
+  let failing = false
+  const f = fixture({
+    [methods.get]: async () => {
+      if (failing) throw new BackendError('oa:error.timeout')
+      return { agent, project: null }
+    },
+    [methods.send]: async (...args) => {
+      sends.push(args)
+      await receipt.promise
+      return { messageId: args[2]!.messageId, deliveryStatus: 'queued', guidance: '' }
+    },
+  })
+  const model = createChatModel({ target, text: 'once' })
+  t.after(model.dispose)
+  await model.connect(f.api)
+  f.feeds[0]!.snapshot()
+  await flush()
+  const sending = model.commands.composer.send()
+  failing = true
+  await model.recheckAgent()
+  failing = false
+  const state = () => model.getSnapshot()
+  assert.deepEqual([state().session.connection, state().composer.sending], ['oa:offline', true])
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(30_000)
+    await flush()
+  }
+  assert.equal(state().session.connection, 'oa:offline')
+  receipt.resolve()
+  await sending
+  t.mock.timers.tick(30_000)
+  await flush()
+  assert.equal(state().session.connection, 'oa:ready')
+  assert.equal(sends.length, 1)
+  assert.equal(state().composer.text, '')
+})
+
+test('a recheck answered after the connection was replaced is not taken', async (t) => {
+  const late = Promise.withResolvers<{ agent: AgentSnapshotPayload; project: null }>()
+  let reads = 0
+  const first = fixture({ [methods.get]: async () => reads++ ? late.promise : { agent, project: null } })
+  const model = createChatModel({ target })
+  t.after(model.dispose)
+  await model.connect(first.api)
+  const recheck = model.recheckAgent()
+  const second = fixture()
+  await model.connect(second.api)
+  const kept = model.getSnapshot().session.agent
+  const later = '2027-01-01T00:00:00Z'
+  late.resolve({ agent: { ...agent, archivedAt: later, updatedAt: later }, project: null })
+  await recheck
+  assert.equal(model.getSnapshot().session.agent, kept)
 })

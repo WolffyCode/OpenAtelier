@@ -30,7 +30,7 @@ interface Events {
 
 function identity(tab: TabRecord) {
   const ref = tab.target
-  return ref ? JSON.stringify([ref.instanceId,ref.workspaceId,ref.agentId]) : tab.id
+  return ref ? JSON.stringify([tab.hostId,ref.workspaceId,ref.agentId]) : tab.id
 }
 
 /** One body per live tab. Moving its host must not reconstruct the model or replay a submit. */
@@ -45,10 +45,10 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
   let tier: ZoomTier = 'normal'
   let dragged: { tab: string } | undefined
   let zoomFrame = 0
-  function giveZoom(view: View) {
+  function giveZoom(view: View, reason?: 'resize') {
     if (view.zoom === undefined) return
     view.givenZoom = view.zoom
-    view.instance?.onZoom?.(view.zoom)
+    view.instance?.onZoom?.(view.zoom,reason)
   }
   /** Several wheel events can arrive within one frame. Only the last zoom of the frame is given. */
   function giveZooms() {
@@ -100,15 +100,17 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
     const view: View = { body, kind: tab.kind, shown: false }
     views.set(tab.id, view)
     if (tab.kind === 'oa:grid') {
-      body.append(gridBody((options.tiles ?? []).map(tile => ({
-        ...tile, run: () => {
-          if (tile.activate) tile.activate(tab)
+      const grid = gridBody((options.tiles ?? []).map(tile => ({
+        ...tile, run: (input) => {
+          if (tile.activate) tile.activate(tab, input)
           else {
             events.change(tab.id, { kind: tile.kind })
             events.enter()
           }
         },
-      }))))
+      })))
+      body.append(grid.element)
+      view.instance = grid
       return view
     }
     const host = element('div')
@@ -162,7 +164,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
       const current = statuses.get(tab.id)
       const problem = views.get(tab.id)?.problem
       let status = replied.has(tab.id) ? '回了话' : current?.status || ''
-      if (problem) status = problem.reason.kind === 'plugin-disabled' ? '插件已停用' : '打不开'
+      if (problem?.reason.kind === 'offline') status = '不在线'
+      else if (problem) status = problem.reason.kind === 'plugin-disabled' ? '插件已停用' : '打不开'
       const tile = options.tiles?.find(item => item.kind === tab.kind)
       labels.set(tab.id, {
         title: tab.name || current?.title || tile?.label || '新页签',
@@ -213,6 +216,7 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
         })
       }
       const shown = card.maximized || card.pinned ? 'normal' : tier
+      const resizing = frame.frame.hasAttribute('data-maximized') !== !!card.maximized
       frame.update({ card, focused: card.id === canvas.focus, labels, tier: shown, zoom, color: canvas.color })
       if (shown === 'summary' || shown === 'block') continue
       const inView = rectsOverlap(geo.box, rect)
@@ -248,7 +252,8 @@ export function createViews(world: HTMLElement, options: CanvasOptions, events: 
         view.shown = true
         giveZoom(view)
         view.instance?.onShow?.()
-      } else if (inView && view.zoom !== view.givenZoom) giveZooms()
+      } else if (inView && resizing) giveZoom(view,'resize')
+      else if (inView && view.zoom !== view.givenZoom) giveZooms()
     }
     const ids = new Set(canvas.cards.map(card => card.id))
     for (const [id, frame] of frames) if (!ids.has(id)) {

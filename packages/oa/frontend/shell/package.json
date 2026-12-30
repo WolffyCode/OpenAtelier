@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../frontend/ui-react/styles.mjs",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts && node --test --test-concurrency=1 tests/views/*.test.ts"
   },
@@ -19,12 +19,13 @@
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/frontend-ui-base": "workspace:*",
     "@openatelier/frontend-canvas": "workspace:*",
-    "fuzzysort": "4.0.2",
-    "pinyin-pro": "3.29.5",
     "@openatelier/contracts-plugin": "workspace:*",
-    "@openatelier/frontend-plugin-kernel": "workspace:*"
+    "@openatelier/frontend-plugin-kernel": "workspace:*",
+    "@openatelier/frontend-ui-react": "workspace:*",
+    "react": "19.3.1"
   },
   "devDependencies": {
-    "@openatelier/frontend-browser-test": "workspace:*"
+    "@openatelier/frontend-browser-test": "workspace:*",
+    "@types/react": "19.3.2"
   }
 }

@@ -50,7 +50,7 @@ test('grants and declaration type are required before touching any transport', a
     await assert.rejects(api.invoke(grants.length ? 'oa:sample.duplex' : 'oa:sample.call', {}), denied)
     assert.throws(() => api.subscribe(grants.length ? 'oa:sample.call' : 'oa:sample.subscribe'), denied)
     assert.throws(() => api.connect(grants.length ? 'oa:sample.subscribe' : 'oa:sample.duplex'), denied)
-    for (const id of ['oa:layout.load', 'oa:layout.save']) await assert.rejects(api.invoke(id, {}), denied)
+    for (const id of ['oa:layout.edit', 'oa:layout.last-view']) await assert.rejects(api.invoke(id, {}), denied)
     assert.deepEqual(calls, [])
   }
 })

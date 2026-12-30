@@ -8,6 +8,7 @@ import { Channel, listen } from '../src/channel.ts'
 import { Ownership } from '../src/ownership.ts'
 import { alive, identity, processes } from '../src/process.ts'
 import { temporary } from './helpers.ts'
+import { now } from './trace.ts'
 
 const cases = ['没人接', '强制退出', '先接后断', '没说交接', '先断后接', '交接无人接', '旧看守接回', '新旧都崩'] as const
 const grace = 600
@@ -25,7 +26,7 @@ async function scenario(name: typeof cases[number]) {
   async function claim() {
     const link = new Channel(path)
     links.push(link)
-    await link.request({ type: 'claim' })
+    await link.request({ type: 'claim', at: now() })
     return link
   }
   try {

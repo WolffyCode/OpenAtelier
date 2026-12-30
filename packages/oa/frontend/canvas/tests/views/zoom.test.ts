@@ -13,7 +13,10 @@ async function open(t: TestContext) {
     select: (id: string) => page.evaluate((id) => {
       window.scene.sync({ cards: window.scene.saved.cards.map(card => card.id === 'A' ? { ...card, selected: id } : card) })
     }, id),
-    maximize: (isMaximized: boolean) => page.evaluate((isMaximized) => { window.scene.maximize('B', isMaximized) }, isMaximized),
+    maximize: (isMaximized: boolean) => page.evaluate((isMaximized) => {
+      window.scene.maximize('B', isMaximized)
+      return window.scene.shows.splice(0)
+    }, isMaximized),
     /** What the tabs were told since the last call, once the frames that tell it have passed. */
     told: () => page.evaluate(async () => {
       for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame)
@@ -47,10 +50,9 @@ test('a maximized card is told the size it is drawn at', async (t) => {
   const canvas = await open(t)
   await canvas.zoom(0.75)
   await canvas.told()
-  await canvas.maximize(true)
-  assert.ok((await canvas.told()).includes('b1 1'))
+  assert.ok((await canvas.maximize(true)).includes('b1 1'))
+  await canvas.told()
   await canvas.zoom(0.6)
   assert.deepEqual(await canvas.told(), [])
-  await canvas.maximize(false)
-  assert.ok((await canvas.told()).includes('b1 0.6'))
+  assert.ok((await canvas.maximize(false)).includes('b1 0.6'))
 })

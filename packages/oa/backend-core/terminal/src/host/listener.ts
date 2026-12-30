@@ -7,7 +7,7 @@ import { endpoint as socketEndpoint, readLines, type Context } from '@openatelie
 import { Records, type TerminalEndpoint } from './records.ts'
 import type { Attachment } from './screen.ts'
 import { terminalProtocol, type TerminalReply, type TerminalRequest } from '../protocol.ts'
-import { Registry, type Roster } from './roster.ts'
+import { Registry, type Update } from './roster.ts'
 import type { Session, ShellHost } from './session.ts'
 
 type Stream = { session: Session; attachment: Attachment }
@@ -65,10 +65,11 @@ class Peer {
     this.send({ type: 'end', stream })
   }
 
-  publish(roster: Roster) {
+  publish(roster: Update) {
     if (!this.authenticated) return
     // Whoever sees a stream end looks in the roster for the reason.
     this.send(roster)
+    if (roster.type === 'opened') return
     for (const [stream, { session }] of this.streams) {
       const { id, state } = session.info
       if (state === 'running' && (roster.hidden.includes(id) || roster.items.some(item => item.id === id))) continue
@@ -134,8 +135,8 @@ export async function listenTerminal(host: ShellHost & Pick<Context, 'root' | 'p
   try {
     await chmod(path, 0o600)
     const records = await Records.open(host.root, endpoint, host.previousExit)
-    const active = new Registry(host, records, (roster) => {
-      for (const peer of peers.values()) peer.publish(roster)
+    const active = new Registry(host, records, (update) => {
+      for (const peer of peers.values()) peer.publish(update)
     })
     registry = active
     return {

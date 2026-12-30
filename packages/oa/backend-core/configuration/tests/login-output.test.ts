@@ -42,7 +42,7 @@ for (const [name, profile] of [['zsh', '.zprofile'], ['bash', '.bash_profile'], 
       echo $! > "$HOME/pid"
       disown
     `)
-    const result = spawnSync(process.execPath, ['--expose-gc', new URL('./login-reader.ts', import.meta.url).pathname], {
+    const result = spawnSync(process.execPath, ['--expose-gc', join(import.meta.dirname, './login-reader.ts')], {
       cwd: home, env: { HOME: home, SHELL: '/bin/' + name, OA_DATA_ROOT: join(home, 'data') }, encoding: 'utf8', timeout: 8000,
     })
     assert.equal(result.status, 0, result.stderr)

@@ -15,9 +15,14 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
-  "dependencies": { "@openatelier/contracts-plugin": "workspace:*" },
+  "dependencies": {
+    "@openatelier/contracts-plugin": "workspace:*",
+    "markdown-it": "14.4.1",
+    "fuzzysort": "4.0.2",
+    "pinyin-pro": "3.29.5"
+  },
   "devDependencies": {
-    "esbuild": "0.25.12",
-    "playwright-core": "1.65.2"
+    "@types/markdown-it": "14.1.2",
+    "@openatelier/frontend-browser-test": "workspace:*"
   }
 }

@@ -1,21 +1,12 @@
 import {
-  BackendError, directArguments, PluginFeed, restoreError,
-  type CapabilityTable, type PluginDuplex, type QueueSnapshot, type RemoteError,
+  BackendError, directArguments, PluginFeed, wireArguments, type CapabilityTable, type PluginDuplex,
 } from '@openatelier/contracts-backend'
 import type { Json } from '@openatelier/contracts-plugin'
 
 type Channel = {
   feed: PluginFeed<unknown>
-  store: boolean
   opened?(): void
   end(error?: Error): void
-}
-
-type StoreItem = Omit<QueueSnapshot, 'pending' | 'error'> & { pending: string[]; error: RemoteError | null }
-
-function snapshot(item: StoreItem): QueueSnapshot {
-  const { pending, error } = item
-  return { ...item, pending: new Set(pending), error: error && restoreError(error) }
 }
 
 export function publicStreams(send: (frame: object) => void, allocate: () => string, table: CapabilityTable) {
@@ -32,9 +23,11 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
 
   function subscribe(method: string, input?: unknown, pluginId?: string) {
     const row = table[method]
-    const args = row?.kind === 'watch' || row?.kind === 'store' ? directArguments(row, input) : input === undefined ? [] : [input]
+    const args = row?.kind === 'watch' || row?.kind === 'store'
+      ? 'method' in row ? directArguments(row, input) : wireArguments(input)
+      : input === undefined ? [] : [input]
     const { subscriptionId, feed } = open(method, args, row?.kind === 'watch' ? 'watch' : 'ordered', pluginId)
-    active.set(subscriptionId, { feed, store: row?.kind === 'store', end: error => feed.end(error) })
+    active.set(subscriptionId, { feed, end: error => feed.end(error) })
     return {
       release: () => feed.release(),
       [Symbol.asyncIterator]() {
@@ -58,7 +51,7 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
     void ready.promise.catch(error => feed.end(error))
     let writable = false
     active.set(subscriptionId, {
-      feed, store: false,
+      feed,
       opened() {
         writable = true
         ready.resolve()
@@ -86,11 +79,7 @@ export function publicStreams(send: (frame: object) => void, allocate: () => str
     connect,
     subscribe,
     opened: (id: string) => active.get(id)?.opened?.(),
-    item(id: string, item: unknown) {
-      const channel = active.get(id)
-      if (!channel) return
-      channel.feed.push(channel.store ? snapshot(item as StoreItem) : item)
-    },
+    item: (id: string, item: unknown) => active.get(id)?.feed.push(item),
     end(id: string, error?: Error) {
       const channel = active.get(id)
       active.delete(id)

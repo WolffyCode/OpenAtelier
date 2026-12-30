@@ -39,6 +39,28 @@ export type Contribution = {
   text?: string
   payload?: Json
   when?: 'always' | 'active' | 'draft' | 'ready' | 'selection'
+  /** The rest is for settings pages only. A page of the user belongs to the components and cannot ask for another group. */
+  group?: SettingsGroup
+  /** Pages in the same group are listed by this, lowest first. 0 when left out. */
+  order?: number
+  /** The page has nothing of its own: opening it opens the first page under it. */
+  opensFirstChild?: boolean
+  pages?: SettingsSubPage[]
+  rows?: SettingsRowWords[]
+}
+/** In the order they are listed. A group without a page is not shown. */
+export type SettingsGroup = 'system' | 'components' | 'host'
+/** One row of a settings page, for the search. The page gives the row the same anchor. */
+export type SettingsRowWords = { anchor: string; words: string[] }
+/** A page under another one. */
+export type SettingsSubPage = {
+  id: string
+  label: string
+  /** The page over it leads to it, and so does the search. The tree does not list it and keeps the page over it current. */
+  isUnlisted?: boolean
+  /** One side of the page over it, which its content switches between. The path over it ends there. */
+  isTab?: boolean
+  rows?: SettingsRowWords[]
 }
 export type PointDeclaration = {
   id: string
@@ -53,6 +75,8 @@ export type PluginManifest = {
   icon?: PluginIcon
   description?: string
   author?: string
+  /** Public HTTPS source page. */
+  source?: string
   category?: string
   permissions: string[]
   apis: ApiDeclaration[]
@@ -68,6 +92,15 @@ export type PluginRecord = {
   state: 'available' | 'active' | 'disabled' | 'stopped' | 'failed'
   enabled: boolean
   priority: number
+  /** Time reported by the source of this version. Never inferred from the installation time. */
+  publishedAt?: string
+  /** Only a source with actual download statistics supplies this. */
+  downloads?: { total: number; countedAt: string }
+  /** Same-origin image served by the authenticated gateway. */
+  preview?: string
+  /** Source name and release history are catalog data, never plugin declarations. */
+  listName?: string
+  releases?: { version: string; publishedAt?: string; notes: string[] }[]
   digest?: string
   grants?: string[]
   error?: string

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { GRID_SIZE, MIN_SIZE, mostUrgent, newTab, withoutTab, withTabs, type CardRecord } from '../src/records.ts'
 
 describe('tab identity and placement', () => {
-  const target = { instanceId: 'instance', workspaceId: 'workspace', agentId: 'agent' }
+  const target = { workspaceId: 'workspace', agentId: 'agent' }
   const one = newTab({ kind: 'oa:chat', target })
   const two = newTab()
   const three = newTab()

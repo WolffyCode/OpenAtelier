@@ -1,13 +1,28 @@
 import { rmSync } from 'node:fs'
+import { monotonicMs } from './clock.ts'
 import { failure, GuardError } from './errors.ts'
+import { verifyInstallation, verifyNode } from './launch.ts'
 import { appendLog } from './log.ts'
 import { alive, type Identity } from './process.ts'
 import { Managed } from './managed.ts'
-import type { Address, Context, Decision, ExitObservation, Launch, Program } from './types.ts'
+import type { Address, ExitObservation, Launch, Program, Transfer } from './types.ts'
 
 const crashWindowMs = 60_000
 const crashLimit = 3
 const replyMs = 10_000
+const answerMs = 2_000
+const awakeEveryMs = 1_000
+
+/** Stops waiting, not the request: what was sent stays queued, in order, for a program that answers later. */
+async function within<T>(request: Promise<T>, ms: number) {
+  const timeout = Promise.withResolvers<undefined>()
+  const timer = setTimeout(() => timeout.resolve(undefined), ms)
+  try {
+    return await Promise.race([request.then(value => ({ value })), timeout.promise])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export class Crashes {
   private times: number[] = []
@@ -26,11 +41,18 @@ export class Supervisor {
   private readonly claims = new Map<string, Promise<Managed>>()
   private readonly config: Launch
   private readonly path: string
+  /** No later than the moment a backend that was up let go of its port, unless it was told to exit by someone else. */
+  private backendGoneAt: number | null = null
+  private awakeAt = monotonicMs()
   private state: 'running' | 'transferring' | 'quitting' | 'retired' = 'running'
 
   constructor(config: Launch, path: string) {
     this.config = config
     this.path = path
+    setInterval(() => {
+      // After a suspension this timer runs before the exits that happened meanwhile. They must still find the old time.
+      setImmediate(() => { this.awakeAt = monotonicMs() })
+    }, awakeEveryMs).unref()
   }
 
   private log(reason: string) {
@@ -49,32 +71,60 @@ export class Supervisor {
     return { pid, started }
   }
 
+  /** A new backend may arrive while its predecessor's start or stop is still in flight. */
+  async settled(name: string) {
+    for (;;) {
+      const worker = this.workers.get(name)
+      if (!worker) return null
+      if (worker.stopping) {
+        await worker.stopping
+        if (this.workers.get(name) === worker) return null
+      } else if (!worker.started) await worker.ready
+      else return this.get(name)
+    }
+  }
+
   private requireRunning() {
     if (this.state !== 'running') throw new GuardError('看守正在退出或交接')
   }
 
-  async start(name: string, spec: Program, mode: Context['mode'] = 'fresh', updateFailed = false): Promise<Identity> {
+  async start(name: string, spec: Program): Promise<Identity> {
     this.requireRunning()
+    if (spec.node !== undefined) verifyNode(this.config, name, spec.node, spec.program)
     const current = this.workers.get(name)
     if (current?.stopping) {
       await current.stopping
-      return this.start(name, spec, mode, updateFailed)
+      return this.start(name, spec)
     }
     if (current) {
-      await current.ready
+      try { await current.ready } catch {
+        // That failure belongs to the caller of the earlier launch, which may be a backend that is gone by now.
+        await this.stop(name)
+        return this.start(name, spec)
+      }
       const active = this.get(name)
       if (active) return active
       await current.observed
-      return this.start(name, spec, mode, updateFailed)
+      return this.start(name, spec)
     }
     const previousExit = this.exits.get(name) ?? null
-    const worker = Managed.start(this.config.root, this.path, spec, { mode, updateFailed, previousExit })
+    verifyInstallation(this.config.installed)
+    const worker = Managed.start(this.config.root, this.path, spec, {
+      previousExit, goneAt: name === 'backend' ? this.backendGoneAt : null,
+    })
     this.workers.set(name, worker)
+    if (name === 'backend') {
+      void worker.exited.then(() => {
+        if (worker.started && !worker.stopping) this.backendGoneAt = this.awakeAt
+      })
+    }
     try {
       await worker.ready
     } catch (error) {
       this.log(`${name} 启动失败：${failure(error)}`)
       await this.stop(name)
+      // It may have failed because it could not revoke what the previous backend had granted.
+      if (name === 'backend') this.backendGoneAt = null
       throw new GuardError(`启动失败：${failure(error)}`)
     }
     if (worker.stopping) throw new GuardError('启动已取消')
@@ -102,7 +152,7 @@ export class Supervisor {
         return
       }
       try {
-        await this.start('backend', this.config.backend, 'resume')
+        await this.start('backend', this.config.backend)
         return
       } catch (error) {
         this.log(`后台重启失败：${failure(error)}`)
@@ -110,29 +160,38 @@ export class Supervisor {
     }
   }
 
-  /** A backend that never answers must not hold up the launcher, or an update whose old version has stopped. */
   async open() {
     const backend = await this.backend()
-    const timeout = Promise.withResolvers<never>()
-    const timer = setTimeout(() => timeout.reject(new GuardError('后台一直没有回答')), replyMs)
-    try {
-      return await Promise.race([backend.request<unknown>({ type: 'opened' }), timeout.promise])
-    } finally {
-      clearTimeout(timer)
-    }
+    const answer = await within(backend.request({ type: 'opened' }), replyMs)
+    if (!answer) throw new GuardError('后台一直没有回答')
+    return answer.value
   }
 
-  /** Has no deadline, because the answer may come from a person. */
-  async update(versions: Launch['versions']) {
-    const backend = await this.backend()
-    return backend.request<Decision>({ type: 'update', versions })
+  async replace(allowUnresponsive: boolean) {
+    this.requireRunning()
+    // If the previous backend is already down, there are no connected pages to save.
+    const backend = this.workers.get('backend')
+    if (!backend) return
+    try {
+      const answer = await within(backend.request({ type: 'replace' }), replyMs)
+      if (answer) return
+    } catch (error) {
+      if (error instanceof GuardError && error.code === 'oa:launch.unsaved') throw error
+      this.log(`旧后台未能回复保存请求，取消交接：${failure(error)}`)
+      throw new GuardError('后台没有回应，先不换新版。等一会儿再试一次。', 'oa:launch.unsaved')
+    }
+    // Only the timer can reach this point. A refusal or a broken channel never grants a handover.
+    if (!allowUnresponsive) {
+      throw new GuardError('后台没有回应，先不换新版。等一会儿再试一次；一直这样，可以仍然换新版，还没存的改动可能会丢，终端不受影响。', 'oa:launch.unresponsive')
+    }
+    this.log('后台十秒未回应，按本次确认继续换版')
   }
 
   private async backend() {
     this.requireRunning()
     if (!this.get('backend')) {
       this.crashes.reset()
-      await this.start('backend', this.config.backend, 'resume')
+      await this.start('backend', this.config.backend)
     }
     return this.workers.get('backend')!
   }
@@ -145,6 +204,7 @@ export class Supervisor {
   private async stop(name: string) {
     const worker = this.workers.get(name)
     if (!worker) return
+    if (name === 'backend' && this.get(name) && !worker.stopping) this.backendGoneAt = monotonicMs()
     await worker.stop()
     if (this.workers.get(name) === worker) this.workers.delete(name)
   }
@@ -164,11 +224,10 @@ export class Supervisor {
     await this.stop('backend')
   }
 
-  async prepare(decision: NonNullable<Decision>) {
+  async prepare(): Promise<Transfer> {
     this.requireRunning()
     this.state = 'transferring'
     await this.stop('backend')
-    await Promise.all(decision.stop.map(name => this.stop(name)))
     const workers: [string, Address][] = []
     for (const [name, worker] of this.workers) {
       if (this.state !== 'transferring') throw new GuardError('正在退出')
@@ -176,10 +235,16 @@ export class Supervisor {
         await worker.stopping
         continue
       }
-      await worker.request({ type: 'handover' })
-      workers.push([name, worker.address])
+      try {
+        // A suspended worker reads this before it sees the connection close, so its programs survive the change.
+        await within(worker.announce('handover'), answerMs)
+        workers.push([name, worker.address])
+      } catch (error) {
+        if (alive(worker.address)) throw error
+        this.log(`${name} 在交接前已退出：${failure(error)}`)
+      }
     }
-    return workers
+    return { state: 'transfer', workers, backendGoneAt: this.backendGoneAt }
   }
 
   private claim(name: string, address: Address) {
@@ -193,7 +258,7 @@ export class Supervisor {
     const worker = Managed.attach(address)
     this.workers.set(name, worker)
     try {
-      await worker.ready
+      if (!await within(worker.ready, answerMs)) this.log(`${name} 没有回答，保留着等它恢复`)
       this.monitor(name, worker)
       return worker
     } finally {
@@ -201,18 +266,31 @@ export class Supervisor {
     }
   }
 
-  async adopt(workers: [string, Address][]) {
+  async adopt({ workers, backendGoneAt }: Transfer) {
+    this.backendGoneAt = backendGoneAt
     for (const [name, address] of workers) {
       this.requireRunning()
-      await this.claim(name, address)
+      try {
+        await this.claim(name, address)
+      } catch (error) {
+        if (alive(address)) throw error
+        this.log(`${name} 在交接中已退出：${failure(error)}`)
+        this.detach([name])
+      }
     }
-    await this.start('backend', this.config.backend, 'resume')
   }
 
   async settle() {
     for (const [name, worker] of this.workers) {
-      this.requireRunning()
-      if (name !== 'backend') await worker.request({ type: 'settled' })
+      if (this.state !== 'running') return
+      try {
+        // One that has not answered the claim would only use up more of the time in which logins can resume.
+        await within(worker.announce('settled'), worker.started ? answerMs : 0)
+      } catch (error) {
+        // The lease already changed hands. One failed peer cannot undo the others' claims.
+        this.log(`${name} 未收到交接结束通知：${failure(error)}`)
+        if (this.workers.get(name) === worker) this.detach([name])
+      }
     }
   }
 
@@ -229,16 +307,16 @@ export class Supervisor {
     this.detach([...this.workers.keys()])
   }
 
-  async rollback() {
+  async reclaim() {
     if (this.state !== 'transferring') return
-    this.log('更新没成，还是旧版本')
+    this.log('交接前新看守已断开，接回原来的程序')
     for (const [name, worker] of [...this.workers]) {
       if (this.state !== 'transferring') return
       try {
         // This worker belongs to us again even if the backend never starts.
         const reclaimed = await this.claim(name, worker.address)
         if (this.state !== 'transferring') return
-        await reclaimed.request({ type: 'settled' })
+        await within(reclaimed.announce('settled'), answerMs)
       } catch (error) {
         this.log(`${name} 无法接回：${failure(error)}`)
         this.detach([name])
@@ -247,7 +325,7 @@ export class Supervisor {
     if (this.state !== 'transferring') return
     this.state = 'running'
     try {
-      await this.start('backend', this.config.backend, 'resume', true)
+      await this.start('backend', this.config.backend)
     } catch (error) {
       this.log(`旧后台恢复失败：${failure(error)}`)
     }

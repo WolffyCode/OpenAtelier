@@ -1,13 +1,12 @@
-import { pluginStyles } from './plugin-styles.ts'
 import { surfaces } from './surfaces.ts'
-import { popupStyle, settingsStyle, theme } from '@openatelier/frontend-ui-base'
+import { popupStyle, theme } from '@openatelier/frontend-ui-base'
 
 /** V2 Web has no native window controls. The canvas selector starts at the browser inset. */
-export const shellStyles = theme + popupStyle + settingsStyle + `
+export const shellStyles = theme + popupStyle + `
 @font-face {font-family:'Inter Var';src:url(/fonts/inter-latin-wght-normal.woff2);font-weight:100 900;font-display:swap}
 @font-face {font-family:'JetBrains Mono Var';src:url(/fonts/jetbrains-mono-latin-wght-normal.woff2);font-weight:100 800;font-display:swap}
 :root {
-  color-scheme:dark; --oa-shell-font-size:13px; --oa-shell-font-delta:0px;
+  color-scheme:dark;
   --v-icon:var(--oa-fg-icon); --v-bar-icon:color-mix(in srgb,var(--v-icon) 78%,transparent);
   --v-canvas-button-text:var(--oa-alias-label-primary); --v-canvas-button-arrow:var(--oa-alias-label-tertiary);
   --v-hover:var(--oa-alias-interactive-bg-hover); --v-hover-strong:var(--oa-alias-interactive-bg-active);
@@ -40,9 +39,9 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-loading {position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#969aa4}
 .oa-retry {border-radius:6px;color:white;background:var(--oa-accent-fill);padding:6px 12px}
 .oa-disconnect {position:fixed;z-index:9400;top:6px;left:50%;transform:translateX(-50%);border-radius:8px;
-  padding:5px 10px;background:var(--oa-notice-bg-attention);color:var(--oa-attention-fg);display:flex;align-items:center;gap:10px}
-.oa-disconnect button {color:var(--oa-tone-primary)}
-.oa-swatch {display:grid;flex:none;place-items:center;width:var(--side);height:var(--side);border-radius:var(--radius);
+  width:max-content;max-width:calc(100vw - 16px);padding:5px 10px;background:var(--oa-notice-bg-attention);color:var(--oa-attention-fg);display:flex;align-items:center;gap:10px}
+.oa-disconnect .oa-retry {flex:none}
+.oa-swatch {display:grid;corner-shape:round;flex:none;place-items:center;width:var(--side);height:var(--side);border-radius:var(--radius);
   color:var(--oa-alias-label-on-color);background:linear-gradient(135deg,color-mix(in srgb,var(--oa-square-color) 85%,
   var(--oa-alias-label-on-color)),var(--oa-square-color))}
 .oa-popup {position:fixed;z-index:9800;outline:none;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
@@ -63,23 +62,7 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-row small {margin-left:auto;color:#969aa4}
 .oa-notice-center {min-height:min(280px,80vh)}
 .oa-muted {padding:16px;text-align:center;color:#969aa4}
-.oa-window .oa-settings-layer {max-width:100vw;max-height:100dvh}
-.oa-design-mode {display:flex;align-items:center;gap:12px;padding:14px;border-radius:10px;background:var(--oa-bg-group)}
-.oa-design-mode select,.oa-design-design .oa-choice {border:1px solid var(--oa-border-field);padding:5px 8px;
-  color:var(--oa-alias-label-primary);font:inherit;border-radius:6px;background:var(--oa-bg-elev)}
-.oa-design-heading {display:flex;align-items:center;min-height:44px;gap:10px}
-.oa-design-heading strong {font-size:14px;font-weight:600}
-.oa-design-heading small,.oa-design-mode small {font-size:11.5px;color:var(--oa-alias-label-secondary)}
-.oa-design-design .oa-editor-editor {flex:1}
 .oa-fill {flex:1}
-.oa-editor-list h4 {font-weight:500;margin:8px 0;color:var(--oa-alias-label-secondary)}
-.oa-window .oa-settings-panel .oa-design-row {padding:5px 10px}
-.oa-window .oa-settings-panel .oa-editor-tile {padding:7px 1px 5px;text-align:center}
-.oa-window .oa-settings-panel button.oa-design-row[aria-current=true] {background:var(--oa-alias-bg-overlay)}
-.oa-window .oa-settings-panel .oa-settings-back {display:flex;align-items:center;gap:8px}
-.oa-window .oa-settings-content {overflow:auto}
-@media(max-width:920px){.oa-window .oa-settings-panel {width:calc(100vw - 24px)}
-  .oa-window .oa-design-page {grid-template-columns:minmax(104px,25%) minmax(365px,1fr)}}
 .oa-find-row, .oa-cv-action {text-align:left;width:100%}
 .oa-chip {display:flex;align-items:center;gap:6px;min-width:0}
 .oa-no-overflow {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
@@ -87,4 +70,4 @@ body {margin:0;overflow:hidden;color:var(--oa-alias-label-primary);background:va
 .oa-window .oa-bar-lifted {pointer-events:none;z-index:9980;position:fixed}
 .oa-window .oa-bar-dropFrame {pointer-events:none;z-index:9970}
 @media(prefers-reduced-motion:reduce){.oa-window,.oa-window * {animation-duration:1ms!important;transition:none!important}}
-` + surfaces + pluginStyles
+` + surfaces

@@ -15,6 +15,11 @@ export function wireArguments(input: unknown = []): unknown[] {
 export function directArguments(row: DirectCapability, input: unknown) {
   const args = wireArguments(input)
   if (args.length > row.max) throw new BackendError('oa:error.invalid', `${row.id} 最多接受 ${row.max} 个参数`)
+  if (row.only) {
+    const [names] = args
+    const isAllowed = Array.isArray(names) && names.length > 0 && names.every(name => row.only!.includes(name))
+    if (!isAllowed) throw new BackendError('oa:error.invalid', `${row.id} 只能订 ${row.only.join('、')}`)
+  }
   const options = row.options === undefined ? undefined : args[row.options]
   if (options === null || typeof options !== 'object') return args
   for (const key of ['requestId', 'subscribe', 'signal', 'onEvent']) {

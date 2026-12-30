@@ -1,0 +1,120 @@
+/* OpenAtelier 7875abbc, settings-about/AboutPage.module.css. MIT, see LICENSE. */
+.spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--oa-border-strong);
+  border-top-color: var(--oa-focus-ring);
+  border-radius: 50%;
+  corner-shape: round;
+  animation: turn .8s linear infinite;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.line > button {
+  margin-inline-start: 8px;
+}
+
+.good,
+.warn {
+  display: grid;
+  flex: none;
+  color: var(--oa-alias-state-success-primary);
+}
+
+.warn {
+  color: var(--oa-hue-apricot-light);
+}
+
+@keyframes turn {
+  to { transform: rotate(360deg); }
+}
+
+/* Under the version, in the same card. */
+.update {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--oa-border);
+}
+
+.update > div {
+  min-width: 0;
+}
+
+.update > button {
+  min-width: 96px;
+}
+
+.title {
+  margin: 0;
+  font-weight: 500;
+  line-height: 21px;
+}
+
+.update[data-warning] .title {
+  color: var(--oa-hue-apricot-light);
+}
+
+.title small {
+  margin-inline-start: 8px;
+  color: var(--oa-alias-label-secondary);
+  font-weight: 400;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  font-variant-numeric: tabular-nums;
+}
+
+.update ul {
+  max-height: 240px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  color: var(--oa-alias-label-secondary);
+  line-height: 24px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* It lies on the line over the row, so nothing moves when it comes. */
+.progress {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline: 0;
+  height: 3px;
+  overflow: hidden;
+  background: var(--oa-border);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--oa-focus-ring);
+  transition: width .25s linear;
+}
+
+.progress[data-busy] i {
+  width: 30%;
+  animation: pass 1.1s linear infinite;
+}
+
+@keyframes pass {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .progress[data-busy] i {
+    animation-duration: 4s;
+  }
+}

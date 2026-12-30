@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { openDataRoot } from '../src/root.ts'
+import { openDataRoot, readHostId } from '../src/root.ts'
 
 test('only new, empty or current private data roots can be used', (t) => {
   const home = realpathSync(mkdtempSync('/tmp/oa-root-'))
@@ -15,6 +15,7 @@ test('only new, empty or current private data roots can be used', (t) => {
   assert.deepEqual(readdirSync(home), [])
   process.env.OA_DATA_ROOT = 'relative'
   assert.throws(() => openDataRoot(), /绝对路径/)
+  const hosts = new Set<string>()
   for (const name of ['new', 'empty']) {
     const root = join(home, name)
     if (name === 'empty') mkdirSync(root, { mode: 0o700 })
@@ -24,11 +25,15 @@ test('only new, empty or current private data roots can be used', (t) => {
     assert.equal(statSync(root).mode & 0o777, 0o700)
     assert.equal(statSync(marker).mode & 0o777, 0o600)
     const body = readFileSync(marker, 'utf8')
-    assert.deepEqual(JSON.parse(body), { formatVersion: 2, channel: 'alpha', createdBy: 'OpenAtelier v3' })
+    const hostId = readHostId(root)
+    hosts.add(hostId)
+    assert.deepEqual(JSON.parse(body), { formatVersion: 2, channel: 'alpha', createdBy: 'OpenAtelier v3', hostId })
     assert.equal(openDataRoot(), root)
     assert.equal(readFileSync(marker, 'utf8'), body)
   }
+  assert.equal(hosts.size, 2)
   for (const [name, data] of Object.entries({
+    missing: '{"formatVersion":2,"channel":"alpha"}', broken: '{"formatVersion":2,"channel":"alpha","hostId":123}',
     old: '{"formatVersion":1,"channel":"alpha"}', beta: '{"formatVersion":2,"channel":"beta"}', corrupt: '{', unmarked: 'foreign',
   })) {
     const root = join(home, name)
@@ -42,7 +47,7 @@ test('only new, empty or current private data roots can be used', (t) => {
   }
 })
 
-const contents = '{"formatVersion":2,"channel":"alpha","createdBy":"OpenAtelier v3"}\n'
+const contents = '{"formatVersion":2,"channel":"alpha","createdBy":"OpenAtelier v3","hostId":"bc369c5f-b7af-414a-afef-49966bb8297c"}\n'
 
 function directory(t: TestContext) {
   const home = realpathSync(mkdtempSync('/tmp/oa-root-'))
@@ -97,13 +102,15 @@ for (const foreign of [false, true]) {
       }, (error, stdout) => error ? reject(error) : resolve(stdout))
     })
     const results = await Promise.allSettled([run(), run(), run()])
+    const published = foreign ? '' : readFileSync(marker, 'utf8')
+    if (!foreign) assert.equal(JSON.parse(published).hostId, readHostId(root))
     for (const result of results) {
       if (result.status === 'rejected') throw result.reason
-      assert.equal(result.value, foreign ? 'refused' : contents)
+      assert.equal(result.value, foreign ? 'refused' : published)
     }
     assert.deepEqual(readdirSync(home).sort(), ['data', 'ready'])
     assert.deepEqual(readdirSync(root), [foreign ? 'other' : 'oa-root.json'])
-    assert.equal(readFileSync(foreign ? other : marker, 'utf8'), foreign ? 'unchanged' : contents)
+    assert.equal(readFileSync(foreign ? other : marker, 'utf8'), foreign ? 'unchanged' : published)
     if (!foreign) assert.equal(statSync(marker).nlink, 1)
   })
 }
@@ -122,7 +129,7 @@ test('a reader cannot see an empty marker between its creation and its first byt
   syncBuiltinESMExports()
   assert.equal(openDataRoot(), root)
   assert.ok(observed)
-  assert.equal(readFileSync(marker, 'utf8'), contents)
+  assert.equal(JSON.parse(readFileSync(marker, 'utf8')).hostId, readHostId(root))
   assert.deepEqual(readdirSync(home), ['data'])
 })
 

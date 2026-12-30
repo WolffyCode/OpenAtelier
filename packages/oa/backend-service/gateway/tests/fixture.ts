@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import {
-  capabilities, methods, type CapabilityTable, type Backend, type Bootstrap, type TimelineItem, type TimelineWatch,
+  capabilities, methods, type CapabilityTable, type BackendHandlers, type Bootstrap, type TimelineItem, type TimelineWatch,
 } from '@openatelier/contracts-backend'
 import { snapshot } from './snapshot.ts'
 export { snapshot } from './snapshot.ts'
 import { connectBackend } from '@openatelier/frontend-backend-client'
-import { startGateway, type Gateway } from '../src/index.ts'
+import { startGateway, type Files, type Gateway } from '../src/index.ts'
 
 export const a = '19a74bcd-dc05-425d-a5cd-c68a67ff4aa1'
 export const b = '28be9050-6553-4747-a8a9-5f49dbdcb1e4'
@@ -48,7 +48,7 @@ export function observation(items: TimelineItem[]) {
   return { watch, released: released.promise, count: () => count }
 }
 
-type TestBackend = { -readonly [K in keyof Backend]: Backend[K] }
+type TestBackend = { -readonly [K in keyof BackendHandlers]: BackendHandlers[K] }
 
 export function fake() {
   const summary: Bootstrap = {
@@ -62,12 +62,10 @@ export function fake() {
   }
   const defaults = Object.fromEntries(Object.keys(capabilities).map(id =>
     [id, () => { throw new Error(`Unexpected backend call: ${id}`) }] as const,
-  )) as Record<keyof Backend, () => never>
+  )) as Record<keyof BackendHandlers, () => never>
   const backend: TestBackend = {
     ...defaults,
     [methods.bootstrap]: async () => summary,
-    [methods.loadLayout]: async () => ({ revision: 0, layout: null }),
-    [methods.saveLayout]: async input => ({ ...input, revision: input.revision + 1 }),
     [methods.history]: async () => history,
     [methods.list]: async () => ({ ...history, requestId: 'list' }),
     [methods.providers]: async () => ({ requestId: 'providers', generatedAt: '2026-01-01T00:00:00Z',
@@ -103,6 +101,15 @@ export function fake() {
   return { summary, calls, watches, backend, history }
 }
 
+export function noFiles(): Files {
+  const unexpected = () => { throw new Error('Unexpected file transfer') }
+  return { upload: unexpected, read: unexpected, readDraft: unexpected }
+}
+
+export function noGrant(): never {
+  throw new Error('Unexpected file transfer')
+}
+
 export function endpoint(gateway: Gateway) {
   return gateway.origin + '/oa:wire/' + new URL(gateway.origin).port
 }
@@ -111,9 +118,9 @@ const http = globalThis.fetch
 
 /** Let the actual client use loopback HTTP and ws with browser-managed headers in Node. */
 export async function setup(t: TestContext, dataRoot?: string, capabilities?: Parameters<typeof startGateway>[0]['capabilities'],
-  official?: Parameters<typeof startGateway>[0]['official']) {
+  official?: Parameters<typeof startGateway>[0]['official'], files: (owner: AbortSignal) => Files = noFiles) {
   const fixture = fake()
-  const gateway = await startGateway({ backend: fixture.backend, dataRoot, capabilities, official })
+  const gateway = await startGateway({ backend: () => fixture.backend, files, dataRoot, capabilities, official })
   t.after(() => gateway.close())
   let cookie = ''
   const sockets: WebSocket[] = []
@@ -125,11 +132,12 @@ export async function setup(t: TestContext, dataRoot?: string, capabilities?: Pa
     }
   }
   const post: typeof fetch = async (input, init) => {
-    assert.equal(input, endpoint(gateway))
+    assert.equal(new URL(input as string, origin).pathname.startsWith(new URL(endpoint(gateway)).pathname), true)
     const headers = new Headers(init?.headers)
-    headers.set('Origin', origin)
+    if (init?.method === 'POST') headers.set('Origin', origin)
+    else headers.set('Sec-Fetch-Site', 'same-origin')
     headers.set('Cookie', cookie)
-    const res = await http(input, { ...init, headers })
+    const res = await http(new URL(input as string, origin), { ...init, headers })
     const value = res.headers.get('Set-Cookie')
     if (value) cookie = value.split(';')[0]!
     return res

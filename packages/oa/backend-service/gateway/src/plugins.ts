@@ -19,9 +19,23 @@ function boundary(error: unknown) {
 /** Begin with trusted public capabilities and an explicit list of official providers. */
 export async function pluginService(root: string, official: PluginManifest[], access: Access, launch: PluginLauncher) {
   let closing = false
-  const manager = createPluginManager(root, official, ({ record, source, failed }) => launch({
-    manifest: record.manifest, source, failed, service: endpoint(record),
-  }), access.declarations())
+  const lifetime = new AbortController()
+  const manager = createPluginManager(root, official, async ({ record, source, failed }) => {
+    const owner = new AbortController()
+    try {
+      const instance = await launch({ manifest: record.manifest, source, failed, service: endpoint(owner.signal, record) })
+      return {
+        invoke: instance.invoke.bind(instance), subscribe: instance.subscribe.bind(instance),
+        close() {
+          owner.abort()
+          return instance.close()
+        },
+      }
+    } catch (error) {
+      owner.abort()
+      throw error
+    }
+  }, access.declarations())
 
   function webCaller(pluginId?: string): Caller {
     return pluginId === undefined ? 'web' : manager.webPlugin(pluginId)
@@ -47,11 +61,11 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     return { provider, api, process }
   }
 
-  async function invoke(caller: Caller, id: string, input: unknown, revisionSeen?: number, bundle?: unknown) {
+  async function invoke(owner: AbortSignal, caller: Caller, id: string, input: unknown, revisionSeen?: number, bundle?: unknown) {
     const { provider, api, process } = resolve(caller, id, 'call')
     let value: unknown
     if (provider.kind === 'public' && api.permission !== 'oa:plugins.manage') {
-      value = await access.dispatch(id, 'call', access.pluginArguments(api, input))
+      value = await access.dispatch(owner, id, 'call', access.pluginArguments(api, input))
     } else {
       if ('method' in api) throw new BackendError('oa:error.unsupported')
       const args = checked(api.input, input === undefined ? {} : input)
@@ -71,14 +85,14 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     return value as Json | undefined
   }
 
-  function endpoint(caller: Caller, web = false) {
+  function endpoint(owner: AbortSignal, caller: Caller, web = false) {
     return {
-      invoke: (id: string, input?: Json) => invoke(caller, id, input),
+      invoke: (id: string, input?: Json) => invoke(owner, caller, id, input),
       subscribe(id: string, input?: unknown): Subscription {
         const { provider, api, process } = resolve(caller, id, 'subscribe')
         let stream: Subscription
         if (provider.kind === 'public') {
-          stream = access.dispatch(id, 'subscribe', web ? input : access.pluginArguments(api, input))
+          stream = access.dispatch(owner, id, 'subscribe', web ? input : access.pluginArguments(api, input))
         } else {
           if (!process || 'method' in api) throw new BackendError('oa:error.unavailable')
           if (web && (!Array.isArray(input) || input.length > 1)) throw new BackendError('oa:error.invalid')
@@ -111,7 +125,7 @@ export async function pluginService(root: string, official: PluginManifest[], ac
   let closeSocket: () => Promise<void>
   try {
     await manager.start()
-    closeSocket = await commandSocket(root, (id, args) => invoke('cli', id, args))
+    closeSocket = await commandSocket(root, (owner, id, args) => invoke(owner, 'cli', id, args))
   } catch (error) {
     await manager.close()
     throw error
@@ -124,19 +138,20 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     async apply(id: string, input: unknown, revision: number) {
       if (id === apiIds.install && input && typeof input === 'object' && 'bundle' in input) {
         const { bundle, ...approval } = input
-        await invoke('settings', id, approval, revision, bundle)
-      } else await invoke('settings', id, input, revision)
+        await invoke(lifetime.signal, 'settings', id, approval, revision, bundle)
+      } else await invoke(lifetime.signal, 'settings', id, input, revision)
       return manager.settingsCatalog()
     },
-    list: () => invoke('web', apiIds.list, {}),
+    list: () => invoke(lifetime.signal, 'web', apiIds.list, {}),
     changes: manager.changes,
-    invoke: async (id: string, input: unknown, pluginId?: string) => invoke(webCaller(pluginId), id, input),
-    subscribe: (id: string, input: unknown, pluginId?: string) => endpoint(webCaller(pluginId), true).subscribe(id, input),
-    connect(id: string, input: unknown, pluginId: string | undefined, signal: AbortSignal,
+    invoke: async (owner: AbortSignal, id: string, input: unknown, pluginId?: string) => invoke(owner, webCaller(pluginId), id, input),
+    subscribe: (owner: AbortSignal, id: string, input: unknown, pluginId?: string) =>
+      endpoint(owner, webCaller(pluginId), true).subscribe(id, input),
+    connect(owner: AbortSignal, id: string, input: unknown, pluginId: string | undefined, signal: AbortSignal,
       out: Parameters<Open<Json, Json, Json>>[1], revoke: () => Promise<void>) {
       const caller = webCaller(pluginId)
       resolve(caller, id, 'duplex')
-      const port = access.dispatch(id, 'duplex', input, {
+      const port = access.dispatch(owner, id, 'duplex', input, {
         signal, send: out.send, end: out.end, get buffered() { return out.buffered },
       })
       const untrack = typeof caller === 'string' ? undefined : manager.track(caller, revoke)
@@ -148,6 +163,7 @@ export async function pluginService(root: string, official: PluginManifest[], ac
     module: manager.module,
     async close() {
       closing = true
+      lifetime.abort()
       try { await closeSocket() } finally { await manager.close() }
     },
   }

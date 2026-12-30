@@ -4,13 +4,22 @@ import type { Contribution, PluginManifest } from './types.ts'
 
 /** Shared extension identifiers. The shell retains ownership of its private model and history. */
 export const points = Object.freeze({
+  openUrl:'oa:url.open', openFile:'oa:file.open', openAgent:'oa:chat.open',
   ...chatPoints, tiles:'oa:canvas.tiles',
   tabMenu:'oa:tab.menu', cardMenu:'oa:card.menu', canvasMenu:'oa:canvas.menu',
-  settings:'oa:app.settings', search:'oa:app.search', shortcuts:'oa:app.shortcuts', bars:'oa:app.bars',
+  settings:'oa:app.settings', settingsView:'oa:settings.view', openSettings:'oa:settings.open', search:'oa:app.search', shortcuts:'oa:app.shortcuts', bars:'oa:app.bars',
   links:'oa:tab.links', commands:'oa:app.commands', dialog:'oa:app.dialog',
 })
 
+/** The gear also shows the mark of this page when the panel is closed. */
+export const aboutPage = 'oa:app.about'
+/** The settings page of the plugins, where the user goes when the page of a plugin has left. */
+export const pluginsPage = 'oa:manager.plugins'
+/** The side of it that offers plugins to install. */
+export const pluginMarketPage = pluginsPage + '.market'
+
 const contributions = new Map<string,readonly Contribution['kind'][]>([
+  [points.openUrl, ['action']], [points.openFile, ['action']], [points.openAgent, ['action']],
   [points.tiles, ['tab','tile']],
   [points.links, ['link']], [points.shortcuts, ['shortcut']], [points.commands, ['command']],
   [points.dialog, ['panel','slot']], [points.search, ['search','slot']],

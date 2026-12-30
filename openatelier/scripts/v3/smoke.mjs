@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { createRequire, isBuiltin, registerHooks } from 'node:module'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { markdownParts } from './web.mjs'
 
 const workspace = new URL('../../../packages/oa/', import.meta.url)
 const store = realpathSync(new URL('node_modules/.pnpm', workspace)) + sep
 
-async function loadPackage(dir, name, { runtime, modules = [], builtins = false } = {}) {
+async function loadPackage(dir, name, { runtime, modules = [], bundled = {}, builtins = false } = {}) {
   const pkg = new URL(dir + '/', workspace)
   const load = createRequire(new URL('package.json', pkg))
   const lib = realpathSync(new URL('lib', pkg)) + sep
@@ -20,6 +21,12 @@ async function loadPackage(dir, name, { runtime, modules = [], builtins = false 
     assert(path.startsWith(store))
     return path
   })
+  // What a third-party module brings along lies next to it in the store.
+  for (const [module, parts] of Object.entries(bundled)) {
+    const path = realpathSync(new URL('node_modules/' + module, pkg))
+    assert(path.startsWith(store))
+    for (const part of [basename(path), ...parts]) dependencies.push(realpathSync(join(path, '..', part)) + sep)
+  }
   const hook = registerHooks({
     resolve(specifier, context, nextResolve) {
       const resolved = nextResolve(specifier, context)
@@ -50,27 +57,35 @@ const api = await loadPackage('contracts/backend', '@openatelier/contracts-backe
 const hello = { type: 'oa:hello', protocol: 'oa:1' }
 assert.deepEqual(api.parseClientFrame(hello), hello)
 assert.throws(() => api.parseClientFrame({ ...hello, protocol: 'legacy' }), api.BackendError)
+const guard = await loadPackage('backend-core/guard', '@openatelier/backend-core-guard', { builtins: true })
 const runtime = await loadPackage('paseo-service/runtime', '@openatelier/paseo-service-runtime', { runtime: true })
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'oa-runtime-')))
 const workspacePath = join(home, 'project')
 mkdirSync(workspacePath)
 writeFileSync(join(home, 'fixture'), '1')
+const dataRoot = join(home, 'data')
+mkdirSync(dataRoot, { mode: 0o700 })
+const worker = guard.localWorker(dataRoot)
 const service = runtime.createPaseoRuntime({
-  dataRoot: join(home, 'data'),
+  host: { ...worker, release: worker.stop },
+  dataRoot,
   workspacePath,
-  environment: { HOME: home, PATH: '/usr/bin:/bin' },
-  providers: {
-    sample: {
-      enabled: true, extends: 'acp', label: 'Fixture',
-      command: [process.execPath, fileURLToPath(new URL('paseo-service/runtime/tests/provider.mjs', workspace))],
-      models: [{ id: 'test', label: 'Test' }],
-    },
-  },
+  launch: async () => ({
+    environment: { HOME: home, PATH: '/usr/bin:/bin', TMPDIR: home },
+    agents: { providers: {
+      sample: {
+        enabled: true, extends: 'acp', label: 'Fixture',
+        command: [process.execPath, fileURLToPath(new URL('paseo-service/runtime/tests/provider.mjs', workspace))],
+        models: [{ id: 'test', label: 'Test' }],
+      },
+    } },
+  }),
 })
 try {
-  const { client, workspaceId } = await service.connect()
+  const { client, workspace } = await service.connect()
+  const { id } = await workspace()
   assert.equal(client.getLastServerInfoMessage()?.version, '0.22.4')
-  assert.equal((await client.fetchWorkspace(workspaceId))?.workspaceDirectory, workspacePath)
+  assert.equal((await client.fetchWorkspace(id))?.workspaceDirectory, workspacePath)
   assert.equal((await client.fetchAgents()).entries.length, 0)
 } finally {
   await service.close()
@@ -80,14 +95,15 @@ assert.equal(service.status, 'closed')
 console.log('Checked built OpenAtelier backend protocol and private runtime')
 
 const contract = '@openatelier/contracts-backend'
+const records = '@openatelier/backend-core-records'
 const configuration = '@openatelier/backend-core-configuration'
-const config = await loadPackage('backend-core/configuration', configuration, { modules: [contract, 'zod'], builtins: true })
+const config = await loadPackage('backend-core/configuration', configuration, { modules: [contract, records, 'zod'], builtins: true })
 assert.throws(() => config.readConfiguration({}), api.BackendError)
 const layout = '@openatelier/backend-core-layout'
-const storage = await loadPackage('backend-core/layout', layout, { modules: [contract], builtins: true })
-assert.equal(typeof storage.openLayout, 'function')
+const storage = await loadPackage('backend-core/layout', layout, { modules: [contract, configuration, records], builtins: true })
+assert.equal(typeof storage.openCanvas, 'function')
 const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/backend-core-paseo-bridge', {
-  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime'],
+  modules: [contract, configuration, layout, '@openatelier/paseo-service-runtime', '@openatelier/backend-core-guard'], builtins: true,
 })
 await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')
@@ -97,7 +113,7 @@ const browser = await loadPackage('frontend/backend-client', '@openatelier/front
 })
 assert.equal(typeof browser.connectBackend, 'function')
 const gateway = await loadPackage('backend-service/gateway', '@openatelier/backend-service-gateway', {
-  modules: [contract, plugin, '@openatelier/backend-core-plugin-manager', '@openatelier/backend-service-plugin-runtime', 'ws'], builtins: true,
+  modules: [contract, plugin, records, '@openatelier/backend-core-plugin-manager', '@openatelier/backend-service-plugin-runtime', 'ws'], builtins: true,
 })
 assert.equal(typeof gateway.startGateway, 'function')
 console.log('Checked built OpenAtelier gateway and browser client')
@@ -117,18 +133,28 @@ try {
 }
 console.log('Checked built OpenAtelier chat model')
 
-const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', { modules: [contract,plugin] })
+// Messages are parsed by the package of controls, which the shell shares.
+const drawing = {
+  modules: [contract, plugin, '@openatelier/frontend-ui-base'],
+  bundled: {
+    '@openatelier/frontend-ui-base/node_modules/markdown-it': markdownParts,
+    '@openatelier/frontend-ui-base/node_modules/fuzzysort': [], '@openatelier/frontend-ui-base/node_modules/pinyin-pro': [],
+  },
+}
+const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', drawing)
 assert.equal(typeof views.mountChatContent, 'function')
 console.log('Checked built OpenAtelier chat views')
 
-const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base', { modules: [plugin] })
+const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base', {
+  modules: [plugin], bundled: { 'markdown-it': markdownParts, fuzzysort: [], 'pinyin-pro': [] },
+})
 assert.equal(typeof ui.Shortcuts, 'function')
 assert.equal(typeof ui.menu, 'function')
 console.log('Checked built OpenAtelier front-end primitives')
 
 const catalog = await loadPackage('plugins/chat', '@openatelier/plugin-chat/manifest',{ modules: [plugin] })
 assert.equal(declarations.parseManifest(catalog.chatManifest).id,'oa:chat')
-const contribution = await loadPackage('plugins/chat','@openatelier/plugin-chat/plugin',{ modules:[plugin,contract] })
+const contribution = await loadPackage('plugins/chat','@openatelier/plugin-chat/plugin', drawing)
 assert(contribution.chatPlugin,'Missing the official chat plugin')
 const cli = await loadPackage('../../openatelier/apps/cli','@openatelier/cli',{modules:[plugin],builtins:true})
 assert.equal(typeof cli.runCommand,'function')

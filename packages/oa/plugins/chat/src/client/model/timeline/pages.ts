@@ -1,5 +1,6 @@
+import type { ChatCalls } from '../types.ts'
 import { BackendError, methods, remoteError } from '@openatelier/contracts-backend'
-import type { Args, Backend, FetchAgentTimelinePayload as Page } from '@openatelier/contracts-backend'
+import type { Args, FetchAgentTimelinePayload as Page } from '@openatelier/contracts-backend'
 import type { LiveItem, TimelineState } from '../types.ts'
 
 type FetchOptions = NonNullable<Args<typeof methods.fetch>[1]>
@@ -25,17 +26,17 @@ export class Timeline {
   private retry = false
   private recheckingTail = false
   private readonly agentId: string
-  private readonly backend: Backend
+  private readonly api: ChatCalls
   private readonly publish: (window: Window, page?: Page) => void
   private retryTimer?: ReturnType<typeof setTimeout>
   private error: Window['error'] = null
   private readonly retired: Set<string>
   private readonly rewinds: Map<string, number>
 
-  constructor(agentId: string, backend: Backend, initial: Window, retired: Set<string>, rewinds: Map<string, number>,
+  constructor(agentId: string, api: ChatCalls, initial: Window, retired: Set<string>, rewinds: Map<string, number>,
     publish: (window: Window, page?: Page) => void) {
     this.agentId = agentId
-    this.backend = backend
+    this.api = api
     this.pages = initial.pages
     this.live = initial.live
     this.position = initial.cursor
@@ -78,10 +79,12 @@ export class Timeline {
     this.resume()
   }
 
+  /** @param current - Paseo confirmed the cursor of this subscription. Otherwise a read already under way may have missed something. */
   resume(current = false) {
-    if (current && this.position) return
-    this.read()
+    if (current && (this.ticket || (this.position && !this.buffer.size && !this.pendingEpoch))) return
+    const reading = this.read()
     this.emit()
+    return reading
   }
 
   append(message: LiveItem) {
@@ -134,18 +137,18 @@ export class Timeline {
     this.publish({ pages: this.pages, live: this.live, cursor: this.position, syncing: !!this.ticket, error: this.error }, page)
   }
 
-  private read() {
+  private read(cursor = this.position) {
     clearTimeout(this.retryTimer)
-    const options: FetchOptions = this.position
-      ? { ...pageOptions, direction: 'after', cursor: this.position }
+    const options: FetchOptions = cursor
+      ? { ...pageOptions, direction: 'after', cursor }
       : { ...pageOptions, direction: 'tail' }
     this.ticket = options
-    void this.fetch(options)
+    return this.fetch(options)
   }
 
   private async fetch(options: FetchOptions) {
     try {
-      const page = await this.backend[methods.fetch](this.agentId, options)
+      const page = await this.api.invoke(methods.fetch, [this.agentId, options])
       if (this.ticket === options) this.accept(options, page)
     } catch (error) {
       if (this.ticket !== options) return
@@ -160,8 +163,8 @@ export class Timeline {
   private recheck() {
     if (this.recheckingTail) throw new BackendError('oa:error.unavailable')
     this.recheckingTail = true
-    this.position = null
-    this.read()
+    // The tail is read without a cursor, but compared with the last confirmed end.
+    this.read(null)
     this.emit()
   }
 
@@ -194,7 +197,7 @@ export class Timeline {
       if (gap || page.gap) return this.recoverGap()
     } else {
       if (this.predatesRewind(page)) return this.recheck()
-      if (!reset && this.buffer.size && this.epoch !== epoch) return this.recheck()
+      if (!before && !reset && this.buffer.size && this.epoch !== epoch) return this.recheck()
       if (!reset && before?.epoch === epoch && seq === before.seq) return this.finish()
     }
     const replace = reset || !before || before.epoch !== epoch || gap || seq < before.seq

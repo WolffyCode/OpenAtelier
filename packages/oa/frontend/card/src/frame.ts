@@ -1,4 +1,4 @@
-import { element, icon, menu, paletteVar } from '@openatelier/frontend-ui-base'
+import { choiceButton, element, icon, menu, paletteVar, type ChoiceList } from '@openatelier/frontend-ui-base'
 import { flowLightOf, FLOW_COLOR_PROPERTY } from './flow-light.ts'
 import { ICON_TAB_WIDTH, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, revealedScrollLeft, unseenTabCount } from './tab-strip.ts'
 import { DRAG_MS, isMotionReduced, openTab, slideTabs, tabPlacesIn } from './drag-motion.ts'
@@ -299,7 +299,8 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
 }
 
 /** Render the grid as a view, replacing its contents in place when a component is chosen. */
-export function gridBody(tiles: { label: string; glyph: string; color: string; run(): void }[]) {
+export function gridBody(tiles: { label: string; glyph: string; color: string; choices?: ChoiceList; run(value?: string): void }[]) {
+  const pickers: ReturnType<typeof choiceButton>[] = []
   const row = element('div', 'gridTiles')
   row.style.setProperty('--oa-grid-count', String(tiles.length))
   row.style.setProperty('--oa-grid-compact-columns', String(Math.min(3,tiles.length)))
@@ -309,13 +310,18 @@ export function gridBody(tiles: { label: string; glyph: string; color: string; r
     glyph.style.setProperty('--oa-plugin-color', paletteVar(tile.color))
     const button = element('button', 'gridTile', glyph, element('span', 'gridName', tile.label))
     button.type = 'button'
-    button.onclick = tile.run
-    row.append(button)
+    button.onclick = () => tile.run()
+    if (tile.choices) {
+      const more = element('button', 'gridChoices', icon('general/chevronDown', 12))
+      more.type = 'button'
+      pickers.push(choiceButton(more, tile.choices, tile.run))
+      row.append(element('div', 'gridWithChoices', button, more))
+    } else row.append(button)
   }
   grid.onkeydown = (event) => {
     if (!event.key.startsWith('Arrow')) return
     row.dataset.keyboard = ''
-    const controls = [...row.querySelectorAll('button')]
+    const controls = [...row.querySelectorAll<HTMLButtonElement>('button:not([hidden])')]
     const jump = Math.max(1, Math.floor(row.clientWidth / 98))
     const index = controls.findIndex(button => button === event.target)
     const delta = ({ ArrowLeft:-1, ArrowRight:1, ArrowUp:-jump, ArrowDown:jump })[event.key] ?? 0
@@ -323,5 +329,10 @@ export function gridBody(tiles: { label: string; glyph: string; color: string; r
     controls[index + delta]?.focus()
   }
   grid.onpointermove = () => delete row.dataset.keyboard
-  return element('div', 'gridArea', grid)
+  const hide = () => { for (const picker of pickers) picker.hide() }
+  return {
+    element: element('div', 'gridArea', grid),
+    onShow() { for (const picker of pickers) picker.show() },
+    onHide: hide, dispose: hide,
+  }
 }

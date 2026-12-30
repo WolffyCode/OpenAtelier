@@ -121,6 +121,24 @@ test('after a lost connection the next reconcile subscribes again and attaches, 
   assert.deepEqual([backend.calls.length, page.closed.length], [0, 0])
 })
 
+test('pointing at a terminal takes its size back from a window that entered it meanwhile, without a change of focus', async (t) => {
+  const { backend, model, show } = open(t)
+  await backend.list([info('one')])
+  show()
+  await settle()
+  const { sent } = backend.last
+  model.commands.point()
+  model.commands.enter()
+  backend.last.push({ type: 'size', cols: 100, rows: 30, mine: true })
+  await settle()
+  model.commands.point()
+  assert.deepEqual(sent.slice(1), [{ type: 'enter' }])
+  backend.last.push({ type: 'size', cols: 200, rows: 50, mine: false })
+  await settle()
+  model.commands.point()
+  assert.deepEqual(sent.slice(1), [{ type: 'enter' }, { type: 'enter' }])
+})
+
 test('a roster lost on a live connection is subscribed again after 1.5 s', async (t) => {
   const { backend, wait } = open(t)
   await backend.loseRoster('oa:error.unavailable')

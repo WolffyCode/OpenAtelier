@@ -1,0 +1,250 @@
+/* What a page that lists cards is made of (gallery.tsx) and the box that opens over it (dialog.tsx). */
+
+.bar {
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -2px;
+  padding: 2px 0 14px;
+  background: var(--oa-alias-bg-layer-1);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--oa-border);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+}
+
+.bar > .tabs {
+  margin-inline-end: auto;
+}
+
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--oa-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--oa-alias-bg-overlay);
+  color: var(--oa-alias-label-primary);
+  font-weight: 500;
+}
+
+.tabs[data-small] button {
+  height: 26px;
+  padding: 0 11px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+.tabs small,
+.chips small {
+  color: var(--oa-alias-label-tertiary);
+  font-weight: 400;
+  font-size: inherit;
+}
+
+.checked {
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.bar .refresh {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.refresh[data-turning] svg {
+  animation: turn .9s linear infinite;
+}
+
+.add.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.finder {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.finder label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+/* The field's own edge shows the focus. */
+.finder label:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.finder input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--oa-alias-label-primary);
+  font: inherit;
+}
+
+.finder input::placeholder {
+  color: var(--oa-alias-label-tertiary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.chips.chips button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.chips.chips button:disabled {
+  opacity: .4;
+}
+
+.chips.chips button[aria-checked="true"] {
+  border-color: var(--oa-focus-ring);
+  background: var(--oa-accent-soft);
+  color: var(--oa-alias-label-primary);
+}
+
+.tile {
+  display: grid;
+  min-width: 0;
+}
+
+.nothing {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 88px 0;
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  text-align: center;
+}
+
+.nothing[data-small] {
+  padding: 28px 0 20px;
+}
+
+.nothing b {
+  margin-top: 6px;
+  color: var(--oa-alias-label-primary);
+  font-weight: 500;
+}
+
+.nothing button {
+  margin-top: 8px;
+}
+
+/* Over the whole panel, the nearest box with a position. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: var(--oa-bg-question-scrim);
+}
+
+.layer .close {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 16px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-bg-recess);
+  color: var(--oa-alias-label-secondary);
+}
+
+@keyframes turn {
+  to { transform: rotate(360deg); }
+}
+
+@media (hover: hover) {
+  .tabs button:hover {
+    color: var(--oa-alias-label-primary);
+  }
+
+  .bar .refresh:hover {
+    background: var(--oa-alias-bg-overlay);
+    color: var(--oa-alias-label-primary);
+  }
+
+  .add.add:hover,
+  .chips.chips button:hover:not([aria-checked="true"], :disabled) {
+    border-color: var(--oa-border-strong);
+    color: var(--oa-alias-label-primary);
+  }
+
+  .layer .close:hover {
+    background: var(--oa-border);
+    color: var(--oa-alias-label-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh[data-turning] svg {
+    animation: none;
+  }
+}

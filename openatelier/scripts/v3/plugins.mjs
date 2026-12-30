@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { runCommand } from '../../apps/cli/lib/index.js'
 import { apiIds, points, publicManifest } from '../../../packages/oa/contracts/plugin/lib/index.js'
+import { openDataRoot } from '../../../packages/oa/backend-core/configuration/lib/root.js'
 import { startGateway } from '../../../packages/oa/backend-service/gateway/lib/index.js'
 import { chatManifest } from '../../../packages/oa/plugins/chat/lib/manifest.js'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-command-')))
-writeFileSync(join(root, 'oa-root.json'), JSON.stringify({ formatVersion: 2, channel: 'alpha', createdBy: 'fixture' }), { mode: 0o600 })
+process.env.OA_DATA_ROOT = root
+assert.equal(openDataRoot(), root)
 const main = fileURLToPath(new URL('../../apps/cli/lib/main.js', import.meta.url))
 const environment = { HOME:root, OA_DATA_ROOT:root, PATH:'/usr/bin:/bin' }
 async function run(args, expected = 0) {
@@ -31,10 +33,10 @@ const history = {
   requestId:'fixture', entries:[{agent:{id:'fixture',title:null,provider:'claude',workspaceId:'other'},project:null}],
   pageInfo:{hasMore:false,nextCursor:null,prevCursor:null},
 }
-const backend = {
+const backend = () => ({
   [apiIds.bootstrap]: async (...args) => { assert.deepEqual(args,[]); return status },
   [apiIds.history]: async (...args) => { assert.deepEqual(args,[]); return history },
-}
+})
 function stage(slug) {
   const id = 'oa:user.'+slug
   const folder = join(root,'plugins',slug)
@@ -64,12 +66,8 @@ try {
   await change('prefer',publicManifest.id,{slot:points.newChat},3)
   await change('prefer',chatManifest.id,{slot:points.chatModel},3)
   await change('uninstall',chatManifest.id,{},3)
+  assert.match((await change('disable',chatManifest.id,{},3)).error.message,/一直开着，不能停用/)
   const official = async () => (await list()).plugins.find(entry => entry.manifest.id === chatManifest.id)
-  assert.equal((await official()).state,'active')
-  await change('disable',chatManifest.id)
-  assert.equal((await official()).state,'disabled')
-  assert.equal((await run(['status'])).workspace.id,'project')
-  await change('enable',chatManifest.id)
   assert.equal((await official()).state,'active')
   const catalog = await list()
   for (const {id,api,grants} of [first,second]) {

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import headless from '@xterm/headless'
 import type { TerminalDown } from '@openatelier/contracts-backend'
+import { Watcher, windowBytes } from '../src/host/watcher.ts'
 import { capture, until } from './helpers.ts'
 import { screen, watch } from './screen-helpers.ts'
 
@@ -154,18 +155,42 @@ test('停过的窗口漏了尺寸变化，回音后收到整屏和最新归属',
   assert.deepEqual(frames.at(-1), { type: 'size', cols: 70, rows: 18, mine: false })
 })
 
-test('等整屏时积满窗口就丢缓存，不等半秒；回执后只补一次', async (t) => {
+test('等整屏时积满窗口就丢缓存，不等半秒；回执后只补一次', () => {
+  const size = { cols: 100, rows: 24 }
+  for (const bytes of [windowBytes - 1, windowBytes]) {
+    const events: string[] = []
+    const watcher = new Watcher(size, frame => events.push(frame.type), () => {}, () => events.push('补整屏'))
+    try {
+      watcher.screen(() => ({ ...size, type: 'screen', sequence: 1, text: '' }), false)
+      watcher.publish({ type: 'output', sequence: 2, text: 'x'.repeat(bytes) }, bytes)
+      assert.equal(watcher.bytes, 0)
+      assert.deepEqual(events, ['screen', 'size'])
+      // No timer can have fired between filling the window and acknowledging the snapshot.
+      watcher.processed(1)
+      watcher.processed(1)
+      assert.deepEqual(events, ['screen', 'size', bytes === windowBytes ? '补整屏' : 'output'])
+    } finally {
+      watcher.close()
+    }
+  }
+})
+
+test('等整屏时积满窗口就丢缓存，快窗口收到全部输出，慢窗口回执后只补一次', { timeout: 15_000 }, async (t) => {
   const { shadow } = await screen(t, 'print "x" x 1048576,"DONE"; sysread STDIN,my $end,1;')
   const frames: TerminalDown[] = []
   const slow = await shadow.attach(frame => frames.push(frame))
   const first = frames[0]!
   assert.equal(first.type, 'screen')
-  let tail = ''
+  const done = Promise.withResolvers<void>()
+  let output = ''
   const fast = await watch(shadow, 0, (frame) => {
-    if (frame.type === 'output') tail = (tail + frame.text).slice(-4)
+    if (frame.type !== 'output') return
+    output += frame.text
+    if (output.endsWith('DONE')) done.resolve()
   })
   fast.input({ type: 'text', text: '!' })
-  await until(() => tail === 'DONE', 450)
+  await done.promise
+  assert.equal(output, 'x'.repeat(1048576) + 'DONE')
   assert.deepEqual(frames.map(frame => frame.type), ['screen', 'size'])
   slow.input({ type: 'processed', sequence: first.sequence })
   await shadow.drain()

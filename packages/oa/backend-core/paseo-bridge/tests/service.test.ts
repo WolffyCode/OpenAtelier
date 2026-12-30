@@ -1,83 +1,35 @@
 /** Official client, supervisor and daemon with a private local stdio provider. */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { closeSync, constants, existsSync, mkdirSync, openSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync,
+  rmSync, writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { methods, type Args, type Backend, type TimelineWatch } from '@openatelier/contracts-backend'
-import { openLayout } from '@openatelier/backend-core-layout'
-import { openDataRoot, readConfiguration, prepareHome } from '@openatelier/backend-core-configuration'
-import { createPaseoRuntime, lockBackend } from '@openatelier/paseo-service-runtime'
+import { capabilities, methods, type Args, type BackendHandlers, type TimelineWatch } from '@openatelier/contracts-backend'
+import { openCanvas } from '@openatelier/backend-core-layout'
+import { openDataRoot, readHostId, readConfiguration } from '@openatelier/backend-core-configuration'
+import { localWorker } from '@openatelier/backend-core-guard'
+import { createPaseoRuntime, lockBackend, type ProcessHost } from '@openatelier/paseo-service-runtime'
+import { privatePath, unavailable } from './commands.ts'
 import { bind } from '../src/bridge.ts'
+import { fixture, instrument, layoutBackend, localHost, observe, received, setup, tail, type Served } from './local.ts'
 import { startPaseoBridge, type LocalConfiguration } from '../src/index.ts'
-
-function fixture(t: TestContext): LocalConfiguration {
-  const root = realpathSync(mkdtempSync('/tmp/oa-bridge-'))
-  const dataRoot = join(root, 'data')
-  process.env.OA_DATA_ROOT = dataRoot
-  openDataRoot()
-  const home = join(dataRoot, 'home')
-  const workspacePath = join(root, 'work')
-  const bin = join(root, 'bin')
-  for (const dir of [home, workspacePath, bin]) mkdirSync(dir, { mode: 0o700 })
-  writeFileSync(join(home, 'fixture'), 'test')
-  const source = readFileSync(new URL('./provider.mjs', import.meta.url), 'utf8')
-  writeFileSync(join(bin, 'codex'), '#!' + process.execPath + '\n' + source, { mode: 0o700 })
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
-  t.after(() => {
-    const lock = join(dataRoot, 'paseo.lock')
-    if (existsSync(lock)) closeSync(openSync(lock, constants.O_RDONLY | 0x20 | constants.O_NONBLOCK))
-    assert.equal(existsSync(join(dataRoot, 'paseo/paseo.pid')), false)
-    rmSync(root, { recursive: true })
-  })
-  return {
-    workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', family: 'codex', model: 'fixture' }],
-  }
-}
-
-async function setup(t: TestContext, backend: Backend) {
-  const { workspace } = await backend[methods.bootstrap]()
-  assert.ok(workspace)
-  await t.waitFor(async () => {
-    const catalog = await backend[methods.providers]({ cwd: workspace.cwd })
-    assert.equal(catalog.entries.find(row => row.provider === 'codex')?.status, 'ready')
-  }, { timeout: 15_000 })
-  return {
-    cwd: workspace.cwd,
-    agentId: randomUUID(), workspaceId: workspace.id, initialPrompt: '  dsh:demo 和 oa:demo  ',
-    idempotencyKey: randomUUID(), clientMessageId: randomUUID(), provider: 'codex',
-  } satisfies Args<typeof methods.create>[0]
-}
-
-function received() {
-  const contents = readFileSync(join(process.env.OA_DATA_ROOT!, 'home', 'received'), 'utf8')
-  return contents.trim().split('\n').map(line => JSON.parse(line))
-}
-
-async function observe(stream: TimelineWatch) {
-  const reader = stream[Symbol.asyncIterator]()
-  const first = await reader.next()
-  assert.equal(first.done, false)
-  assert.equal(first.value.kind, 'snapshot')
-  return reader
-}
-
-const tail = { direction: 'tail', limit: 40, projection: 'projected', wholeTurns: true } as const
 
 test('the private service receives one first prompt across retries, reconnects and cancellation', { timeout: 60_000 }, async (t) => {
   const options = fixture(t)
   const { config } = readConfiguration(options)
-  prepareHome(config)
   const runtime = createPaseoRuntime({
-    ...config, providers: { codex: { enabled: true } },
+    ...config, host: localHost(config.dataRoot),
   })
-  const bridge = bind(config, runtime)
+  const bridge = instrument(config, runtime)
   try {
-    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
     const input = await setup(t, backend)
     const { agentId } = input
     const state = await backend[methods.bootstrap]()
-    assert.deepEqual(state, { instanceId: (await runtime.connect()).serverId, status: 'oa:ready',
+    assert.deepEqual(state, { instanceId: (await bridge.connection()).serverId, status: 'oa:ready',
       workspace: { id: input.workspaceId, cwd: options.workspacePath } })
     const catalog = await backend[methods.providers]({ cwd: options.workspacePath })
     const native = catalog.entries.find(row => row.provider === 'codex')
@@ -85,16 +37,15 @@ test('the private service receives one first prompt across retries, reconnects a
     assert.equal(native?.enabled, true)
     assert.equal(native?.models?.[0]?.id, 'fixture')
     assert.equal(await backend[methods.get]({ agentId }), null)
-    const previous = await backend[methods.loadLayout]()
-    assert.equal(previous.layout, null)
-    assert.equal(previous.revision, 0)
-    assert.deepEqual(Object.keys(previous).sort(), ['layout', 'revision'])
+    const canvas = backend[methods.readLayout]()
+    const { records } = canvas.getSnapshot()
+    const canvasId = records.find(row => row.type === 'canvas')!.id
     assert.deepEqual((await backend[methods.history]()).entries, [])
-    const inputLayout = { ...previous, layout: JSON.stringify({ active: 'first', agentId }) }
-    const edits = await Promise.allSettled([backend[methods.saveLayout](inputLayout), backend[methods.saveLayout](inputLayout)])
-    assert.equal(edits.filter(result => result.status === 'fulfilled').length, 1)
-    assert.equal(edits.filter(result => result.status === 'rejected' && result.reason.code === 'oa:error.conflict').length, 1)
-    const client = (await runtime.connect()).client
+    const rename = { pageId: 'page', sequence: 1, baseRevision: 0, edits: [{ id: canvasId, set: { name: agentId } }] }
+    await Promise.all([backend[methods.editLayout](rename), backend[methods.editLayout](rename)])
+    const stored = canvas.getSnapshot()
+    assert.equal(stored.revision, 1)
+    const client = (await bridge.connection()).client
     const create = t.mock.method(client, 'createAgent')
     const agents = await Promise.all([backend[methods.create](input), backend[methods.create](input)])
     assert.ok(create.mock.callCount() > 0)
@@ -112,7 +63,7 @@ test('the private service receives one first prompt across retries, reconnects a
     assert.ok(page.endCursor)
     const stream = backend[methods.watch]([agentId])
     const reader = await observe(stream)
-    const original = await runtime.connect()
+    const original = await bridge.connection()
     await original.client.close()
     await assert.rejects(reader.next(), reason => reason === original.ended.reason)
     assert.deepEqual(await backend[methods.bootstrap](), state)
@@ -148,21 +99,21 @@ test('the private service receives one first prompt across retries, reconnects a
       method: 'thread/start', cwd: options.workspacePath, model: 'fixture',
       isolated: true,
     })
-    assert.equal((await (await runtime.connect()).client.fetchAgents()).entries.length, 1)
+    assert.equal((await (await bridge.connection()).client.fetchAgents()).entries.length, 1)
     await Promise.all([bridge.close(), bridge.close()])
     assert.ok((await updates.next()).done)
     await assert.rejects(backend[methods.bootstrap](), { code: 'oa:error.offline' })
     const restarted = await startPaseoBridge(options)
     try {
-      const restored: Backend = { ...restarted.backend, ...openLayout(restarted.dataRoot).backend }
+      const restored: Served = { ...restarted.backend(new AbortController().signal), ...layoutBackend(restarted.dataRoot) }
       const boot = await restored[methods.bootstrap]()
       assert.equal(boot.instanceId, state.instanceId)
       assert.deepEqual(boot.workspace, state.workspace)
-      const stored = (await restored[methods.get]({ agentId }))?.agent
-      assert.equal(stored?.id, agentId)
-      assert.equal(stored.status, 'closed')
-      assert.ok(stored.persistence?.sessionId)
-      assert.deepEqual(await restored[methods.loadLayout](), { ...inputLayout, revision: 1 })
+      const closed = (await restored[methods.get]({ agentId }))?.agent
+      assert.equal(closed?.id, agentId)
+      assert.equal(closed.status, 'closed')
+      assert.ok(closed.persistence?.sessionId)
+      assert.deepEqual(restored[methods.readLayout]().getSnapshot(), stored)
       const directory = await restored[methods.history]()
       assert.deepEqual(directory.entries.map(item => item.agent.id), [agentId])
       assert.equal(directory.entries[0]?.agent.provider, input.provider)
@@ -178,7 +129,7 @@ test('the private service receives one first prompt across retries, reconnects a
       assert.deepEqual(deliveries.filter(row => row.method === 'turn/start').map(row => row.input[0].text),
         [first.text, 'hold', 'resume after restart'])
       const resumed = readFileSync(join(process.env.OA_DATA_ROOT!, 'home', 'resume'), 'utf8').trim().split('\n')
-      assert.equal(resumed.at(-1), stored.persistence.sessionId)
+      assert.equal(resumed.at(-1), closed.persistence.sessionId)
     } finally {
       await restarted.close()
     }
@@ -191,7 +142,7 @@ test('the local command approval reaches only its pending provider request', { t
   const options = fixture(t)
   const bridge = await startPaseoBridge(options)
   try {
-    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
     const input = await setup(t, backend)
     const { agentId } = input
     await backend[methods.create]({ ...input, initialPrompt: 'ask' })
@@ -218,17 +169,123 @@ test('the local command approval reaches only its pending provider request', { t
   }
 })
 
-test('each call uses the current client without querying unrelated workspaces or providers', { timeout: 45_000 }, async (t) => {
+test('without the default folder and the providers existing conversations still answer, stop, page and stream after a restart', { timeout: 60_000 }, async (t) => {
+  const options = fixture(t)
+  const { config } = readConfiguration(options)
+  const host = localHost(config.dataRoot)
+  const elsewhere = join(config.dataRoot, '../elsewhere')
+  const parked = options.workspacePath + '.parked'
+  mkdirSync(elsewhere)
+  function open() {
+    const runtime = createPaseoRuntime({ ...config, host })
+    const bridge = instrument(config, runtime)
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
+    return { runtime, bridge, backend }
+  }
+  const first = open()
+  const input = await setup(t, first.backend)
+  const { agentId } = input
+  const { client } = await first.runtime.connect()
+  const created = await client.createWorkspace({ source: { kind: 'directory', path: elsewhere } })
+  assert.ok(created.workspace)
+  await first.backend[methods.create]({ ...input, cwd: elsewhere, workspaceId: created.workspace.id })
+  await first.bridge.close()
+
+  renameSync(options.workspacePath, parked)
+  const { bridge, backend } = open()
+  try {
+    const status = async () => (await backend[methods.get]({ agentId }))?.agent.status
+    const { instanceId, ...rest } = await backend[methods.bootstrap]()
+    assert.ok(instanceId)
+    assert.deepEqual(rest, { status: 'oa:ready', workspace: null, defaultDirectory: options.workspacePath })
+    assert.equal((await backend[methods.get]({ agentId }))?.agent.cwd, realpathSync(elsewhere))
+    const providers = t.mock.method((await bridge.connection()).client, 'getProvidersSnapshot', async () => {
+      throw new Error('providers are unavailable')
+    })
+    await assert.rejects(backend[methods.providers](), { message: 'providers are unavailable' })
+    const reader = await observe(backend[methods.watch]([agentId]))
+    await backend[methods.send](agentId, 'still here', { messageId: randomUUID() })
+    await t.waitFor(() => assert.ok(received().some(row => row.input?.[0].text === 'still here')))
+    await t.waitFor(async () => assert.equal(await status(), 'idle'))
+    assert.equal((await reader.next()).value?.kind, 'update')
+    const latest = await backend[methods.fetch](agentId, { ...tail, limit: 1, wholeTurns: false })
+    assert.ok(latest.hasOlder && latest.startCursor)
+    const older = await backend[methods.fetch](agentId, { direction: 'before', cursor: latest.startCursor, limit: 5, projection: 'projected' })
+    assert.ok(older.entries.length && older.entries.every(entry => entry.seqEnd < latest.startCursor!.seq))
+    await backend[methods.send](agentId, 'ask', { messageId: randomUUID() })
+    const waiting = async () => (await backend[methods.get]({ agentId }))!.agent.pendingPermissions
+    await t.waitFor(async () => assert.equal((await waiting()).length, 1))
+    await backend[methods.respond](agentId, (await waiting())[0]!.id, { behavior: 'allow' })
+    await t.waitFor(async () => assert.deepEqual([await status(), await waiting()], ['idle', []]))
+    await backend[methods.send](agentId, 'hold', { messageId: randomUUID() })
+    await t.waitFor(async () => assert.equal(await status(), 'running'))
+    await backend[methods.cancel](agentId)
+    await t.waitFor(async () => assert.equal(await status(), 'idle'))
+    assert.equal(providers.mock.callCount(), 1, 'nothing but the question itself asks for the providers')
+    // Back in place, for example on a volume that is mounted again. Nothing has to restart.
+    renameSync(parked, options.workspacePath)
+    assert.deepEqual((await backend[methods.bootstrap]()).workspace, { id: input.workspaceId, cwd: input.cwd })
+  } finally { await bridge.close() }
+})
+
+test('only conversations still at work are listed before a quit, and a hanging service does not hold it up', { timeout: 45_000 }, async (t) => {
   const { config } = readConfiguration(fixture(t))
-  prepareHome(config)
-  const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
+  const runtime = createPaseoRuntime({ ...config, host: localHost(config.dataRoot) })
   const bridge = bind(config, runtime)
   try {
-    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
-    assert.deepEqual(Object.keys(backend).sort(), Object.values(methods).sort())
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
+    const input = await setup(t, backend)
+    assert.deepEqual(await bridge.interrupted(), [])
+    await backend[methods.create](input)
+    const status = async (agentId: string) => (await backend[methods.get]({ agentId }))?.agent.status
+    await t.waitFor(async () => assert.equal(await status(input.agentId), 'idle'))
+    assert.deepEqual(await bridge.interrupted(), [])
+    // Waiting for the user's approval is still being at work.
+    for (const initialPrompt of ['hold', 'ask']) {
+      const agentId = randomUUID()
+      await backend[methods.create]({ ...input, agentId, initialPrompt, idempotencyKey: randomUUID(), clientMessageId: randomUUID() })
+      await t.waitFor(async () => assert.equal(await status(agentId), 'running'))
+    }
+    const listed = await backend[methods.list]()
+    const running = listed.entries.filter(({ agent }) => agent.id !== input.agentId)
+    assert.equal(running.length, 2)
+    assert.deepEqual((await bridge.interrupted())?.map(({ agent }) => agent.id).sort(), running.map(({ agent }) => agent.id).sort())
+    // The turn finished, but its background terminal would still be interrupted by quitting.
+    await backend[methods.send](input.agentId, 'background', { messageId: randomUUID() })
+    await t.waitFor(async () => {
+      const agent = (await backend[methods.get]({ agentId: input.agentId }))?.agent
+      assert.equal(agent?.status, 'idle')
+      assert.equal(agent.backgroundWork?.count, 1)
+      assert.equal(agent.waitingOn, 1)
+    })
+    const interrupted = await bridge.interrupted()
+    assert.deepEqual(interrupted?.map(({ agent }) => agent.id).sort(), listed.entries.map(({ agent }) => agent.id).sort())
+    const { pid } = JSON.parse(readFileSync(join(config.dataRoot, 'paseo', 'paseo.pid'), 'utf8'))
+    process.kill(pid, 'SIGSTOP')
+    const warning = t.mock.method(console, 'warn', () => {})
+    try {
+      const start = performance.now()
+      assert.equal(await bridge.interrupted(), null)
+      assert.ok(performance.now() - start < 3000)
+      assert.equal(warning.mock.callCount(), 1)
+    } finally { process.kill(pid, 'SIGCONT') }
+  } finally { await bridge.close() }
+})
+
+test('each call uses the current client without querying unrelated workspaces or providers', { timeout: 45_000 }, async (t) => {
+  const { config } = readConfiguration(fixture(t))
+  const runtime = createPaseoRuntime({ ...config, host: localHost(config.dataRoot) })
+  const bridge = instrument(config, runtime)
+  try {
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
+    // The last choices have an owner of their own, and tickets are the gateway's.
+    const elsewhere: string[] = [methods.readPreferences, methods.editPreferences, methods.grantFile]
+    assert.deepEqual(Object.keys(backend).sort(), Object.values(methods).filter(id => !elsewhere.includes(id)).sort())
+    // Its configuration carries the credentials of every provider.
+    assert.ok(Object.values(capabilities).every(row => !('method' in row) || !/config/i.test(String(row.method))))
     const input = await setup(t, backend)
     const { agentId } = input
-    const connection = await runtime.connect()
+    const connection = await bridge.connection()
     const { client } = connection
     const catalog = await client.getProvidersSnapshot({ cwd: config.workspacePath })
     const catalogQuery = t.mock.method(client, 'getProvidersSnapshot')
@@ -240,7 +297,7 @@ test('each call uses the current client without querying unrelated workspaces or
       }))
       const summary = await backend[methods.bootstrap]()
       assert.deepEqual(summary, { instanceId: connection.serverId, status: 'oa:ready',
-        workspace: { id: connection.workspaceId, cwd: config.workspacePath } })
+        workspace: await connection.workspace() })
       assert.ok(!JSON.stringify(summary).includes('private-data'))
       const raw = await backend[methods.providers]({ cwd: config.workspacePath })
       assert.deepEqual(raw, { ...catalog, entries: catalog.entries.map(row => ({ ...row, ...fields })) })
@@ -278,15 +335,17 @@ test('each call uses the current client without querying unrelated workspaces or
     assert.equal(await backend[methods.history](more), initial)
     assert.equal(listing.mock.callCount(), 3)
     const connecting = t.mock.method(runtime, 'connect')
-    for (const fields of [{ serverId: randomUUID() }, { workspaceId: randomUUID() }]) {
+    const native = await connection.workspace()
+    const moved = { ...native, id: randomUUID() }
+    for (const fields of [{ serverId: randomUUID() }, { workspace: async () => moved }]) {
       connecting.mock.mockImplementation(async () => ({ ...connection, ...fields }))
       assert.equal((await backend[methods.get]({ agentId }))?.agent.id, agentId)
       assert.equal(await backend[methods.history](), initial)
       assert.deepEqual(await backend[methods.bootstrap](), {
         status: 'oa:ready', instanceId: fields.serverId ?? connection.serverId,
-        workspace: { id: fields.workspaceId ?? connection.workspaceId, cwd: config.workspacePath },
+        workspace: fields.workspace ? moved : native,
       })
-      assert.deepEqual(await backend[methods.loadLayout](), { revision: 0, layout: null })
+      assert.equal(backend[methods.readLayout]().getSnapshot().revision, 0)
     }
     connecting.mock.restore()
     listing.mock.restore()
@@ -348,17 +407,18 @@ test('each call uses the current client without querying unrelated workspaces or
 
 test('derived create, recovery and approval bind exact IDs, models and native families', { timeout: 45_000 }, async (t) => {
   const options = fixture(t)
-  const { config, overrides } = readConfiguration(options)
-  prepareHome(config)
-  const runtime = createPaseoRuntime({ ...config, providers: overrides })
+  const { config } = readConfiguration(options)
+  const runtime = createPaseoRuntime({ ...config, host: localHost(config.dataRoot) })
   const providers = [
     { id: 'example-left', family: 'claude', model: 'fixture[1m]' },
     { id: 'example-right', family: 'codex', model: 'fixture-x' },
   ] as const
-  const bridge = bind({ ...config, providers: [...providers] }, runtime)
+  const bridge = instrument(config, runtime)
   try {
-    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
-    const { client, workspaceId } = await runtime.connect()
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
+    await backend[methods.bootstrap]()
+    const { client, workspace } = await bridge.connection()
+    const { id: workspaceId } = await workspace()
     const entries = providers.map(({ id, model }) => ({
       provider: id, status: 'ready' as const, source: 'custom' as const, enabled: true,
       models: [{ id: model, provider: id, label: 'Model', isDefault: true }],
@@ -447,30 +507,128 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
   }
 })
 
-test('a derived Codex selection without a verifiable binary fails before runtime startup', async (t) => {
-  const options = fixture(t)
-  const providerSource = join(process.env.OA_DATA_ROOT!, '..', 'source.json')
-  const selected = { id: 'example-right', family: 'codex', model: 'fixture-x' } as const
-  writeFileSync(providerSource, JSON.stringify({ agents: { providers: {
-    [selected.id]: {
-      enabled: true, extends: selected.family, label: 'Example',
-      models: [{ id: selected.model, label: 'Example', isDefault: true }],
-      env: { OPENAI_API_KEY: 'fixture-sentinel', OPENAI_BASE_URL: 'https://example.invalid' },
-    },
+test('skills, hooks and rules of the user stay as they are through a start, a conversation and a quit', { timeout: 45_000 }, async (t) => {
+  const { config } = readConfiguration(fixture(t))
+  const home = process.env.HOME!
+  const own = {
+    '.agents/skills/paseo/SKILL.md': 'edited by the user', '.agents/skills/mine/SKILL.md': 'mine',
+    '.claude/skills/paseo/SKILL.md': 'edited too', '.claude/settings.json': '{"hooks":{"Stop":[]}}', '.claude/CLAUDE.md': 'rules',
+    '.gemini/config/skills/paseo/SKILL.md': 'edited as well', '.codex/AGENTS.md': 'rules', '.codex/hooks.json': '{}',
+  }
+  for (const [name, contents] of Object.entries(own)) {
+    mkdirSync(join(home, name, '..'), { recursive: true })
+    writeFileSync(join(home, name), contents)
+  }
+  const roots = ['.agents', '.claude', '.gemini', '.codex/AGENTS.md', '.codex/hooks.json']
+  const files = () => Object.fromEntries(roots.flatMap((root) => {
+    const names = lstatSync(join(home, root)).isFile() ? [root]
+      : readdirSync(join(home, root), { recursive: true, encoding: 'utf8' }).map(name => join(root, name))
+    return names.map(name => [name, lstatSync(join(home, name))] as const).map(([name, stat]) =>
+      [name, stat.isFile() ? [readFileSync(join(home, name), 'utf8'), stat.mtimeMs] : 'folder'])
+  }))
+  const before = files()
+  const bridge = bind(config, createPaseoRuntime({ ...config, host: localHost(config.dataRoot) }))
+  try {
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
+    const input = await setup(t, backend)
+    await backend[methods.create](input)
+    await t.waitFor(async () => assert.equal((await backend[methods.get]({ agentId: input.agentId }))?.agent.status, 'idle'))
+  } finally { await bridge.close() }
+  assert.deepEqual(files(), before)
+})
+
+for (const agent of [true, false]) test('login and provider settings reach only the selected CLI, agent=' + agent, async (t) => {
+  const { workspacePath } = fixture(t)
+  const home = process.env.HOME!
+  const root = realpathSync(join(home, '../..'))
+  const bin = join(root, 'bin')
+  const providerSource = join(root, 'source.json')
+  const codex = join(bin, 'codex')
+  const key = randomUUID()
+  const token = randomUUID()
+  const program = readFileSync(new URL('./provider.mjs', import.meta.url), 'utf8')
+  const audit = `
+    process.on('fixture:request', packet => {
+      if (packet.method !== 'thread/start') return
+      const env = process.env
+      const account = join(home, 'account')
+      note('login', JSON.stringify({
+        command: args.includes('--fixture-flag'),
+        prompt: JSON.stringify(packet).includes('fixture-append'),
+        directory: env.CODEX_HOME === account,
+        rules: env.CODEX_HOME === account && readFileSync(join(account, 'AGENTS.md'), 'utf8') === 'fixture-rule',
+        skill: env.CODEX_HOME === account && existsSync(join(account, 'skills/sample/SKILL.md')),
+        shell: env.LOGIN_SENTINEL === 'from-shell' && env.PASEO_SAMPLE === 'also-from-shell',
+        inherited: !!env.PARENT_TOKEN, ordinary: env.ORDINARY === 'preserved',
+        clean: !env.CLAUDECODE && !env.CLAUDE_CONFIG_DIR && !Object.keys(env).some(key => key.startsWith('OA_')),
+        own: env.PASEO_AGENT_ID, workspace: env.PASEO_WORKSPACE_ID, cwd: env.PASEO_AGENT_CWD, private: env.PASEO_HOME === join(home, '../paseo'),
+      }))
+    })
+  `
+  const instrumented = '#!' + process.execPath + '\n' + audit + program
+  writeFileSync(codex, instrumented)
+  const path = privatePath(bin, { codex: instrumented, claude: unavailable })
+  const account = join(home, 'account')
+  const skill = join(account, 'skills/sample/SKILL.md')
+  mkdirSync(join(account, 'skills/sample'), { recursive: true })
+  writeFileSync(skill, 'fixture-skill')
+  writeFileSync(join(account, 'AGENTS.md'), 'fixture-rule')
+  writeFileSync(join(home, '.zshenv'), [
+    'unsetopt GLOBAL_RCS', 'export LOGIN_SENTINEL=from-shell PASEO_SAMPLE=also-from-shell CODEX_HOME=overridden',
+    'export PATH="' + path + '"', '',
+  ].join('\n'))
+  Object.assign(process.env, { PARENT_TOKEN: token, ORDINARY: 'preserved' })
+  if (agent) Object.assign(process.env, { PASEO_AGENT_ID: randomUUID(), CLAUDECODE: '1', CLAUDE_CONFIG_DIR: 'foreign' })
+  const good = {
+    enabled: true, extends: 'codex', label: 'Example', command: [codex, '--fixture-flag'],
+    models: [{ id: 'fixture', label: 'Example', isDefault: true }],
+    env: { CODEX_HOME: account, OPENAI_API_KEY: key, OPENAI_BASE_URL: 'https://example.invalid' },
+  }
+  writeFileSync(providerSource, JSON.stringify({ daemon: { appendSystemPrompt: 'fixture-append' }, agents: { providers: {
+    named: { enabled: true, extends: 'claude', label: key },
+    model: { enabled: true, extends: 'codex', label: 'Model', models: [{ id: 'model-' + key, label: 'Example' }] },
+    keyed: { enabled: true, extends: 'claude', label: 'Keyed', options: { [key]: true } },
+    good, bad: { ...good, label: 'Bad', options: { nested: [key] }, env: { ...good.env, CODEX_HOME: join(workspacePath, 'bad-account') } },
+    older: { ...good, label: 'Older', params: { credential: key } }, off: { ...good, enabled: false, env: { CODEX_HOME: join(workspacePath, 'off-account') } },
   } } }), { mode: 0o600 })
-  const settings = { ...options, executablePath: options.workspacePath, providerSource, providers: [selected] }
-  await assert.rejects(startPaseoBridge(settings), { code: 'oa:error.unsupported' })
-  assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'paseo')), false)
-  assert.equal(existsSync(join(process.env.OA_DATA_ROOT!, 'home', '.codex')), false)
+  const bridge = await startPaseoBridge({ workspacePath, providerSource })
+  try {
+    const backend = bridge.backend(new AbortController().signal)
+    const input = await setup(t, { ...backend, ...layoutBackend(bridge.dataRoot) }, 'good')
+    const snapshot = await backend[methods.providers]({ cwd: workspacePath })
+    assert.ok(![key, token].some(value => JSON.stringify(snapshot).includes(value)))
+    assert.ok(!snapshot.entries.some(row => row.provider === 'off'))
+    for (const id of ['bad', 'older', 'named', 'model', 'keyed']) {
+      const row = snapshot.entries.find(entry => entry.provider === id)
+      assert.equal(row?.status, 'unavailable')
+      assert.equal(row.description, '这家的名称、说明、模型或选项里带着密钥，请挪到环境变量')
+    }
+    const created = await backend[methods.create]({ ...input, model: 'fixture' })
+    const files = bridge.files(new AbortController().signal)
+    for (const name of ['bad-account', 'off-account', 'open']) {
+      mkdirSync(join(workspacePath, name))
+      writeFileSync(join(workspacePath, name, 'auth.json'), '{}')
+      const reading = files.read(created.id, name + '/auth.json')
+      if (name === 'open') await reading
+      else await assert.rejects(reading, { code: 'oa:error.forbidden' })
+    }
+    await t.waitFor(() => assert.ok(existsSync(join(home, 'login'))), { timeout: 10_000 })
+    const receipt = JSON.parse(readFileSync(join(home, 'login'), 'utf8'))
+    assert.deepEqual(receipt, {
+      command: true, prompt: true, directory: true, rules: true, skill: true, shell: true,
+      inherited: !agent, ordinary: !agent, clean: true, own: created.id, workspace: input.workspaceId, cwd: workspacePath, private: true,
+    })
+  } finally { await bridge.close() }
+  assert.equal(readFileSync(skill, 'utf8'), 'fixture-skill')
+  assert.equal(readFileSync(join(account, 'AGENTS.md'), 'utf8'), 'fixture-rule')
   const release = await lockBackend(process.env.OA_DATA_ROOT!)
   release()
 })
 
-test('the backend lock precedes home preparation, reports its owner and is released only after shutdown', async (t) => {
+test('the backend lock precedes service launch, reports its owner and is released only after shutdown', async (t) => {
   const options = fixture(t)
   const root = process.env.OA_DATA_ROOT!
-  const home = join(root, 'home')
-  rmSync(home, { recursive: true })
+  const home = join(root, 'paseo')
   const release = await lockBackend(root)
   try {
     const { pid, startedAt } = JSON.parse(readFileSync(join(root, 'backend.lock'), 'utf8'))
@@ -482,6 +640,7 @@ test('the backend lock precedes home preparation, reports its owner and is relea
   } finally { release() }
   const bridge = await startPaseoBridge(options)
   try {
+    await bridge.backend(new AbortController().signal)[methods.bootstrap]()
     assert.equal(existsSync(home), true)
     await assert.rejects(startPaseoBridge(options), { code: 'oa:error.conflict' })
   } finally { await Promise.all([bridge.close(), bridge.close()]) }
@@ -489,37 +648,37 @@ test('the backend lock precedes home preparation, reports its owner and is relea
   reopened()
 })
 
-test('a guarded backend waits only for ownership before creating the home', async (t) => {
+test('a guarded backend waits for ownership and never creates an alternative home', async (t) => {
   const options = fixture(t)
   const root = process.env.OA_DATA_ROOT!
-  const home = join(root, 'home')
-  rmSync(home, { recursive: true })
+  const home = join(root, 'paseo')
   const release = await lockBackend(root)
+  // Nobody answers there. The bridge has to come up regardless and report the service as unavailable.
+  const guard = join(root, 'run/guard/absent.sock')
   try {
-    const opening = startPaseoBridge(options, true)
+    const opening = startPaseoBridge(options, guard)
     await new Promise(resolve => setTimeout(resolve, 100))
     assert.equal(existsSync(home), false)
     release()
     const bridge = await opening
     try {
-      assert.equal(existsSync(home), true)
-      await assert.rejects(startPaseoBridge(options, false), { code: 'oa:error.conflict' })
+      assert.equal(existsSync(home), false)
+      await assert.rejects(startPaseoBridge(options), { code: 'oa:error.conflict' })
     } finally { await bridge.close() }
   } finally { release() }
 })
 
 test('loss of a real daemon preserves all nine native failures and ends the open watch without replay', { timeout: 45_000 }, async (t) => {
   const { config } = readConfiguration(fixture(t))
-  prepareHome(config)
-  const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
-  const bridge = bind(config, runtime)
+  const runtime = createPaseoRuntime({ ...config, host: localHost(config.dataRoot) })
+  const bridge = instrument(config, runtime)
   try {
-    const backend: Backend = { ...bridge.backend, ...openLayout(bridge.dataRoot).backend }
+    const backend: Served = { ...bridge.backend(new AbortController().signal), ...layoutBackend(bridge.dataRoot) }
     const input = await setup(t, backend)
     const { agentId, cwd } = input
     await backend[methods.create](input)
     await t.waitFor(async () => assert.equal((await backend[methods.get](agentId))?.agent.status, 'idle'))
-    const { client, serverId, ended } = await runtime.connect()
+    const { client, serverId, ended } = await bridge.connection()
     const stream = backend[methods.watch]([agentId])
     const reader = await observe(stream)
     const owner = JSON.parse(readFileSync(join(config.dataRoot, 'paseo', 'paseo.pid'), 'utf8'))
@@ -586,4 +745,6 @@ test('loss of a real daemon preserves all nine native failures and ends the open
     assert.deepEqual(calls.map(([call]) => call.mock.callCount()), Array(9).fill(1))
     await stream.release()
   } finally { await bridge.close() }
+  // A killed daemon leaves its record to the next launch.
+  rmSync(join(config.dataRoot, 'paseo', 'paseo.pid'))
 })

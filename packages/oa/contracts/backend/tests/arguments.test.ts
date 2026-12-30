@@ -8,11 +8,13 @@ test('each direct row rejects only extra slots and reserved top-level options', 
   for (const row of Object.values(capabilities)) {
     if (!('method' in row)) continue
     checked++
-    const args = Array(row.max).fill(null)
+    const args: unknown[] = Array(row.max).fill(null)
+    if ('only' in row) args[0] = [...row.only]
+    const checkedAhead = 'only' in row ? 1 : 0
     assert.deepEqual(directArguments(row, args), args)
     assert.throws(() => directArguments(row, [...args, 'extra']), { code: 'oa:error.invalid', message: new RegExp(String(row.max)) })
     for (const field of ['requestId', 'subscribe', 'signal', 'onEvent']) {
-      for (let index = 0; index < args.length; index++) {
+      for (let index = checkedAhead; index < args.length; index++) {
         const input = args.with(index, { [field]: null })
         if ('options' in row && index === row.options) {
           assert.throws(() => directArguments(row, input), { code: 'oa:error.invalid', message: new RegExp(field) })
@@ -22,7 +24,17 @@ test('each direct row rejects only extra slots and reserved top-level options', 
       }
     }
   }
-  assert.equal(checked, 10)
+  assert.equal(checked, 26)
+})
+
+test('only the provider list can be watched for changes, because other events carry the configuration', () => {
+  const row = capabilities[methods.watchEvents]
+  const allowed = ['providers_snapshot_update']
+  assert.deepEqual(directArguments(row, [allowed]), [allowed])
+  for (const events of [
+    ['status.daemon_config_changed'], [...allowed, 'status.daemon_config_changed'], ['status.server_info'], [], null, 'providers_snapshot_update', {},
+  ]) assert.throws(() => directArguments(row, [events]), { code: 'oa:error.invalid', message: /providers_snapshot_update/ })
+  assert.throws(() => directArguments(row, []), { code: 'oa:error.invalid' })
 })
 
 test('transport preserves omissions, nulls, opaque patches and approval identifiers', () => {

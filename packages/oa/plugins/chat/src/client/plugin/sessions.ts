@@ -1,8 +1,20 @@
-import { getParentAddressFromLabels, type AgentHistory } from '@openatelier/contracts-backend'
-import { createChatModel, type ChatModel, type ChatState } from '../model/index.ts'
+import { getParentAddressFromLabels, keepOtherDraftFiles, type AgentHistory } from '@openatelier/contracts-backend'
+import { createChatModel, followConnection, type ChatModel, type ChatState, type ChatViewModel } from '../model/index.ts'
+import { failedFirst } from '../model/composer/index.ts'
+import { changed, draft, savedDraft } from './draft.ts'
+import { watchAgents } from './agents.ts'
 import { childLink, chatStatus } from '../views/index.ts'
 import type { ComponentEvents, TabRecord } from '@openatelier/frontend-canvas'
-import type { ModelEvents, PluginConnection } from '@openatelier/frontend-plugin-kernel'
+import type { ModelContext, ModelEvents, ProviderUpdate } from '@openatelier/frontend-plugin-kernel'
+
+// Match the provisional title from Paseo until the agent supplies its own.
+function titleOf(state: ChatState) {
+  const { session, composer } = state
+  if (session.agent?.title) return session.agent.title
+  const first = composer.outgoing.find(({ messageId }) => messageId === composer.draftId + ':initial-message') ?? failedFirst(state).at(-1)
+  if (!first) return '新对话'
+  return first.text.split(/\r?\n/, 1)[0]!.replace(/\s+/g, ' ').slice(0, 60).trim() || first.attachments[0]?.fileName || '新对话'
+}
 
 type Owned = {
   model: ChatModel
@@ -10,69 +22,56 @@ type Owned = {
   update(tab: TabRecord): void
   release(): void
 }
-export function chatKey(tab: Pick<TabRecord, 'id' | 'target'>): string {
-  const target = tab.target
-  return target ? JSON.stringify([target.instanceId, target.agentId]) : 'draft/' + tab.id
-}
-
-function draft(tab: TabRecord) {
-  const saved = tab.state
-  const fields = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
-  const error = fields.failure
-  const failure = error && typeof error === 'object' && !Array.isArray(error) && typeof error.name === 'string'
-    ? { name: error.name, ...(typeof error.code === 'string' && { code: error.code }) } : undefined
-  // A copied tab gets its own creation key, even when the original still has a pending draft.
-  return {
-    target: tab.target, draftId: tab.id,
-    text: typeof fields.text === 'string' ? fields.text : '',
-    failure, pending: typeof fields.pending === 'string' ? fields.pending : undefined,
-    unsent: typeof fields.unsent === 'string' ? fields.unsent : undefined,
-    provider: !tab.target && typeof fields.provider === 'string' ? fields.provider : undefined,
-  }
-}
-
-function savedDraft({ session, composer, choices }: ChatState) {
-  const { text, pending, unsent, error } = composer
-  if (session.target && !text && !pending && !unsent && !error) return undefined
-  const provider = choices.draft.provider
-  return {
-    ...(!session.target && provider && { provider }), text,
-    ...(pending && { pending }), ...(unsent && { unsent }),
-    ...(error && { failure: { name: error.name, ...(error.code && { code: error.code }) } }),
-  }
-}
-
-function changed(old: ChatState, state: ChatState) {
-  return old.composer.text !== state.composer.text || old.composer.pending !== state.composer.pending ||
-    old.composer.unsent !== state.composer.unsent || old.composer.error !== state.composer.error ||
-    old.choices.draft.provider !== state.choices.draft.provider || old.session.target !== state.session.target
+export function chatKey({ id, hostId, target }: Pick<TabRecord, 'id' | 'hostId' | 'target'>): string {
+  return target ? JSON.stringify([hostId, target.agentId]) : 'draft/' + id
 }
 
 /** Per-window pool. Tab disposal never stops an agent. Workspace placement can change without changing the agent. */
 export class Sessions {
-  readonly exposed = ['getSnapshot', 'subscribe', 'commands']
+  readonly exposed = ['getSnapshot', 'subscribe', 'commands'] satisfies (keyof ChatViewModel)[]
 
   // An undo can follow the receipt. Keep only the tab patch, never a closed tab's subscription.
   private completed = new Map<string, Partial<TabRecord>>()
   private previous = new Map<string, TabRecord>()
   private entries = new Map<string, Owned>()
   private readonly mounted = new Map<string, ComponentEvents>()
-  private connection: PluginConnection
+  private readonly services: ModelContext
+  private readonly observeAgents: ReturnType<typeof watchAgents>
   private host: ModelEvents
   private closed = false
 
-  constructor(connection: PluginConnection, host: ModelEvents) {
-    this.connection = connection
-    this.host = host
+  constructor(services: ModelContext) {
+    this.services = services
+    this.host = services.events
+    this.observeAgents = watchAgents(services.api, (agent) => {
+      for (const { model } of this.entries.values()) {
+        if (model.getSnapshot().session.target?.agentId === agent.id) model.receiveAgent(agent)
+      }
+    }, (isMissing) => {
+      for (const { model } of this.entries.values()) {
+        const { target } = model.getSnapshot().session
+        if (target && isMissing(target.agentId)) void model.recheckAgent()
+      }
+    })
+  }
+
+  providers(update: ProviderUpdate) {
+    for (const { model } of this.entries.values()) model.receiveProviders(update)
+  }
+
+  private directory() {
+    this.observeAgents(!this.closed && this.services.connection.online && [...this.entries.values()].some(({ model }) => {
+      const { connection, target } = model.getSnapshot().session
+      return target && connection === 'oa:ready'
+    }))
   }
 
   private create(tab: TabRecord) {
-    const model = createChatModel(draft(tab))
+    const model = createChatModel(draft(tab), () => this.host.saved())
     const tabs = new Set([tab.id])
     let applying = false
     let prior = model.getSnapshot()
     let key = chatKey(tab)
-    const remove = this.connection.add(model)
     const stop = model.subscribe(() => {
       const state = model.getSnapshot()
       const old = prior
@@ -87,14 +86,15 @@ export class Sessions {
       }
       if (!old.session.target && target) {
         this.entries.delete(key)
-        key = chatKey({ id: tab.id, target })
+        key = chatKey({ ...tab, target })
         this.entries.set(key, owner)
       }
+      if (old.session.connection !== state.session.connection || old.session.target !== state.session.target) this.directory()
       if (!applying && changed(old, state)) {
-        this.host.patch(tabs, { target, state: savedDraft(state) })
+        this.publish(tabs, { target, state: savedDraft(state) })
       }
-      if (chatStatus(old) !== chatStatus(state) || state.session.agent?.title !== old.session.agent?.title) {
-        this.host.status(tabs, state.session.agent?.title || '新对话', chatStatus(state))
+      if (chatStatus(old) !== chatStatus(state) || titleOf(state) !== titleOf(old)) {
+        this.host.status(tabs, titleOf(state), chatStatus(state))
       }
     })
     const owner: Owned = {
@@ -105,7 +105,8 @@ export class Sessions {
         const attach = !prior.session.target && incoming.target
         if (!attach && previous.state === incoming.state) return
         const saved = JSON.stringify(incoming.state)
-        if (!attach && (saved === JSON.stringify(previous.state) || saved === JSON.stringify(savedDraft(prior)))) return
+        if (!attach && (saved === JSON.stringify(previous.state) ||
+          saved === JSON.stringify(keepOtherDraftFiles(incoming.state, savedDraft(prior))))) return
         applying = true
         try { model.reconcile(draft(incoming), incoming.target) } finally { applying = false }
       },
@@ -116,7 +117,19 @@ export class Sessions {
       },
     }
     this.entries.set(key, owner)
+    const remove = followConnection(model, this.services.api, this.services.connection)
     return owner
+  }
+
+  // Tabs can share a model while still holding different uploads from other windows.
+  private publish(tabs: Set<string>, patch: Partial<TabRecord>) {
+    const shared = new Set<string>()
+    for (const id of [...tabs]) {
+      const state = keepOtherDraftFiles(this.previous.get(id)?.state, patch.state)
+      if (state === patch.state) shared.add(id)
+      else this.host.patch(new Set([id]), { ...patch, state })
+    }
+    if (shared.size) this.host.patch(shared, patch)
   }
 
   /** Retain one entry per open target even if its card is outside the visible viewport. */
@@ -129,7 +142,7 @@ export class Sessions {
       if (record.kind !== 'oa:chat') continue
       const patch = this.completed.get(record.id)
       this.completed.delete(record.id)
-      const recovering = patch && !record.target && draft(record).pending
+      const recovering = patch && !record.target && draft(record).kept.some(message => message.step === 'sent')
       if (recovering) restored.set(record.id, patch)
       const tab = recovering ? { ...record, ...patch } : record
       const key = chatKey(tab)
@@ -153,12 +166,13 @@ export class Sessions {
       entry.release()
       this.entries.delete(key)
     }
+    this.directory()
     // Patching can synchronously reconcile again. Finish membership before publishing any draft.
-    for (const [id, patch] of restored) this.host.patch(new Set([id]), patch)
+    for (const [id, patch] of restored) this.publish(new Set([id]), patch)
     for (const [entry, tabs] of joining) {
       const state = savedDraft(entry.model.getSnapshot())
-      const added = tabs.filter(tab => JSON.stringify(tab.state) !== JSON.stringify(state))
-      if (added.length) this.host.patch(new Set(added.map(tab => tab.id)), { state })
+      const added = tabs.filter(tab => JSON.stringify(tab.state) !== JSON.stringify(keepOtherDraftFiles(tab.state, state)))
+      if (added.length) this.publish(new Set(added.map(tab => tab.id)), { state })
     }
   }
 
@@ -168,21 +182,22 @@ export class Sessions {
 
   unfinished(tab: TabRecord) {
     const state = this.model(tab)?.getSnapshot()
-    const title = tab.name || state?.session.agent?.title || '新对话'
-    if (state && ['执行中', '正在开', '等你批准'].includes(chatStatus(state))) return [title + ' · 进程在跑']
+    const title = tab.name || (state ? titleOf(state) : '新对话')
+    if (state && ['执行中', '等你批准'].includes(chatStatus(state))) return [title + ' · 进程在跑']
     const input = state?.composer
-    return input && (input.text || input.attachments.length || input.unsent || input.pending) ? [title + ' · 没保存'] : []
+    return input && (input.text || input.attachments.length || input.kept.length) ? [title + ' · 没保存'] : []
   }
 
   openChild(parent: TabRecord, child: AgentHistory['entries'][number]['agent']) {
     if (!parent.target || child.id === parent.target.agentId) return false
-    const { instanceId, agentId } = parent.target
-    const address = getParentAddressFromLabels(child.labels, instanceId)
-    if (address?.agentId !== agentId || address.serverId !== instanceId) return false
+    const { agentId } = parent.target
+    const server = this.model(parent)?.getSnapshot().session.bootstrap?.instanceId
+    const address = server && getParentAddressFromLabels(child.labels, server)
+    if (!address || address.agentId !== agentId || address.serverId !== server) return false
     const events = this.mounted.get(parent.id)
     if (!events) return false
     const { workspaceId } = child
-    const target = { instanceId, agentId: child.id, ...(workspaceId !== undefined && { workspaceId }) }
+    const target = { agentId: child.id, ...(workspaceId !== undefined && { workspaceId }) }
     events.open(childLink.id, { kind: 'oa:chat', target })
     return true
   }
@@ -193,7 +208,7 @@ export class Sessions {
     const update = () => {
       const state = model.getSnapshot()
       const status = chatStatus(state)
-      events.status(state.session.agent?.title || '新对话', status)
+      events.status(titleOf(state), status)
       const failure = status === '打不开' ? state.session.error?.code : undefined
       if (problem === failure) return
       problem = failure
@@ -212,6 +227,7 @@ export class Sessions {
 
   dispose() {
     this.closed = true
+    this.observeAgents(false)
     for (const owner of this.entries.values()) owner.release()
     this.entries.clear()
     this.previous.clear()

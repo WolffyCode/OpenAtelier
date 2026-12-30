@@ -1,17 +1,18 @@
 /** The installed registry keeps the approved bytes, independent of the user's staging directory. */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import {
-  constants, closeSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync,
+  constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync,
   readdirSync, type Stats,
 } from 'node:fs'
 import { join } from 'node:path'
+import { privateFile } from '@openatelier/backend-core-records'
 import { BackendError } from '@openatelier/contracts-backend'
 import { parseUserManifest, type PluginManifest } from '@openatelier/contracts-plugin'
 
 type Files = { descriptor: string; backend: string | null; frontend: string | null }
-export type Bundle = { manifest: PluginManifest; digest: string; files: Files }
+export type Bundle = { manifest: PluginManifest; digest: string; files: Files; publishedAt?: string }
 export type Receipt = { digest: string; files: Files; enabled: boolean; priority: number; grants: string[]; failure?: string }
-export type Registry = { format: 'oa:plugins.1'; revision: number; disabled: string[]; entries: Receipt[]; preferences: Record<string,string> }
+export type Registry = { format: 'oa:plugins.1'; revision: number; entries: Receipt[]; preferences: Record<string,string> }
 
 const manifestLimit = 32 * 1024
 const moduleLimit = 256 * 1024
@@ -20,28 +21,28 @@ export const maxPlugins = 32
 const encoder = new TextEncoder()
 const bytes = (text: string) => encoder.encode(text).length
 
-function requirePrivate(stat: Stats, mask: number) {
-  if (stat.uid !== process.getuid?.() || (stat.mode & mask)) throw new BackendError('oa:error.forbidden')
+function requireOwner(stat: Stats) {
+  if (stat.uid !== process.getuid?.() || (stat.mode & 0o022)) throw new BackendError('oa:error.forbidden')
 }
 
-function directory(path: string, mask = 0o022) {
+function directory(path: string) {
   const stat = lstatSync(path)
-  requirePrivate(stat, mask)
+  requireOwner(stat)
   if (!stat.isDirectory() || realpathSync(path) !== path) throw new BackendError('oa:error.forbidden')
   return stat
 }
 
-function read(path: string, limit: number, mask = 0o022) {
+function read(path: string, limit: number) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = fstatSync(fd)
-    requirePrivate(stat, mask)
+    requireOwner(stat)
     if (!stat.isFile() || stat.size > limit || stat.nlink !== 1 || realpathSync(path) !== path) {
       throw new BackendError('oa:error.forbidden')
     }
     const raw = readFileSync(fd)
     if (raw.length > limit) throw new BackendError('oa:error.overflow')
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw)
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw), modified: stat.mtimeMs }
   } finally {
     closeSync(fd)
   }
@@ -96,22 +97,16 @@ export function installed(receipt: Receipt): Bundle {
 }
 
 export function openRegistry(root: string) {
-  const known = directory(root, 0o077)
-  const registry = join(root, 'oa-plugins-v1.json')
+  const registry = privateFile(root, 'oa-plugins-v1.json', registryLimit)
   const staging = join(root, 'plugins')
-  function verify() {
-    const current = directory(root, 0o077)
-    if (current.dev !== known.dev || current.ino !== known.ino) throw new BackendError('oa:error.forbidden')
-  }
 
   function load(): Registry {
-    verify()
-    if (!lstatSync(registry, { throwIfNoEntry: false })) {
-      return { format: 'oa:plugins.1', revision: 0, disabled: [], entries: [], preferences: {} }
+    const body = registry.read()
+    if (body === undefined) {
+      return { format: 'oa:plugins.1', revision: 0, entries: [], preferences: {} }
     }
-    const value: Registry = JSON.parse(read(registry, registryLimit, 0o077))
+    const value: Registry = JSON.parse(body)
     if (value.format !== 'oa:plugins.1' || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
-        !Array.isArray(value.disabled) || value.disabled.some(id => typeof id !== 'string' || !id.startsWith('oa:')) ||
         !Array.isArray(value.entries) || value.entries.length > maxPlugins || !value.preferences ||
         Object.getPrototypeOf(value.preferences) !== Object.prototype ||
         Object.entries(value.preferences).some(([key,id]) => !key.startsWith('oa:') || typeof id !== 'string' || !id.startsWith('oa:'))) {
@@ -121,53 +116,32 @@ export function openRegistry(root: string) {
   }
 
   function save(value: Registry) {
-    verify()
-    const body = JSON.stringify(value)
-    if (bytes(body) > registryLimit) throw new BackendError('oa:error.overflow')
-    const existing = lstatSync(registry, { throwIfNoEntry: false })
-    if (existing) {
-      requirePrivate(existing, 0o077)
-      if (!existing.isFile() || existing.nlink !== 1) throw new BackendError('oa:error.forbidden')
-    }
-    const tmp = registry + '.' + randomUUID()
-    const fd = openSync(tmp, 'wx', 0o600)
-    try {
-      try {
-        writeFileSync(fd, body)
-        fsyncSync(fd)
-      } finally { closeSync(fd) }
-      verify()
-      renameSync(tmp, registry)
-    } catch (error) {
-      verify()
-      unlinkSync(tmp)
-      throw error
-    }
+    registry.write(JSON.stringify(value))
   }
 
   function candidate(id: string): Bundle {
-    verify()
+    registry.verify()
     const slug = /^oa:user\.([a-z][a-z0-9-]{0,62})$/.exec(id)?.[1]
     if (!slug) throw new BackendError('oa:error.forbidden')
     directory(staging)
     const path = join(staging, slug)
     const dir = directory(path)
-    const descriptor = read(join(path, 'manifest.json'), manifestLimit)
+    // Use the same file descriptors as the approved bytes. Ignore unrelated files in the directory.
+    const { text: descriptor, modified } = read(join(path, 'manifest.json'), manifestLimit)
     const manifest = parseUserManifest(JSON.parse(descriptor))
     if (manifest.id !== id) throw new BackendError('oa:error.forbidden')
-    const files = {
-      descriptor,
-      frontend: manifest.frontend ? read(join(path, manifest.frontend), moduleLimit) : null,
-      backend: manifest.backend ? read(join(path, manifest.backend), moduleLimit) : null,
-    }
+    const frontend = manifest.frontend ? read(join(path, manifest.frontend), moduleLimit) : undefined
+    const backend = manifest.backend ? read(join(path, manifest.backend), moduleLimit) : undefined
+    const files = { descriptor, frontend: frontend?.text ?? null, backend: backend?.text ?? null }
+    const latest = Math.max(modified, frontend?.modified ?? modified, backend?.modified ?? modified)
     const after = directory(path)
     if (after.dev !== dir.dev || after.ino !== dir.ino) throw new BackendError('oa:error.forbidden')
-    return { files, manifest, digest: digestOf(files) }
+    return { files, manifest, digest: digestOf(files), publishedAt: new Date(latest).toISOString() }
   }
 
   function candidates(skip: ReadonlySet<string>) {
     const result: Bundle[] = []
-    verify()
+    registry.verify()
     if (!lstatSync(staging, { throwIfNoEntry: false })) return result
     directory(staging)
     for (const slug of readdirSync(staging).sort()) {

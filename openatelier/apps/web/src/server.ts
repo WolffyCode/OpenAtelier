@@ -1,6 +1,7 @@
 /** Local application composition. Credentials and provider configuration stay off the static routes. */
 import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
+import type { Context } from '@openatelier/backend-core-guard'
 import { startPaseoBridge, type LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startGateway, type Binding } from '@openatelier/backend-service-gateway'
 import { BackendError } from '@openatelier/contracts-backend'
@@ -35,17 +36,22 @@ function readPrivateFile(file: string): LocalConfiguration {
  * @returns The only handle allowed to issue browser launches or stop this application.
  */
 export async function startWeb(file: string, additional: {
-  official?: PluginManifest[]; capabilities?: Binding[]; guard?: string
+  official?: PluginManifest[]; capabilities?: Binding[]; guard?: string; mode?: Context['mode']
+  build?: string | undefined; deferred?: (reason?: string) => void
 } = {}) {
   const settings = readPrivateFile(file)
-  const serve = staticFiles()
-  const bridge = await startPaseoBridge(settings, Boolean(additional.guard))
+  // A damaged installation's private directory identity must never be sent to the browser.
+  const build = additional.build && /^[a-zA-Z0-9.+_-]+$/.test(additional.build) ? additional.build : undefined
+  const serve = staticFiles(build)
+  const bridge = await startPaseoBridge(settings, additional.guard, additional.build, additional.deferred)
   async function listen() {
     let assembled: ReturnType<typeof capabilities> | undefined
     try {
       assembled = capabilities(bridge, additional.guard)
       const gateway = await startGateway({
-        backend: assembled.backend, serve, dataRoot: bridge.dataRoot,
+        backend: assembled.backend, files: assembled.files, serve, dataRoot: bridge.dataRoot,
+        ...(bridge.programs && { programs: bridge.programs }), resumeLogin: () => additional.mode?.() === 'resume',
+        ...build && { build },
         official: [...official, ...additional.official ?? []],
         capabilities: [...assembled.capabilities, ...additional.capabilities ?? []],
       })

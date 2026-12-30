@@ -24,3 +24,10 @@ src/client/model/composer/readiness.ts
 
 src/client/model/composer/creation-key.ts
   composer/draft/creation-key.ts
+
+src/client/model/requests/question.ts
+  components/question-form-card-core.ts
+  components/question-form-card.tsx
+
+src/client/views/thread/settle.ts
+  agent-stream/prompt-jump-settle.ts

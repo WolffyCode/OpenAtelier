@@ -2,7 +2,10 @@ import { BackendError, type PluginClient, type PluginStream } from '@openatelier
 import type { Json, ApiDeclaration, Contribution, PluginRecord } from '@openatelier/contracts-plugin'
 import type { LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { element, icon, menu, confirm, toast } from '@openatelier/frontend-ui-base'
-import type { Activate, Business, Dispose, Extension, Models, Mount, PluginConnection, PluginWindow, Registration, Run, UI } from './types.ts'
+import type {
+  Activate, Business, Dispose, Extension, MarkWatcher, ModelEvents, Models, Mount, PluginConnection, PluginWindow, Registration, Run,
+  Surfaces, UI,
+} from './types.ts'
 
 export interface Entry extends Extension {
   plugin: RegistrationScope
@@ -10,15 +13,18 @@ export interface Entry extends Extension {
   action?: Run
   view?: Mount
   models?: Models
-  tile?: Pick<Tile, 'color' | 'same'>
+  tile?: Pick<Tile, 'color' | 'same' | 'choices'>
   link?: Pick<LinkItem, 'color' | 'rule' | 'accepts'>
+  mark?: MarkWatcher
 }
 
 type Operations = {
   client(): PluginClient | undefined
   apis(): readonly ApiDeclaration[]
   window(): PluginWindow
+  kind(id: string): string | undefined
   connection: PluginConnection
+  surfaces: Surfaces
   report(record: PluginRecord): void
 }
 
@@ -28,7 +34,8 @@ export function ensure(signal: AbortSignal) {
 
 /** A contribution cannot retain a backend subscription beyond either its view or its owner. */
 export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<Operations, 'client' | 'apis' | 'report'>): Business {
-  const pluginId = record.manifest.id
+  // Public window models use the authenticated page, even when the official view failed.
+  const pluginId = record.kind === 'public' ? undefined : record.manifest.id
   function check(id: string, type: ApiDeclaration['type'], input: unknown) {
     ensure(signal)
     const client = host.client()
@@ -39,7 +46,7 @@ export function scopedApi(record: PluginRecord, signal: AbortSignal, host: Pick<
         !record.manifest.permissions.includes(api.permission) || api.permission === 'oa:plugins.manage') {
       throw new BackendError('oa:error.forbidden')
     }
-    const own = id.startsWith(pluginId + '.')
+    const own = id.startsWith(record.manifest.id + '.')
     if (!own && id.startsWith('oa:user.') &&
       !record.manifest.requires?.some(owner => id.startsWith(owner + '.'))) throw new BackendError('oa:error.forbidden')
     const payload = input === undefined ? ('method' in api ? [] : {}) : input
@@ -128,6 +135,61 @@ export class RegistrationScope {
 
   api(signal: AbortSignal) { return scopedApi(this.record, signal, this.host) }
 
+  private connection(): PluginConnection {
+    const { signal, host, record } = this
+    const connection: PluginConnection = {
+      get online() { ensure(signal); return host.connection.online },
+      reconnect() { ensure(signal); host.connection.reconnect() },
+      subscribe(listener) {
+        ensure(signal)
+        const remove = host.connection.subscribe((online, failure) => {
+          if (signal.aborted) return
+          try {
+            const result = listener(online, failure && structuredClone(failure))
+            return result?.catch(() => host.report(record))
+          } catch { host.report(record) }
+        })
+        const stop = () => {
+          signal.removeEventListener('abort', stop)
+          remove()
+        }
+        if (signal.aborted) stop()
+        else signal.addEventListener('abort', stop, { once: true })
+        return stop
+      },
+    }
+    return Object.freeze(connection)
+  }
+
+  private events(point: string): ModelEvents {
+    const { signal, host } = this
+    function owned(ids: ReadonlySet<string>) {
+      const requested = new Set(ids)
+      ensure(signal)
+      for (const id of requested) {
+        const kind = host.kind(id)
+        if (!kind || kind + '.model' !== point) throw new BackendError('oa:error.forbidden')
+      }
+      return requested
+    }
+    const events: ModelEvents = {
+      close: ids => host.window().close(owned(ids)),
+      patch(ids, patch) {
+        const fields = structuredClone(patch)
+        if ('id' in fields || 'kind' in fields || 'hostId' in fields || 'reading' in fields) {
+          throw new BackendError('oa:error.forbidden')
+        }
+        host.window().patch(owned(ids), fields)
+      },
+      status: (ids, title, status) => host.window().status(owned(ids), title, status),
+      saved: async () => {
+        ensure(signal)
+        await host.window().saved()
+      },
+    }
+    return Object.freeze(events)
+  }
+
   activate(activate?: Activate) {
     const byId = (id: string, ...kinds: Contribution['kind'][]) => {
       ensure(this.signal)
@@ -139,6 +201,7 @@ export class RegistrationScope {
       signal: this.signal,
       api: this.api(this.signal),
       ui: scopedUI(this.signal),
+      ...(this.record.kind === 'public' && { surfaces: this.host.surfaces }),
       action: (id, action, available) => {
         const entry = byId(id, 'action')
         if (entry.action || typeof action !== 'function') throw new BackendError('oa:error.invalid')
@@ -152,34 +215,18 @@ export class RegistrationScope {
       model: (id, factory) => {
         const entry = byId(id, 'model')
         if (entry.models || typeof factory !== 'function') throw new BackendError('oa:error.invalid')
-        if (this.record.kind === 'user' && !entry.contribution.point.startsWith('oa:user.')) throw new BackendError('oa:error.forbidden')
-        const host = this.host
-        const models = factory(this.record.kind === 'official' ? host.connection : {
-          add() { throw new BackendError('oa:error.forbidden') }, reconnect() { throw new BackendError('oa:error.forbidden') },
-        }, {
-          close: (ids) => {
-            if (this.record.kind !== 'official') throw new BackendError('oa:error.forbidden')
-            ensure(this.signal)
-            host.window().close(ids)
-          },
-          patch: (ids, patch) => {
-            if (this.record.kind !== 'official') throw new BackendError('oa:error.forbidden')
-            ensure(this.signal)
-            host.window().patch(ids, patch)
-          },
-          status: (ids, title, status) => {
-            if (this.record.kind !== 'official') throw new BackendError('oa:error.forbidden')
-            ensure(this.signal)
-            host.window().status(ids, title, status)
-          },
-        })
+        const point = entry.contribution.point
+        if (!point.startsWith(entry.owner + '.')) throw new BackendError('oa:error.forbidden')
+        const models = factory(Object.freeze({
+          api: context.api, connection: this.connection(), events: this.events(point),
+        }))
         this.cleanup.push(() => models.dispose())
         entry.models = models
       },
       tile: (id, tile) => {
         const entry = byId(id, 'tile', 'tab')
         if (entry.tile || typeof tile?.color !== 'string') throw new BackendError('oa:error.invalid')
-        entry.tile = { color: tile.color, same: tile.same && ((a, b) => {
+        entry.tile = { color: tile.color, ...(tile.choices && { choices: tile.choices }), same: tile.same && ((a, b) => {
           if (this.signal.aborted) return false
           try { return tile.same!(structuredClone(a), structuredClone(b)) === true }
           catch { return false }
@@ -193,6 +240,11 @@ export class RegistrationScope {
           try { return link.accepts(structuredClone(tab)) === true }
           catch { return false }
         } }
+      },
+      mark: (id, watch) => {
+        const entry = byId(id, 'settings')
+        if (entry.mark || typeof watch !== 'function') throw new BackendError('oa:error.invalid')
+        entry.mark = watch
       },
       onDispose: (fn) => {
         ensure(this.signal)

@@ -26,9 +26,9 @@ function inheritedEnvironment(inherited: NodeJS.ProcessEnv) {
   return env
 }
 
-function command(shell: string, marker: string) {
+function command(shell: string, marker: string, executable: string) {
   const name = basename(shell)
-  const node = `'${process.execPath.replaceAll("'", "'\\''")}'`
+  const node = `'${executable.replaceAll("'", "'\\''")}'`
   const print = `${node} -p '"${marker}" + JSON.stringify(process.env) + "${marker}"'`
   if (name === 'csh' || name === 'tcsh') return { argv0: '-' + name, args: ['-ic', print] }
   if (/^(pwsh|powershell)(-preview)?$/.test(name)) {
@@ -62,9 +62,9 @@ function capture(marker: string) {
   }
 }
 
-async function login(shell: string, env: Environment): Promise<Record<string, string>> {
+async function login(shell: string, env: Environment, node: string): Promise<Record<string, string>> {
   const marker = crypto.randomUUID()
-  const { args, argv0 } = command(shell, marker)
+  const { args, argv0 } = command(shell, marker, node)
   const child = spawn(shell, args, { argv0, detached: true, env, stdio: ['ignore', 'pipe', 'ignore'] })
   const output = Promise.withResolvers<string>()
   const collect = capture(marker)
@@ -108,18 +108,21 @@ async function login(shell: string, env: Environment): Promise<Record<string, st
   }
 }
 
-async function resolveEnvironment(inherited: NodeJS.ProcessEnv, account: () => Account): Promise<Environment> {
+async function resolveEnvironment(
+  inherited: NodeJS.ProcessEnv, account: () => Account, required = false, node = process.execPath,
+): Promise<Environment> {
   const base = inheritedEnvironment(inherited)
   try {
     const user = base.HOME === undefined || !base.SHELL ? account() : undefined
     const home = base.HOME ?? user!.homedir
     base.HOME = home
     const shell = base.SHELL || user?.shell || '/bin/zsh'
-    const profile = await login(shell, base)
+    const profile = await login(shell, base, node)
     delete profile.OA_DATA_ROOT
     return Object.freeze({ ...base, ...profile, HOME: home })
   } catch {
     // Even an error message can contain a credential printed by a startup file.
+    if (required) throw new Error('Login failed')
     console.warn('OpenAtelier: 无法读取登录环境，使用启动时保留的环境。')
     return Object.freeze(base)
   }
@@ -127,7 +130,20 @@ async function resolveEnvironment(inherited: NodeJS.ProcessEnv, account: () => A
 
 export function createEnvironmentReader(inherited: NodeJS.ProcessEnv, account: () => Account) {
   let shared: Promise<Environment> | undefined
-  return () => shared ??= resolveEnvironment(inherited, account)
+  let home = inherited.HOME
+  return (node?: string | null) => {
+    if (node === null) return Promise.resolve(Object.freeze(inheritedEnvironment(inherited)))
+    if (home !== inherited.HOME) {
+      home = inherited.HOME
+      shared = undefined
+    }
+    return shared ??= resolveEnvironment(inherited, account, false, node)
+  }
+}
+
+/** Only a pending service replacement needs an uncached, successful login. */
+export function freshLoginEnvironment(node?: string) {
+  return resolveEnvironment(process.env, userInfo, true, node)
 }
 
 /** Resolve once on first use. Callers add per-process overrides to their own copy. */

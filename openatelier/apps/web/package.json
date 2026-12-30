@@ -8,10 +8,12 @@
     "build": "tsc -p tsconfig.json && node lib/build.js",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test --test-concurrency=2 tests/*.test.ts",
+    "test:windows": "node --test --test-concurrency=1 tests/windows/*.test.ts",
     "start": "node lib/start.js"
   },
   "dependencies": {
     "@openatelier/backend-core-layout": "workspace:*",
+    "@openatelier/backend-core-preferences": "workspace:*",
     "@openatelier/backend-core-paseo-bridge": "workspace:*",
     "@openatelier/backend-service-gateway": "workspace:*",
     "@openatelier/contracts-backend": "workspace:*",
@@ -25,9 +27,12 @@
     "@openatelier/backend-core-configuration": "workspace:*",
     "@openatelier/backend-core-guard": "workspace:*",
     "@openatelier/backend-core-terminal": "workspace:*",
-    "@openatelier/plugin-terminal": "workspace:*"
+    "@openatelier/plugin-terminal": "workspace:*",
+    "@openatelier/plugin-settings": "workspace:*",
+    "@openatelier/plugin-manager": "workspace:*"
   },
   "devDependencies": {
+    "@openatelier/frontend-browser-test": "workspace:*",
     "@types/node": "24.13.3",
     "esbuild": "0.25.12",
     "typescript": "6.0.3"

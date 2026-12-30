@@ -76,7 +76,7 @@ test('four empty bars leave the corners to just one dashed frame, including duri
   await page.mouse.move(...await middle(at(BELL)))
   await page.mouse.down()
   await page.evaluate((empty) => {
-    window.shell.layout.boards[0]!.bars = { top: empty, bottom: empty, left: empty, right: empty }
+    window.shell.bars({ top: empty, bottom: empty, left: empty, right: empty })
     window.dispatchEvent(new Event('resize'))
   }, EMPTY_ROW)
   for (const [x, y] of [[600, 400], [16, 75], [16, 710], [1260, 710], [400, 782], [1000, 20]] as const) {
@@ -216,8 +216,8 @@ test('the minimap follows a pan only while its button is on a bar', async (t) =>
   assert.equal(await pan(), 0)
   await page.locator(at(SETTINGS)).click({ button: 'right' })
   await page.getByText('画布设计…').click()
-  await page.locator(`.oa-editor-tile[data-button="${MINIMAP}"]`).click()
-  await page.locator('.oa-editor-edge[data-bar="bottom"] [data-segment="end"] .oa-editor-target').click()
+  await page.locator(`[data-oa-bar-editor] section [data-button="${MINIMAP}"]`).click()
+  await page.locator('[data-oa-bar-editor] [data-bar="bottom"] [data-segment="end"] [data-target]').click()
   await page.keyboard.press('Escape')
   await page.locator(at(MINIMAP)).waitFor()
   assert.equal(await pan(), 1)
@@ -315,8 +315,8 @@ test('switching away immediately removes the previous canvas minimap', async (t)
   await page.keyboard.press('Meta+Shift+KeyE')
   await page.locator(at(SETTINGS)).click({ button: 'right' })
   await page.getByText('画布设计…').click()
-  await page.locator('.oa-editor-tile[data-button="oa:canvas.minimap"]').click()
-  await page.locator('.oa-editor-edge[data-bar="left"] [data-segment="start"] .oa-editor-target').click()
+  await page.locator('[data-oa-bar-editor] section [data-button="oa:canvas.minimap"]').click()
+  await page.locator('[data-oa-bar-editor] [data-bar="left"] [data-segment="start"] [data-target]').click()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Meta+Shift+ArrowRight')
   const minimap = page.locator('[data-oa-minimap]')
@@ -349,7 +349,7 @@ for (const source of ['bar', 'editor']) {
     const between = 'oa:user.notes.other'
     const right = { start: [hidden, SETTINGS, between, BELL], end: [] }
     await page.evaluate((bars) => {
-      window.shell.layout.boards[0]!.bars = bars
+      window.shell.bars(bars)
       window.dispatchEvent(new Event('resize'))
     }, { ...DEFAULT_BAR_LAYOUT, right })
     assert.deepEqual(await drawn('right'), [SETTINGS, BELL])
@@ -363,8 +363,8 @@ for (const source of ['bar', 'editor']) {
     } else {
       await page.locator(at(SETTINGS)).click({ button: 'right' })
       await page.getByText('画布设计…').click()
-      await page.locator(`.oa-editor-tile[data-button="${ZOOM}"]`).click()
-      await page.locator(`.oa-editor-icon[data-button="${BELL}"]`).click({ position: { x: 8, y: 3 } })
+      await page.locator(`[data-oa-bar-editor] section [data-button="${ZOOM}"]`).click()
+      await page.locator(`[data-oa-bar-editor] [data-segment] [data-button="${BELL}"]`).click({ position: { x: 8, y: 3 } })
       await page.keyboard.press('Escape')
     }
     assert.deepEqual(await drawn('right'), [SETTINGS, ZOOM, BELL])
@@ -372,6 +372,25 @@ for (const source of ['bar', 'editor']) {
       [hidden, SETTINGS, between, ZOOM, BELL])
   })
 }
+
+test('the open canvas settings change the arrangement of that moment, not the one they were opened with', async (t) => {
+  const { page } = await open(t)
+  const layout = () => page.evaluate(() => window.shell.layout)
+  const arrive = (edge: BarEdge) => page.evaluate(bars => window.shell.bars(bars),
+    { ...DEFAULT_BAR_LAYOUT, right: EMPTY_ROW, [edge]: { start: [SETTINGS, BELL], end: [] } })
+  await arrive('right')
+  await page.locator(at(SETTINGS)).click({ button: 'right' })
+  await page.getByText('画布设计…').click()
+  // Another window moves these two while the settings are open here.
+  await arrive('left')
+  await page.locator(`[data-oa-bar-editor] section [data-button="${ZOOM}"]`).click()
+  await page.locator('[data-oa-bar-editor] [data-bar="bottom"] [data-segment="end"] [data-target]').click()
+  const { left, right, bottom } = (await layout()).boards[0]!.bars!
+  assert.deepEqual([left.start, right.start, bottom.end], [[SETTINGS, BELL], [], [ZOOM]])
+  await arrive('right')
+  await page.getByText('设成默认').click()
+  assert.deepEqual((await layout()).defaultBars!.right.start, [SETTINGS, BELL])
+})
 
 test('dragging outside each window edge clears the slot; only returning inside can place a button', async (t) => {
   const { page, slots, lift } = await open(t)

@@ -3,13 +3,13 @@ import { test } from 'node:test'
 import { mkdtempSync, realpathSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createConnection } from 'node:net'
-import { methods, PluginFeed, type AgentHistory, type Backend, type QueueSnapshot } from '@openatelier/contracts-backend'
+import { methods, PluginFeed, type AgentHistory, type BackendHandlers, type QueueSnapshot } from '@openatelier/contracts-backend'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { startGateway } from '../src/index.ts'
 import { apiIds, apiWire, type Json } from '@openatelier/contracts-plugin'
 import { snapshot } from './snapshot.ts'
-import { setup } from './fixture.ts'
+import { setup, noFiles, noGrant } from './fixture.ts'
 import { Access, type Binding } from '../src/access.ts'
 import { pluginService } from '../src/plugins.ts'
 
@@ -27,6 +27,11 @@ const directory: AgentHistory = {
 const history = { ...directory, extra: Array.from({ length: 60 }).reduce<unknown>(value => ({ value }), { constructor: 'kept' }) }
 const first = { kind: 'snapshot', value: { subscriptionId: 'native', extra: true } }
 const failure = Object.assign(Error('native failure'), { code: 'NATIVE', extra: 123 })
+const waiting = { id: 'one', text: 'next' }
+const queued = {
+  status: 'error', data: { items: [waiting], byId: new Map([['one', waiting]]), meta: {} }, hasOlder: false, loadingOlder: false,
+  error: failure, pending: new Set(['one']),
+} as unknown as QueueSnapshot
 
 function fixture() {
   const calls: unknown[][] = []
@@ -40,11 +45,8 @@ function fixture() {
       stream.push(first)
       return stream
     },
-    [methods.loadLayout]() { calls.push([methods.loadLayout]); return { revision: 0, layout: null } },
-  } as unknown as Backend
-  const snapshot: QueueSnapshot = {
-    status: 'error', data: null, hasOlder: false, loadingOlder: false, error: failure, pending: new Set(['one']),
-  }
+    [methods.lastView]() { calls.push([methods.lastView]); return null },
+  } as unknown as BackendHandlers
   const bindings: Binding[] = [
     { kind: 'own', api: { ...local, id: own, type: 'call' }, handle(input) { calls.push([own, input]); return 1 } },
     { kind: 'feed', api: { ...local, id: feed, type: 'subscribe' }, handle(input) {
@@ -54,7 +56,7 @@ function fixture() {
       calls.push([duplex, input]); return { receive: value => out.send(value), closed() {} }
     } },
     { kind: 'store', api: { ...base, id: queue, type: 'subscribe', method: 'agentQueue' }, max: 1,
-      handle(...args) { calls.push([queue, ...args]); return { getSnapshot: () => snapshot, subscribe: () => () => {} } } },
+      handle(...args) { calls.push([queue, ...args]); return { getSnapshot: () => queued, subscribe: () => () => {} } } },
   ]
   return { backend, bindings, calls }
 }
@@ -63,43 +65,43 @@ test('all six kinds use the same handler once per authorized entry, without read
   const root = realpathSync(mkdtempSync('/tmp/oa-dispatch-'))
   t.after(() => rmSync(root, { recursive: true }))
   const { backend, bindings, calls } = fixture()
-  const access = new Access(backend, bindings)
+  const owner = new AbortController().signal
+  const access = new Access(() => backend, bindings, noGrant)
   const service = await pluginService(root, [{ id: reader, name: 'reader', version: '1', permissions: [base.permission], apis: [], contributes: [] }],
     access, async () => assert.fail('official plugin has no process'))
   t.after(() => service.close())
   const sent: Json[] = []
   const out = { signal: new AbortController().signal, send: (value: Json) => sent.push(value), end: () => assert.fail(), buffered: 0 }
   for (const plugin of [false, true]) {
-    const call = (id: string, args: Json[]) => plugin ? service.invoke(id, id === own ? args[0] : args, reader) : access.dispatch(id, 'call', args)
+    const call = (id: string, args: Json[]) => plugin ? service.invoke(owner, id, id === own ? args[0] : args, reader) : access.dispatch(owner, id, 'call', args)
     assert.deepEqual(await call(methods.history, []), history)
     assert.equal(await call(own, [{}]), 1)
     for (const [id, args, expected] of [
       [methods.watch, [['a']], first], [feed, [{}], 2],
-      [queue, ['a'], { status: 'error', data: null, hasOlder: false, loadingOlder: false, pending: ['one'],
-        error: { name: 'Error', message: 'native failure', code: 'NATIVE', extra: 123 } }],
+      [queue, ['a'], queued],
     ] as const) {
-      const stream = plugin ? service.subscribe(id, args, reader)
-        : access.dispatch(id, 'subscribe', args)
+      const stream = plugin ? service.subscribe(owner, id, args, reader)
+        : access.dispatch(owner, id, 'subscribe', args)
       assert.deepEqual(await stream[Symbol.asyncIterator]().next(), { value: expected, done: false })
       await stream.release()
     }
-    const port = plugin ? service.connect(duplex, [{}], reader, new AbortController().signal, out, async () => {})
-      : access.dispatch(duplex, 'duplex', [{}], out)
+    const port = plugin ? service.connect(owner, duplex, [{}], reader, new AbortController().signal, out, async () => {})
+      : access.dispatch(owner, duplex, 'duplex', [{}], out)
     port.receive(3)
     port.closed()
   }
   assert.deepEqual(sent, [3, 3])
   const expected = [[methods.history], [own, {}], [methods.watch, ['a']], [feed, {}], [queue, 'a'], [duplex, {}]]
   assert.deepEqual(calls, [...expected, ...expected])
-  for (const id of [methods.saveLayout, methods.loadLayout]) await assert.rejects(service.invoke(id, {}, reader), { code: 'oa:error.not-found' })
-  await assert.rejects(service.invoke(methods.send, ['a', 'x'], reader), { code: 'oa:error.forbidden' })
-  await assert.rejects(service.invoke(methods.history, [{ requestId: 'bad' }], reader), { code: 'oa:error.invalid', message: /requestId/ })
-  assert.throws(() => access.dispatch('oa:missing', 'call', []), { code: 'oa:error.not-found' })
-  assert.deepEqual(await access.dispatch(methods.loadLayout, 'call', []), { revision: 0, layout: null })
+  for (const id of [methods.editLayout, methods.lastView]) await assert.rejects(service.invoke(owner, id, {}, reader), { code: 'oa:error.not-found' })
+  await assert.rejects(service.invoke(owner, methods.send, ['a', 'x'], reader), { code: 'oa:error.forbidden' })
+  await assert.rejects(service.invoke(owner, methods.history, [{ requestId: 'bad' }], reader), { code: 'oa:error.invalid', message: /requestId/ })
+  assert.throws(() => access.dispatch(owner, 'oa:missing', 'call', []), { code: 'oa:error.not-found' })
+  assert.deepEqual(await access.dispatch(owner, methods.lastView, 'call', []), null)
   const cli = command(root)
   assert.equal((await cli(own)).error.code, 'oa:error.forbidden')
   assert.deepEqual(await cli(methods.history), { ok: true, value: history })
-  assert.deepEqual(calls, [...expected, ...expected, [methods.loadLayout], [methods.history]])
+  assert.deepEqual(calls, [...expected, ...expected, [methods.lastView], [methods.history]])
 })
 
 function command(root: string) {
@@ -130,11 +132,21 @@ test('a page, its plugin, a managed process and an authenticated command see the
       if (!target) return JSON.stringify(await ctx.invoke('${methods.history}'))
       if (target === '${own}') return JSON.stringify(await ctx.invoke(target, {}))
       const input = target === '${methods.watch}' ? [['a']] : target === '${queue}' ? ['a'] : {}
-      for await (const item of ctx.subscribe(target, input)) return JSON.stringify(item)
+      for await (const item of ctx.subscribe(target, input)) {
+        if (target !== '${queue}') return JSON.stringify(item)
+        const { error, pending, data: { items, byId } } = item
+        return JSON.stringify([
+          pending.has('one'), byId.has('one'), byId.get('one') === items[0], items[0], error instanceof Error, error.message, error.extra,
+        ])
+      }
     }
   }`, { mode: 0o600 })
   const { calls, backend, bindings } = fixture()
-  const gateway = await startGateway({ backend, dataRoot: root, capabilities: bindings })
+  const callers: AbortSignal[] = []
+  const gateway = await startGateway({
+    backend(owner) { callers.push(owner); return backend }, files: noFiles,
+    dataRoot: root, capabilities: bindings,
+  })
   t.after(async () => { await gateway.close(); rmSync(root, { recursive: true }) })
   const cli = command(root)
   const catalog = (await cli(apiIds.list, {})).value
@@ -174,7 +186,7 @@ test('a page, its plugin, a managed process and an authenticated command see the
     assert.deepEqual(await exchange({ type: 'oa:ping' }), { type: 'oa:pong' })
   }
   assert.equal((await exchange({ ...plugin, id: methods.send })).error.code, 'oa:error.forbidden')
-  assert.equal((await exchange({ ...plugin, id: methods.loadLayout })).error.code, 'oa:error.not-found')
+  assert.equal((await exchange({ ...plugin, id: methods.lastView })).error.code, 'oa:error.not-found')
   assert.equal((await exchange({ ...page, args: [{ subscribe: true }] })).error.code, 'oa:error.invalid')
   for (const key of ['requestId', 'subscribe', 'onEvent', 'signal']) {
     const denied = await exchange({ ...plugin, input: [{ [key]: false }] })
@@ -188,6 +200,10 @@ test('a page, its plugin, a managed process and an authenticated command see the
   assert.deepEqual(JSON.parse((await exchange({ ...plugin, id: proxy, input: {} })).value), history)
   assert.deepEqual(await cli(methods.history), { ok: true, value: history })
   assert.deepEqual(calls, Array(4).fill([methods.history]))
+  assert.deepEqual(callers.map(owner => owner.aborted), [false, false, true])
+  assert.deepEqual(await cli(methods.history), { ok: true, value: history })
+  assert.deepEqual(callers.map(owner => owner.aborted), [false, false, true, true])
+  assert.equal(new Set(callers).size, 4)
   calls.length = 0
   async function fromProcess(target: string) {
     const reply = await exchange({ ...plugin, id: proxy, input: { target } })
@@ -197,15 +213,15 @@ test('a page, its plugin, a managed process and an authenticated command see the
   assert.equal(await fromProcess(own), 1)
   assert.deepEqual(await fromProcess(methods.watch), first)
   assert.equal(await fromProcess(feed), 2)
-  assert.deepEqual(await fromProcess(queue), {
-    status: 'error', data: null, hasOlder: false, loadingOlder: false, pending: ['one'],
-    error: { name: 'Error', message: 'native failure', code: 'NATIVE', extra: 123 },
-  })
+  assert.deepEqual(await fromProcess(queue), [true, true, true, waiting, true, 'native failure', 123])
   assert.deepEqual(calls, [[own, {}], [methods.watch, ['a']], [feed, {}], [queue, 'a']])
   assert.equal((await cli(own, {})).error.code, 'oa:error.forbidden')
   assert.equal((await cli(apiIds.disable, { id: pluginId })).ok, true)
   assert.equal((await exchange(plugin)).error.code, 'oa:error.forbidden')
   assert.equal(calls.length, 4)
+  assert.deepEqual(callers.map(owner => owner.aborted), [false, true, true, true])
+  ws.close()
+  await t.waitFor(() => assert.ok(callers.every(owner => owner.aborted)))
 })
 
 test('store errors are data; retry uses the same source, with one unacknowledged snapshot', async () => {
@@ -230,16 +246,15 @@ test('store errors are data; retry uses the same source, with one unacknowledged
     },
   }
   const { backend } = fixture()
-  const access = new Access(backend, [
+  const owner = new AbortController().signal
+  const access = new Access(() => backend, [
     { kind: 'store', api: { ...base, id: queue, type: 'subscribe', method: 'agentQueue' }, max: 1, handle: () => source },
     { kind: 'own', api: { ...local, id: own, type: 'call' }, handle() { source.retry(); return retries } },
-  ])
-  const stream = access.dispatch(queue, 'subscribe', ['a'])
+  ], noGrant)
+  const stream = access.dispatch(owner, queue, 'subscribe', ['a'])
   const iterator = stream[Symbol.asyncIterator]()
-  assert.deepEqual(await iterator.next(), { done: false, value: {
-    ...state, pending: ['first'], error: { message: 'native failure', name: 'Error', code: 'NATIVE', extra: 123 },
-  } })
-  assert.equal(await access.dispatch(own, 'call', [{}]), 1)
+  assert.deepEqual(await iterator.next(), { done: false, value: state })
+  assert.equal(await access.dispatch(owner, own, 'call', [{}]), 1)
   for (let i = 0; i < 1000; ++i) {
     current = { ...current, pending: new Set([String(i)]) }
     changed()
@@ -249,7 +264,7 @@ test('store errors are data; retry uses the same source, with one unacknowledged
   assert.equal(released, 0)
   stream.ack!()
   assert.deepEqual(await iterator.next(), { done: false, value: {
-    ...state, status: 'retrying', pending: ['999'], error: null,
+    ...state, status: 'retrying', pending: new Set(['999']), error: null,
   } })
   assert.equal(reads, 2)
   await stream.release()
@@ -287,4 +302,24 @@ test('page and both plugin paths deliver every send argument to the same handler
     JSON.parse(String(await plugins.invoke(proxy, {}, id)))]
   assert.deepEqual(calls, Array(3).fill([methods.send, ...args]))
   assert.deepEqual(receipts, Array(3).fill(result))
+})
+
+test('a store without a snapshot sends nothing until it has one', async () => {
+  const { backend } = fixture()
+  let current: QueueSnapshot | undefined
+  let changed = () => {}
+  const access = new Access(() => backend, [{
+    kind: 'store', api: { ...base, id: queue, type: 'subscribe', method: 'agentQueue' }, max: 1,
+    handle: () => ({ getSnapshot: () => current, subscribe(listener) { changed = listener; return () => {} } }),
+  }], noGrant)
+  const stream = access.dispatch(new AbortController().signal, queue, 'subscribe', ['a'])
+  let received: unknown
+  const next = stream[Symbol.asyncIterator]().next().then((item) => { received = item.value })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(received, undefined)
+  current = { status: 'loading', data: null, hasOlder: false, loadingOlder: false, error: null, pending: new Set() }
+  changed()
+  await next
+  assert.equal(received, current)
+  await stream.release()
 })

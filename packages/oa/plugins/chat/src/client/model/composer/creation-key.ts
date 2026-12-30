@@ -1,3 +1,26 @@
+import type { FirstSubmission } from './types.ts'
+
+export function creation({ opening, text: initialPrompt, attachments, retryOf }: FirstSubmission, draftId: string) {
+  const key = (request: object) => draftCreationKey(draftId, retryOf ? { request, retryOf } : request)
+  const clientMessageId = draftId + ':initial-message'
+  const prompt = { initialPrompt, clientMessageId, ...(attachments.length && { attachments }) }
+  if ('workspaceId' in opening) {
+    const request = { ...opening, ...prompt }
+    return { existing: { ...request, idempotencyKey: key(request) } }
+  }
+  const firstAgentContext = { ...(initialPrompt && { prompt: initialPrompt }), attachments }
+  const request = { source: opening.source, agent: { ...opening.agent, ...prompt }, firstAgentContext }
+  const idempotencyKey = key({ request, launchTarget: { kind: 'chat' } })
+  return { workspace: { ...request, idempotencyKey } }
+}
+
+/** Leaves out where it goes in: the first attempt can register the folder, and then the same draft would go in elsewhere. */
+export function isSameSubmission(first: FirstSubmission, second: FirstSubmission) {
+  const [before, after] = [first, second].map(({ text, attachments, opening }) =>
+    canonicalJson([text, attachments, 'config' in opening ? opening.config : opening.agent]))
+  return before === after
+}
+
 /**
  * The creation key for a draft's request. The daemon keeps one request per key, so retrying the
  * same draft resumes its creation, while an edited draft is a new request with its own key.
@@ -6,7 +29,7 @@ export function draftCreationKey(draftId: string, request: object): string {
   return `${draftId}:${hash(canonicalJson(request))}`
 }
 
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, entry: unknown) =>
     entry && typeof entry === 'object' && !Array.isArray(entry)
       ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)))

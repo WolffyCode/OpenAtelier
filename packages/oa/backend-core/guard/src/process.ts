@@ -95,8 +95,24 @@ export function waitForExit(target: Identity, timeoutMs?: number) {
   return waitForEmpty(async () => !alive(target, await readProcesses(target.pid)), timeoutMs)
 }
 
-export async function enforceStop(target: Identity) {
+/** Children move to launchd as soon as their parent dies, so look before the first signal. */
+export function descendants(ancestor: Identity, table = processes()) {
+  const found: ProcessRow[] = []
+  const parents = new Set([ancestor.pid])
+  // Iteration also visits what is added on the way.
+  for (const parent of parents) {
+    for (const row of table.values()) {
+      if (row.parent !== parent || parents.has(row.pid)) continue
+      parents.add(row.pid)
+      found.push(row)
+    }
+  }
+  return found
+}
+
+export async function enforceStop(target: Identity, ownsDescendants = false) {
   if (await waitForExit(target, stopMs)) return
-  signal(target, 'SIGKILL')
-  await waitForExit(target)
+  const targets = [target, ...ownsDescendants ? descendants(target) : []]
+  for (const row of targets) signal(row, 'SIGKILL')
+  await Promise.all(targets.map(row => waitForExit(row)))
 }

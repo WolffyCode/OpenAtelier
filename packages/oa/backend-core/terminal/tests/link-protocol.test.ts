@@ -1,107 +1,68 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect } from 'node:net'
-import { readLines } from '@openatelier/backend-core-guard'
 import test from 'node:test'
+import { alive } from '@openatelier/backend-core-guard'
 import { readEndpoints } from '../src/host/records.ts'
-import type { TerminalDown } from '@openatelier/contracts-backend'
-import { terminalProtocol, type TerminalCommand, type TerminalReply } from '../src/protocol.ts'
-import { linkFixture, readColor, until } from './link-fixture.ts'
+import { Connection } from '../src/link/connection.ts'
+import { terminalProtocol } from '../src/protocol.ts'
+import { linkFixture, until } from './link-fixture.ts'
+import { program } from './link-worker.ts'
 import { palette } from './screen-helpers.ts'
 
-test('hello precedes traffic, hidden IDs stay routable and successful input sends no response', async (t) => {
+async function previous(app: Awaited<ReturnType<typeof linkFixture>>, protocol: number) {
+  const version = `${protocol}-previous`
+  const worker = await app.control.start('terminal:' + version, {
+    ...program(app.root, version), program: join(import.meta.dirname, 'link-protocol-worker.ts'), args: [version, String(protocol)],
+  })
+  const endpoint = (await readEndpoints(app.root)).find(entry => entry.version === version)!
+  assert.equal(endpoint.protocol, protocol)
+  const link = new Connection(endpoint, ['old'], palette, () => {}, error => assert.fail(String(error)))
+  try {
+    await link.request({ type: 'create', options: app.options('old'), full: false })
+    const shell = await app.shell('old')
+    return { worker, shell, version }
+  } finally { link.dispose() }
+}
+
+const current = `${terminalProtocol}-current`
+
+test('身份相同直接复用，前一版只留已有终端，最后一个结束才退出', async (t) => {
   const app = await linkFixture(t)
-  const link = await app.open('one', ['raw'])
-  await link.create(app.options('raw'))
-  link.dispose()
-  const [endpoint] = await readEndpoints(app.root)
-  assert.ok(endpoint)
-  const socket = connect(endpoint.path)
-  t.after(() => { socket.destroy() })
-  const frames: TerminalReply[] = []
-  readLines(socket, line => frames.push(JSON.parse(line)))
-  function send(seq: number, command: TerminalCommand) {
-    socket.write(JSON.stringify({ seq, command }) + '\n')
-  }
-  const result = (seq: number) => until(() => frames.find(reply => reply.type === 'result' && reply.seq === seq))
-  send(1, { type: 'hello', token: endpoint.token, protocol: terminalProtocol, tabs: null, palette })
-  await result(1)
-  assert.equal(frames[0]?.type, 'roster')
-  send(2, { type: 'tabs', tabs: [] })
-  await result(2)
-  assert.deepEqual(frames.findLast(reply => reply.type === 'roster'), { type: 'roster', items: [], hidden: ['raw'] })
-  send(9, { type: 'attach', id: 'raw' })
-  await result(9)
-  const screen = frames.find(reply => reply.type === 'frame')
-  assert.ok(screen && screen.message.type === 'screen')
-  assert.equal(screen.stream, 9)
-  send(10, { type: 'input', stream: 9, message: { type: 'processed', sequence: screen.message.sequence } })
-  send(11, { type: 'input', stream: 9, message: { type: 'bytes', bytes: '汉' } })
-  send(12, { type: 'detach', stream: 9 })
-  await result(12)
-  assert.ok(!frames.some(reply => 'seq' in reply && reply.seq === 10))
-  assert.ok(frames.some(reply => reply.type === 'error' && reply.seq === 11))
-  assert.deepEqual(frames.find(reply => reply.type === 'end'), { type: 'end', stream: 9 })
+  const { worker, shell } = await previous(app, terminalProtocol - 1)
+  const first = await app.open(current, ['old', 'new'])
+  await until(() => first.has('old'))
+  const owner = await app.control.get('terminal:' + current)
+  first.dispose()
+  const link = await app.open(current, ['old', 'new'])
+  await until(() => link.getSnapshot().some(item => item.id === 'old'))
+  assert.deepEqual(await app.control.get('terminal:' + current), owner)
+  await link.create(app.options('new'))
+  const neighbor = await app.shell('new')
+  const records = await readEndpoints(app.root)
+  assert.deepEqual(records.find(record => record.pid === worker.pid)?.ids, ['old'])
+  assert.deepEqual(records.find(record => record.pid === owner?.pid)?.ids, ['new'])
+  const view = await link.attach('old', () => {})
+  await view.input({ type: 'text', text: 'print $$ > result\r' })
+  await until(() => app.result('old') === String(shell.pid))
+  await view.input({ type: 'text', text: 'exit\r' })
+  await view.done
+  await app.save(['new'])
+  await until(() => !alive(worker))
+  assert.ok(!alive(shell) && alive(neighbor))
+  assert.deepEqual(await app.control.get('terminal:' + current), owner)
 })
 
-test('new terminals get the requested history and notice, and answer with the palette of the backend', async (t) => {
-  const app = await linkFixture(t)
-  const link = await app.open('one', ['color'])
-  await link.create({ ...app.options('color'), history: 2, notice: 'first-line-notice' })
-  await app.shell('color')
-  const frames: TerminalDown[] = []
-  const view = await link.attach('color', frame => frames.push(frame))
-  const initial = frames[0]
-  assert.ok(initial?.type === 'screen')
-  assert.match(initial.text, /first-line-notice/)
-  await view.input({ type: 'processed', sequence: initial.sequence })
-  await readColor(link, app, 'color')
-  await view.input({ type: 'text', text: 'for i in {1..60}; do print -r -- "line-$i@"; done\r' })
-  await until(() => frames.some(frame => frame.type === 'output' && frame.text.includes('line-60@')))
-  view.close()
-  const recent: TerminalDown[] = []
-  await link.attach('color', frame => recent.push(frame))
-  const restored = recent[0]
-  assert.ok(restored?.type === 'screen')
-  assert.doesNotMatch(restored.text, /line-1@/)
-  assert.match(restored.text, /line-60@/)
-})
-
-test('a shell that fails during startup ends the live stream with the same reason as the next screen', async (t) => {
-  const app = await linkFixture(t)
-  const link = await app.open('one', ['early'])
-  const viewOptions = app.options('early')
-  writeFileSync(join(app.root, '.zshrc'), 'while [[ ! -f go ]]; do sleep 0.05; done\nprint -u2 "第 3 行：找不到 foo.zsh"\nexit 1\n')
-  await link.create(viewOptions)
-  const frames: TerminalDown[] = []
-  const view = await link.attach('early', frame => frames.push(frame))
-  writeFileSync(join(viewOptions.cwd, 'go'), '')
-  const error = await view.done
-  assert.match(String(error), /退出码 1/)
-  const final = frames.findLast(frame => frame.type === 'screen')
-  assert.ok(final && error)
-  assert.match(final.text, /第 3 行：找不到 foo\.zsh[\s\S]*退出码 1/)
-  assert.ok(final.text.includes(error.message))
-  const restored: TerminalDown[] = []
-  await link.attach('early', frame => restored.push(frame))
-  assert.deepEqual(restored[0], final)
-})
-
-test('discovery skips a live record for a different protocol without contacting its socket', async (t) => {
-  const app = await linkFixture(t)
-  const link = await app.open('one', ['current'])
-  const info = await link.create(app.options('current'))
-  link.dispose()
-  const [active] = await readEndpoints(app.root)
-  assert.ok(active)
-  const base = join(app.root, 'run', 'terminal', 'ffffffff')
-  assert.notEqual(active.path, base + '.sock')
-  writeFileSync(base + '.json', JSON.stringify({
-    ...active, protocol: terminalProtocol + 1, version: 'other', path: base + '.sock', shells: [],
-  }), { flag: 'wx', mode: 0o600 })
-  assert.equal((await readEndpoints(app.root)).length, 2)
-  const next = await app.open('one', null)
-  assert.deepEqual(next.getSnapshot(), [info])
-  assert.deepEqual(app.errors, [])
-})
+for (const delta of [-2, -3, 1]) {
+  test(`协议相差 ${delta}，仅关闭过旧进程，不影响其他终端`, async (t) => {
+    const app = await linkFixture(t)
+    const { worker, shell } = await previous(app, terminalProtocol + delta)
+    const link = await app.open(current, ['old', 'new'])
+    await link.create(app.options('new'))
+    assert.deepEqual(link.getSnapshot().map(item => item.id), ['new'])
+    await until(() => app.errors.some(error => String(error).includes(delta > 0 ? '更新' : '过旧')))
+    if (delta < 0) await until(() => !alive(worker))
+    assert.equal(alive(worker), delta > 0)
+    assert.equal(alive(shell), delta > 0)
+    assert.ok(alive(await app.shell('new')))
+  })
+}

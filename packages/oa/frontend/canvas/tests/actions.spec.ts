@@ -3,7 +3,8 @@ import type * as ui from '@openatelier/frontend-ui-base'
 import { confirm, menu, toast } from '@openatelier/frontend-ui-base'
 import { cardActions, type Stage } from '../src/actions.ts'
 import { addCard, geometry } from '../src/model.ts'
-import { createCanvas, isCanvas } from '../src/records.ts'
+import { createCanvas } from '../src/records.ts'
+import { isConsistent } from './consistent.ts'
 import { createViews } from '../src/views.ts'
 import type { CanvasOptions } from '../src/types.ts'
 
@@ -64,7 +65,7 @@ it('the copy menu inserts a distinct selected tab with the same independent stat
   expect(current.selected).toBe(copy.id)
   expect(copy.state).toEqual(tab.state)
   expect(copy.state).not.toBe(tab.state)
-  expect(isCanvas(stage.current())).toBe(true)
+  expect(isConsistent(stage.current())).toBe(true)
 })
 
 it('closing an off-screen card asks its model without mounting a view, and cancellation preserves the card', async () => {
@@ -124,7 +125,7 @@ it('three successive closes can be undone in reverse order with the original pos
   for (const [, action] of messages.toReversed()) action!.run()
   expect(stage.current().cards[0]?.tabs).toEqual(tabs)
   expect(stage.current().cards[0]?.selected).toBe('middle')
-  expect(isCanvas(stage.current())).toBe(true)
+  expect(isConsistent(stage.current())).toBe(true)
 })
 
 it('undo reveals an already reopened tab instead of duplicating it', () => {
@@ -144,7 +145,7 @@ it('undo creates a separate card when the original card was closed', () => {
   vi.mocked(toast).mock.calls[0]![1]!.run()
   expect(stage.current().cards.map(c => c.tabs)).toEqual([[tabs[1]]])
   expect(stage.current().closed[0]?.tabs).toEqual([tabs[0], tabs[2]])
-  expect(isCanvas(stage.current())).toBe(true)
+  expect(isConsistent(stage.current())).toBe(true)
 })
 
 it('every menu item has an icon and none ends in its keys, whatever the card', () => {
@@ -219,7 +220,7 @@ it('a stale undo reopens the newer closed card instead of duplicating its tab in
   expect(vi.mocked(toast).mock.calls).toHaveLength(2)
   vi.mocked(toast).mock.calls[0]![1]!.run()
   const restored = JSON.parse(JSON.stringify(stage.current()))
-  expect(isCanvas(restored)).toBe(true)
+  expect(isConsistent(restored)).toBe(true)
   expect(restored.closed).toEqual([])
   expect(restored.cards.map((item: typeof card) => item.tabs)).toEqual([[tab], [newer]])
   expect(restored.focus).toBe(next.focus)

@@ -155,16 +155,60 @@ export function checkApiNames(apis: ApiDeclaration[]) {
   }), '命令路径冲突')
 }
 
+const settingsFields = ['group','order','opensFirstChild','pages','rows']
+
+function rowWords(value: unknown) {
+  list(value,64)
+  const anchors = value.map((row) => {
+    fields(row,['anchor','words'])
+    check(text(row.anchor))
+    list(row.words,32)
+    check(row.words.length && row.words.every(text))
+    return row.anchor
+  })
+  check(unique(anchors),'同一页的行标识重复')
+}
+
+/** @returns The identifiers of the pages below a settings page. */
+function settingsPages(item: Record<string,unknown>) {
+  if (!settingsFields.some(field => field in item)) return []
+  check(item.kind === 'settings','只有设置页能带分组、子页和搜索词')
+  if ('group' in item) check(item.group === 'system' || item.group === 'components' || item.group === 'host')
+  if ('order' in item) check(priority(item.order))
+  if ('opensFirstChild' in item) check(typeof item.opensFirstChild === 'boolean')
+  if ('rows' in item) rowWords(item.rows)
+  if (!('pages' in item)) {
+    check(item.opensFirstChild !== true,'没有子页可以打开')
+    return []
+  }
+  list(item.pages,32)
+  const pages = item.pages.map((page) => {
+    fields(page,['id','label','isUnlisted','isTab','rows'])
+    check(identifier(page.id) && page.id.startsWith(item.id+'.') && text(page.label),'子页标识要以所在页的标识开头')
+    for (const key of ['isUnlisted','isTab']) if (key in page) check(typeof page[key] === 'boolean')
+    if ('rows' in page) rowWords(page.rows)
+    return page.id
+  })
+  check(pages.length,'子页不能为空')
+  return pages
+}
+
 export function parseManifest(value: unknown): PluginManifest {
   json(value)
   fields(value,['id','name','version','permissions','apis','backend','frontend','contributes','requires','points',
-    'icon','description','author','category'])
+    'icon','description','author','source','category'])
   check(identifier(value.id) && text(value.name) && text(value.version))
   for (const key of ['description','author','category']) {
     if (!(key in value)) continue
     const label = value[key]
     check(text(label) && !/[\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(label) &&
       /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{M}\p{Cf}]/u.test(label), '插件介绍仅接受可显示文本')
+  }
+  if ('source' in value) {
+    const address = value.source
+    check(text(address) && /^https:\/\/[^/?#@]+/iu.test(address) && !/[\\\s]/u.test(address) && URL.canParse(address))
+    const url = new URL(address)
+    check(url.protocol === 'https:' && url.hostname && !url.username && !url.password)
   }
   if ('icon' in value) {
     const icon = value.icon
@@ -182,8 +226,8 @@ export function parseManifest(value: unknown): PluginManifest {
   const apis = value.apis.map(parseApi)
   checkApiNames(apis)
   list(value.contributes)
-  const contributions = value.contributes.map((item) => {
-    fields(item,['id','point','kind','label','icon','action','priority','key','api','text','payload','when'])
+  const contributions = value.contributes.flatMap((item) => {
+    fields(item,['id','point','kind','label','icon','action','priority','key','api','text','payload','when',...settingsFields])
     check(identifier(item.id) && identifier(item.point))
     check(text(item.kind) && ['action','model','view','menu','button','shortcut','tab','panel','tile','slot','search',
       'link','settings','bar','command'].includes(item.kind), '不认识的贡献类型')
@@ -191,7 +235,7 @@ export function parseManifest(value: unknown): PluginManifest {
     for (const key of ['action','api']) if (key in item) check(identifier(item[key]))
     if ('priority' in item) check(priority(item.priority))
     if ('when' in item) check(text(item.when) && ['always','active','draft','ready','selection'].includes(item.when))
-    return item.id
+    return [item.id,...settingsPages(item)]
   })
   check(unique(contributions),'插件贡献标识重复')
   if ('points' in value) {
@@ -228,6 +272,7 @@ export function parseUserManifest(value: unknown): PluginManifest {
   }
   for (const item of plugin.contributes) {
     check(own(item.id),'贡献标识不属于本插件')
+    check(!item.group || item.group === 'components','用户插件的设置页只能放在组件里')
     if (own(item.point)) {
       check(plugin.points?.some(p => p.id === item.point && p.kind === item.kind),'自有扩展点未声明或类型不一致')
     } else {
@@ -261,6 +306,11 @@ export function parseUserManifest(value: unknown): PluginManifest {
   return plugin
 }
 
+function publication(date: unknown) {
+  check(text(date) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date.slice(0, 10)).toISOString().startsWith(date.slice(0, 10)))
+}
+
 /** Validate authoritative snapshots without allowing users to provide installation origin. */
 export function parseCatalog(value: unknown): PluginCatalog {
   json(value)
@@ -271,15 +321,34 @@ export function parseCatalog(value: unknown): PluginCatalog {
   checkApiNames(value.apis.map(parseApi))
   list(value.plugins,1024)
   const owners = value.plugins.map((entry) => {
-    fields(entry,['manifest','kind','state','enabled','priority','digest','grants','error'])
+    fields(entry,['manifest','kind','state','enabled','priority','digest','grants','error','publishedAt','downloads','listName','preview','releases'])
     check(typeof entry.enabled === 'boolean' && priority(entry.priority))
     check(text(entry.kind) && ['public','official','user'].includes(entry.kind))
     check(text(entry.state) && ['available','active','disabled','stopped','failed'].includes(entry.state))
+    if ('publishedAt' in entry) publication(entry.publishedAt)
+    if ('listName' in entry) check(text(entry.listName) && entry.listName.length <= 200)
+    if ('preview' in entry) check(text(entry.preview) && /^\/oa:wire\/[1-9]\d{0,4}\/preview\/[a-f0-9]{64}$/u.test(entry.preview))
+    if ('releases' in entry) {
+      list(entry.releases,500)
+      for (const release of entry.releases) {
+        fields(release,['version','publishedAt','notes'])
+        check(text(release.version) && release.version.length <= 128)
+        if ('publishedAt' in release) publication(release.publishedAt)
+        list(release.notes,40)
+        check(release.notes.every(note => text(note) && note.length <= 200))
+      }
+    }
+    if ('downloads' in entry) {
+      const stats = entry.downloads
+      fields(stats, ['total','countedAt'])
+      check(Number.isSafeInteger(stats.total) && Number(stats.total) >= 0 && text(stats.countedAt))
+    }
     if ('grants' in entry) ids(entry.grants)
     if ('digest' in entry) check(typeof entry.digest === 'string' && /^[0-9a-f]{64}$/u.test(entry.digest))
     if ('error' in entry) check(text(entry.error))
     const manifest = entry.kind === 'user' ? parseUserManifest(entry.manifest) : parseManifest(entry.manifest)
     if (entry.kind === 'public') check(manifest.id === 'oa:core')
+    if (entry.kind !== 'user') check(entry.enabled && entry.state === 'active')
     if (entry.kind === 'official') check(!manifest.id.startsWith('oa:user.') && manifest.id !== 'oa:core')
     return manifest.id
   })

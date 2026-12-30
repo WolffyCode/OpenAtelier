@@ -16,14 +16,15 @@ const page = { limit: 40, projection: 'projected', wholeTurns: true, direction: 
 const cursor = { epoch: 'epoch', seq: 0 }
 const call = { type: 'oa:call', requestId: 'r1' } as const
 const open = { type: 'oa:stream.open', method: methods.watch, subscriptionId: 's1' } as const
-const write = { revision: 0, layout: '{}' }
 const cases = {
-  'oa:layout.load': { ...call, method: methods.loadLayout, args: [] },
-  'oa:layout.save': { ...call, method: methods.saveLayout, args: [write] },
+  'oa:layout.read': { ...open, method: methods.readLayout, args: [] },
+  'oa:layout.edit': { ...call, method: methods.editLayout, args: [{ pageId: 'page', sequence: 1, baseRevision: 0, edits: [{ id: 't', drop: true }] }] },
+  'oa:layout.last-view': { ...call, method: methods.lastView, args: [] },
   'oa:agents.list': { ...call, method: methods.list, args: [] },
   'oa:providers.snapshot': { ...call, method: methods.providers, args: [] },
   'oa:agents.history': { ...call, method: methods.history, args: [] },
   'oa:app.bootstrap': { ...call, method: methods.bootstrap, args: [] },
+  'oa:chat.creation': { ...open, method: methods.watchCreation, args: [{ kind: 'agent', idempotencyKey: 'key' }] },
   'oa:chat.create': { ...call, method: methods.create, args: [create] },
   'oa:agents.get': { ...call, method: methods.get, args: [{ agentId }] },
   'oa:chat.send': { ...call, method: methods.send, args: [agentId, text, { messageId: 'm2' }] },
@@ -31,13 +32,53 @@ const cases = {
   'oa:timeline.fetch': { ...call, method: methods.fetch, args: [agentId, page] },
   'oa:timeline.watch': { ...open, args: [[agentId], { cursors: { [agentId]: cursor } }] },
   'oa:permission.respond': { ...call, method: methods.respond, args: [agentId, 'perm', { behavior: 'deny' }] },
+  'oa:agents.watch': { ...open, method: methods.watchAgents, args: [] },
+  'oa:agents.restore': { ...call, method: methods.restore, args: [agentId] },
+  'oa:providers.refresh': { ...call, method: methods.refreshProviders, args: [{ cwd: '/w', providers: ['claude'] }] },
+  'oa:providers.controls': { ...call, method: methods.providerControls, args: [{ provider: 'codex', cwd: '/w' }] },
+  'oa:workspaces.list': { ...call, method: methods.workspaces, args: [] },
+  'oa:workspaces.create': { ...call, method: methods.createWorkspace, args: [{ source: { kind: 'directory', path: '/w' }, agent: create }] },
+  'oa:settings.mode': { ...call, method: methods.setMode, args: [agentId, 'plan', { expectedProvider: 'claude' }] },
+  'oa:settings.model': { ...call, method: methods.setModel, args: [agentId, null] },
+  'oa:settings.thinking': { ...call, method: methods.setThinking, args: [agentId, 'high'] },
+  'oa:settings.options': { ...call, method: methods.setOptions, args: [agentId, { plan_mode: true }] },
+  'oa:queue.watch': { ...open, method: methods.watchQueue, args: [agentId] },
+  'oa:queue.retry': { ...call, method: methods.retryQueue, args: [agentId] },
+  'oa:queue.withdraw': { ...call, method: methods.withdrawQueued, args: [agentId, 'm1'] },
+  'oa:queue.promote': { ...call, method: methods.promoteQueued, args: [agentId, 'm1', 'interrupt'] },
+  'oa:directories.suggest': { ...call, method: methods.suggestDirectories, args: [{ query: 'src', limit: 20 }] },
+  'oa:events.watch': { ...open, method: methods.watchEvents, args: [['providers_snapshot_update']] },
+  'oa:preferences.read': { ...open, method: methods.readPreferences, args: [] },
+  'oa:preferences.edit': { ...call, method: methods.editPreferences, args: [{ pageId: 'page', sequence: 1, baseRevision: 0, edits: [{ directory: '/w' }] }] },
+  'oa:files.grant': { ...call, method: methods.grantFile, args: [] },
 } satisfies Record<keyof Backend, ClientFrame>
+
+const read = 'oa:agents.read'
+const write = 'oa:agents.write'
+/** Kind and what a plugin needs to call it. Null: plugins cannot. */
+const rights: Record<keyof Backend, [string, string | null]> = {
+  'oa:app.bootstrap': ['own', 'oa:app.read'],
+  'oa:layout.read': ['feed', null], 'oa:layout.edit': ['own', null], 'oa:layout.last-view': ['own', null],
+  'oa:preferences.read': ['feed', null], 'oa:preferences.edit': ['own', null], 'oa:files.grant': ['own', null],
+  'oa:directories.suggest': ['pass', null], 'oa:events.watch': ['watch', null],
+  'oa:agents.list': ['pass', read], 'oa:agents.history': ['pass', read], 'oa:agents.get': ['pass', read],
+  'oa:agents.watch': ['watch', read], 'oa:agents.restore': ['pass', write],
+  'oa:chat.creation': ['watch', read],
+  'oa:chat.create': ['pass', write], 'oa:chat.send': ['pass', write], 'oa:chat.cancel': ['pass', write],
+  'oa:timeline.fetch': ['pass', read], 'oa:timeline.watch': ['watch', read], 'oa:permission.respond': ['pass', write],
+  'oa:providers.snapshot': ['pass', read], 'oa:providers.refresh': ['pass', write], 'oa:providers.controls': ['pass', read],
+  'oa:workspaces.list': ['pass', read], 'oa:workspaces.create': ['pass', write],
+  'oa:settings.mode': ['pass', write], 'oa:settings.model': ['pass', write],
+  'oa:settings.thinking': ['pass', write], 'oa:settings.options': ['pass', write],
+  'oa:queue.watch': ['store', read], 'oa:queue.retry': ['pass', write],
+  'oa:queue.withdraw': ['pass', write], 'oa:queue.promote': ['pass', write],
+}
 
 function checked(value: unknown): ClientFrame {
   const frame = parseClientFrame(value)
   if (frame.type !== 'oa:call' && frame.type !== 'oa:stream.open') return frame
   const method = frame.method as keyof Backend
-  if (!Object.hasOwn(capabilities, method) || (capabilities[method].kind !== 'watch') !== (frame.type === 'oa:call')) {
+  if (!Object.hasOwn(capabilities, method) || (['own', 'pass'].includes(capabilities[method].kind)) !== (frame.type === 'oa:call')) {
     throw new BackendError('oa:error.invalid')
   }
   return { ...frame, method, args: parseArguments(method, frame.args) } as ClientFrame
@@ -61,12 +102,7 @@ test('exact capabilities preserve IDs, body whitespace, native arguments and ope
     assert.deepEqual(frame, input)
     assert.ok(frame.type === 'oa:call' || frame.type === 'oa:stream.open')
     const row = capabilities[frame.method]
-    const local = ['oa:app.bootstrap', 'oa:layout.load', 'oa:layout.save'].includes(name)
-    assert.equal(row.kind, local ? 'own' : name === 'oa:timeline.watch' ? 'watch' : 'pass')
-    if ('api' in row) {
-      const write = ['oa:chat.create', 'oa:chat.send', 'oa:chat.cancel', 'oa:permission.respond'].includes(name)
-      assert.equal(row.api.permission, local ? 'oa:app.read' : write ? 'oa:agents.write' : 'oa:agents.read')
-    } else assert.equal(name === 'oa:layout.load' || name === 'oa:layout.save', true)
+    assert.deepEqual([row.kind, 'api' in row ? row.api.permission : null], rights[row.id])
     const extra = { ...input, args: [...input.args, null] }
     if ('max' in row && input.args.length < row.max) {
       forwarded(extra)
@@ -74,14 +110,6 @@ test('exact capabilities preserve IDs, body whitespace, native arguments and ope
     } else invalid(extra)
     invalid({ ...input, owner: 'admin' })
   }
-})
-
-test('layout writes require exact scope, revision and a bounded JSON document', () => {
-  for (const patch of [
-    { instanceId: '' }, { workspaceId: ' a' }, { revision: -1 }, { revision: 1.5 },
-    { revision: 2 ** 53 }, { layout: null }, { layout: 'null' }, { layout: '[]' }, { layout: '{' },
-    { layout: JSON.stringify({ draft: '海'.repeat(2_500_000) }) }, { path: '/tmp' },
-  ]) invalid({ ...cases[methods.saveLayout], args: [{ ...write, ...patch }] })
 })
 
 test('only the negotiated hello and connection-scoped close are accepted as controls', () => {
@@ -164,8 +192,15 @@ test('bootstrap rejects private configuration at every level and preserves the e
   const provider = { id: 'codex', family: 'codex', model: 'fixture-model', available: true } as const
   const safe: Bootstrap = { instanceId: 'i1', status: 'oa:ready', workspace }
   assert.deepEqual(parseBootstrap(safe), safe)
+  // The default folder is gone. Everything but a new conversation still works.
+  const missing = { ...safe, workspace: null, defaultDirectory: '/Volumes/Example/Project' }
+  assert.deepEqual(parseBootstrap(missing), missing)
+  assert.throws(() => parseBootstrap({ ...safe, defaultDirectory: '/private' }), BackendError)
+  for (const defaultDirectory of [undefined, '', 'relative', '/bad\0name']) {
+    assert.throws(() => parseBootstrap({ ...missing, defaultDirectory }), BackendError)
+  }
   for (const patch of [
-    { providers: [provider] }, { env: {} }, { workspace: null }, { workspace: { ...workspace, token: 'private' } },
+    { providers: [provider] }, { env: {} }, { workspace: { ...workspace, token: 'private' } },
     { providers: [{ ...provider, command: 'private' }] }, { providers: [provider, provider] },
     { providers: [{ ...provider, apiKey: 'private' }] }, { status: 'ready' },
   ]) assert.throws(() => parseBootstrap({ ...safe, ...patch }), BackendError)

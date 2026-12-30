@@ -16,6 +16,7 @@
     "test": "node --test --test-concurrency=2 tests/*.test.ts"
   },
   "dependencies": {
+    "@openatelier/backend-core-records": "workspace:*",
     "@openatelier/contracts-plugin": "workspace:*",
     "@openatelier/contracts-backend": "workspace:*"
   }

@@ -1,16 +1,16 @@
 import { element as el, icon, menu, paletteVar, projectColorOf, projectColorVar, type MenuItem } from '@openatelier/frontend-ui-base'
 import {
   BAR_BUTTON_IDS as ids, BAR_EDGES, BAR_NAMES as names, BAR_SEGMENTS, BUILTIN_BUTTONS as builtins,
-  idsOn, isSide, spotOf, withButtonAt, withoutButton,
+  idsOn, isSide, isUserButton, placeName, spotOf, withButtonAt, withoutButton,
   type BarEdge, type BarLayout, type BarRow, type BarSpot,
 } from './bar-layout.ts'
-import { BAR_GAP_PX, barGridVariables, BOTTOM_BAR_PX, CROSS_CUT_PX, PLAIN_BUTTON_PX, SIDE_CUT_PX } from './bar-grid.ts'
+import { BAR_GAP_PX, barGridVariables, BOTTOM_BAR_PX, CROSS_BAR_END_PX, CROSS_CUT_PX, PLAIN_BUTTON_PX, SIDE_CUT_PX } from './bar-grid.ts'
 import { barDrag } from './bar-drag.ts'
-import { button, square } from './panel.ts'
+import { button, square, type Panels } from './panel.ts'
 import { shownPercent } from './zoom-menu.ts'
 import type { Board } from './layout.ts'
-import { editBars, type BarEditorHost } from './bar-editor.ts'
-import { appearance, arrange } from './design.ts'
+import { appearance, arrange, type DesignHost } from './design.ts'
+import type { BarsForEditor } from './design/page-model.ts'
 
 const foldOrder: string[] = [ids.newSession, ids.settings, ids.sessions, ids.search, ids.minimap, ids.notifications, ids.zoom, ids.canvas]
 
@@ -32,12 +32,21 @@ export function folded(row: string[], room: number, canvasWidth = PLAIN_BUTTON_P
   return more
 }
 
-type BarHost = BarEditorHost & {
+/** The length of a side bar, between the top row and the bottom bar with some air. */
+const sideRoom = () => innerHeight - 88
+
+interface BarContribution { id: string; label: string; glyph: string; color: Parameters<typeof paletteVar>[0] }
+type BarHost = DesignHost & {
   available(id: string): boolean
-  extensions(): { id: string; label: string; glyph: string; color: Parameters<typeof paletteVar>[0] }[]
+  /** What a new card can hold. Each has a button that opens one, on no bar until the user puts it there. */
+  kinds(): BarContribution[]
+  extensions(): BarContribution[]
   board(): Board
   change(patch: Partial<Board>): void
   invoke(id: string, anchor: HTMLElement): void
+  /** Open the settings page of the canvases. */
+  edit(): void
+  panels: Panels
   selector: HTMLElement
   mark(): 'action' | 'info' | undefined
 }
@@ -52,9 +61,20 @@ export function bars(root: HTMLElement, host: BarHost) {
   function visible(row: readonly string[]) { return row.filter(id => labels.has(id)) }
   function layoutOf(item: Board) {
     const source = appearance(item, host.get())
-    if (item.bars || host.get().defaults) return source
-    const users = [...labels.keys()].filter(id => !builtins.has(id))
+    if (item.bars || host.get().defaultBars) return source
+    const users = host.extensions().map(({ id }) => id)
     return { ...source, right: { start: source.right.start, end: [...source.right.end, ...users] } }
+  }
+  /** What each bar of this window has no room for. */
+  function foldedIn(layout: BarLayout) {
+    const canvasWidth = selector.classList.contains('oa-cv-button') ? selector.getBoundingClientRect().width : undefined
+    function on(edge: BarEdge): ReadonlySet<string> {
+      const row = visible(idsOn(layout[edge]))
+      if (isSide(edge)) return folded(row, sideRoom())
+      const drawn = area.querySelector(`[data-bar="${edge}"]`)
+      return folded(row, drawn?.clientWidth ?? innerWidth - 2 * CROSS_BAR_END_PX, canvasWidth)
+    }
+    return { top: on('top'), left: on('left'), right: on('right'), bottom: on('bottom') }
   }
   function toggle() { host.change({ hidden: !board().hidden }) }
   function place(id: string, spot?: BarSpot) {
@@ -65,18 +85,16 @@ export function bars(root: HTMLElement, host: BarHost) {
   function wheel(id: string) {
     const at = spotOf(layoutOf(board()), id)
     return BAR_EDGES.flatMap(edge => BAR_SEGMENTS.map((segment) => {
-      const vertical = isSide(edge)
-      const location = vertical ? ['靠上', '靠下'] : ['靠左', '靠右']
       const checked = at?.edge === edge && at.segment === segment
       return {
-        label: names[edge] + location[segment === 'start' ? 0 : 1], checked,
+        label: placeName(edge, segment), checked,
         run: () => { if (!checked) place(id, { edge, segment }) },
       }
     }))
   }
   function extra() {
     return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', icon: 'side-bar', run: toggle },
-      { label: '画布设计…', icon: 'canvas-default', run: edit }] as const
+      { label: '画布设计…', icon: 'canvas-default', run: host.edit }] as const
   }
   function context(event: MouseEvent, id?: string) {
     event.preventDefault()
@@ -88,7 +106,6 @@ export function bars(root: HTMLElement, host: BarHost) {
     items.push(editor, { label: '恢复成默认', icon: 'general/undo', run: () => host.change({ bars: undefined }) }, visibility)
     menu({ x: event.clientX, y: event.clientY, items })
   }
-  function edit() { editBars(host, labels, layoutOf) }
   /** A drop-down with the name on the top and bottom bars, a line icon like the others on the side bars. */
   function canvasFace(edge: BarEdge): Node[] {
     const { canvas } = board()
@@ -121,6 +138,19 @@ export function bars(root: HTMLElement, host: BarHost) {
     selector.style.setProperty('--oa-square-color', projectColorVar(projectColorOf(canvas.color)))
     selector.replaceChildren(...canvasFace(edge))
   }
+  // Gear.tsx from OpenAtelier 7875abbc, packages/oa/settings. Copyright (c) 2026 DeepSeek and WolffyCode. MIT.
+  let gear: HTMLElement | undefined
+  let gearTitle: string | undefined
+  const dot = el('span', 'oa-gearMark')
+  dot.setAttribute('aria-hidden', 'true')
+  function markSettings(title: string | undefined) {
+    gearTitle = title
+    if (!gear) return
+    const name = builtins.get(ids.settings)![0]
+    gear.setAttribute('aria-label', title === undefined ? name : name + ', ' + title)
+    if (title === undefined) dot.remove()
+    else gear.append(dot)
+  }
   let zoomButton: HTMLElement | undefined
   /** The number changes many times in one zoom. The rest of the bars stays as it is. */
   function paintZoom() {
@@ -150,6 +180,10 @@ export function bars(root: HTMLElement, host: BarHost) {
       return selector
     }
     const node = opened?.dataset.id === id ? opened : newControl(id)
+    if (id === ids.settings) {
+      gear = node
+      markSettings(gearTitle)
+    }
     if (id === ids.zoom) {
       zoomButton = node
       paintZoom()
@@ -165,8 +199,11 @@ export function bars(root: HTMLElement, host: BarHost) {
     if (drag.isLifted()) return
     canvasId = canvas.id
     labels.clear()
+    const label = ({ id, label, glyph, color }: BarContribution) => labels.set(id, [label, glyph, paletteVar(color)])
+    const kinds = host.kinds()
+    kinds.filter(({ id }) => !isUserButton(id)).forEach(label)
     for (const [id, item] of builtins) if (host.available(id)) labels.set(id, item)
-    for (const extension of host.extensions()) labels.set(extension.id, [extension.label, extension.glyph, paletteVar(extension.color)])
+    for (const item of [...kinds.filter(({ id }) => isUserButton(id)), ...host.extensions()]) label(item)
     const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
     const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode,
@@ -175,6 +212,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     stamp = next
     area.toggleAttribute('data-returning', wasMaximized && !max)
     wasMaximized = max
+    gear = undefined
     zoomButton = undefined
     const opened = area.querySelector<HTMLElement>('[data-id][aria-expanded="true"]') ?? undefined
     area.replaceChildren()
@@ -239,7 +277,7 @@ export function bars(root: HTMLElement, host: BarHost) {
       })) })
     }, 'general/moreHorizontal', 'oa-bar-overflow')
     function fitButtons(row: BarRow, width: number | undefined, preview?: string) {
-      more = folded(visible(idsOn(row)), side ? innerHeight - 88 : bar.clientWidth, width)
+      more = folded(visible(idsOn(row)), side ? sideRoom() : bar.clientWidth, width)
       if (more.size) {
         if (preview && more.has(preview)) {
           slot.replaceChildren(icon('general/moreHorizontal'))
@@ -289,7 +327,8 @@ export function bars(root: HTMLElement, host: BarHost) {
   window.addEventListener('resize', resize)
   draw()
   return {
-    draw, toggle, extra, edit,
+    draw, toggle, extra, markSettings,
+    forEditor: { labels, layoutOf, foldedIn } satisfies BarsForEditor,
     /** @returns Whether the button is on a bar of the shown canvas. */
     has: (id: string) => !!spotOf(layoutOf(board()), id),
     dispose() { window.removeEventListener('resize', resize); drag.dispose(); area.remove() },

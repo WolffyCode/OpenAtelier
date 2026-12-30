@@ -1,6 +1,5 @@
 /** The terminals of one application, as the gateway offers them. */
 import { userInfo } from 'node:os'
-import { fileURLToPath } from 'node:url'
 import type { guardClient } from '@openatelier/backend-core-guard'
 import {
   BackendError, solarizedDark, terminalHistory,
@@ -8,28 +7,32 @@ import {
 } from '@openatelier/contracts-backend'
 import { parseInput, validSize } from './input.ts'
 import { TerminalLink } from './link/index.ts'
+import { pruneRuntimes, terminalRuntime } from './runtime.ts'
 
 interface Options {
   /** Verified private data root. */
   root: string
-  version: string
+  packaged: boolean
   guard: ReturnType<typeof guardClient>
   layout: ConstructorParameters<typeof TerminalLink>[0]['layout']
   /** Of a login shell. May take a while, and only new terminals wait for it. */
   environment(): Promise<Readonly<Record<string, string>>>
   report(error: unknown): void
+  opened(cwd: string): void
 }
 
 const crashNotice = '终端进程意外退出，原来的程序没了'
 
-function hostProgram(version: string) {
-  const entry = new URL(`./host/worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
-  return { program: fileURLToPath(entry), args: [version], env: {}, input: null }
-}
-
 /** @returns At once. The terminal process starts, or is found again, in the background. */
-export function openTerminal({ root, version, guard, layout, environment, report }: Options) {
-  const link = new TerminalLink({ root, version, guard, layout, report, program: hostProgram(version), palette: solarizedDark })
+export function openTerminal({ root, packaged, guard, layout, environment, report, opened }: Options) {
+  const link = new TerminalLink({
+    root, guard, layout, report, opened, palette: solarizedDark,
+    prepare() {
+      const { version, program } = terminalRuntime(root, packaged)
+      if (packaged) void pruneRuntimes(root, version).catch(report)
+      return { version, program: { program, args: [version], env: {}, input: null } }
+    },
+  })
   link.retry()
 
   function unreachable(id: string) {
@@ -43,6 +46,7 @@ export function openTerminal({ root, version, guard, layout, environment, report
 
   async function create({ id, cwd, shell, title, cols, rows }: TerminalCreateInput) {
     if (!id || !validSize(cols, rows)) throw new BackendError('oa:error.invalid')
+    if (!link.connected && !link.has(id)) throw new BackendError('oa:error.unavailable')
     const env = { ...await environment() }
     try {
       return await link.create({

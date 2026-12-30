@@ -129,6 +129,37 @@ test('an 80 by 24 surface reports its initial size and batches ordered writes in
   assert.equal(result.sheets, 0)
 })
 
+test('a multi-slice output keeps the writer active until the last slice, then applies the next size', async (t) => {
+  const page = await openPage()
+  t.after(() => page.close())
+  const result = await page.evaluate(async () => {
+    const view = new window.TerminalScreen(document.body, { gpu: false, onText() {}, onSize() {} })
+    await view.screen(80, 24, '')
+    const terminal = view.terminal
+    const write = terminal.write.bind(terminal)
+    const writes: number[] = []
+    const continued: boolean[] = []
+    let inCallback = false
+    terminal.write = (text, done) => {
+      writes.push(text.length)
+      continued.push(inCallback)
+      write(text, () => {
+        inCallback = true
+        done?.()
+        inCallback = false
+      })
+    }
+    const data = 'a'.repeat(2 * 65536) + 'Z'
+    const output = view.output(data)
+    const size = view.size(100, 30)
+    await size
+    const buffer = terminal.buffer.active
+    const last = buffer.getLine(buffer.baseY + buffer.cursorY)!.translateToString(true)
+    return { writes, continued, last: last.endsWith('Z'), cols: terminal.cols, processed: await output }
+  })
+  assert.deepEqual(result, { writes: [65536, 65536, 1], continued: [false, true, true], last: true, cols: 100, processed: true })
+})
+
 test('changing the font remeasures leading and reports the new grid', async (t) => {
   const page = await openPage()
   t.after(() => page.close())

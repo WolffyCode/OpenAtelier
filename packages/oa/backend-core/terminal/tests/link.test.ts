@@ -60,8 +60,6 @@ test('two generations merge rosters, route by ID, and retire only the empty old 
   const neighbor = await app.shell('new')
   assert.equal((await readEndpoints(app.root)).length, 2)
   assert.deepEqual(new Set(link.getSnapshot().map(item => item.id)), new Set(['old', 'new']))
-  assert.deepEqual(link.interrupted(terminalProtocol), [])
-  assert.deepEqual(link.interrupted(terminalProtocol + 1), link.getSnapshot())
   assert.deepEqual(link.interrupted(), link.getSnapshot())
   await link.rename('old', 'changed')
   assert.equal(link.getSnapshot().find(item => item.id === 'old')?.title, 'changed')

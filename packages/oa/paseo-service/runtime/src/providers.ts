@@ -1,69 +1,63 @@
-/** Split trusted provider definitions before any configuration is written. */
+/** Validate the private launch profile before publishing it to the daemon. */
 import { ProviderOverridesSchema, type ProviderOverride } from '@getpaseo/protocol/provider-config'
 import { BUILTIN_PROVIDER_IDS } from '@getpaseo/protocol/provider-manifest'
 import { PaseoRuntimeError } from './api.ts'
 
 const reserved = new Set([...BUILTIN_PROVIDER_IDS, 'mock', 'mock-slow', 'acp', 'constructor'])
-const fields = ['enabled', 'extends', 'label', 'models', 'disallowedTools', 'env']
-const modelFields = ['id', 'label', 'isDefault']
-const families = {
-  claude: ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL'],
-  codex: ['OPENAI_API_KEY', 'OPENAI_BASE_URL'],
-} as const
+const secretName = /KEY|TOKEN|SECRET|PASSWORD|AUTH/i
+const unsafe = '这家的名称、说明、模型或选项里带着密钥，请挪到环境变量'
 
 function invalid(): never {
-  throw new PaseoRuntimeError('oa:runtime.configuration')
+  throw new PaseoRuntimeError('oa:runtime.configuration', '提供方配置格式不正确，请检查来源文件。')
 }
 
-function text(value?: string): value is string {
-  return !!value?.trim() && !/\p{Cc}/u.test(value)
+/** A short value would also be found inside of ordinary words. */
+const shortestPart = 8
+
+function containsSecret(value: unknown, secrets: Set<string>): boolean {
+  if (typeof value === 'string') {
+    if (secrets.has(value)) return true
+    for (const secret of secrets) {
+      if (secret.length >= shortestPart && value.includes(secret)) return true
+    }
+    return false
+  }
+  if (Array.isArray(value)) return value.some(child => containsSecret(child, secrets))
+  return value !== null && typeof value === 'object' &&
+    Object.entries(value).some(([key, child]) => containsSecret(key, secrets) || containsSecret(child, secrets))
 }
 
-function route(value: string | undefined) {
-  if (!text(value) || !/^https:\/\/[^/?#@\\\s]+(?:\/[^?#\\\s]*)?$/iu.test(value)) invalid()
-  const url = new URL(value)
-  if (url.username || url.password || !url.hostname) invalid()
-}
+/** Check public fields against every selected provider before exposing the catalogue or a conversation snapshot. */
+export function validateProviders(input: Record<string, ProviderOverride>) {
+  const result = ProviderOverridesSchema.safeParse(input)
+  if (!result.success) invalid()
+  const providers = result.data
+  const credentials = new Set<string>()
+  for (const [id, profile] of Object.entries(providers)) {
+    const family = profile.extends
+    if (id === 'claude' || id === 'codex') {
+      if (family) invalid()
+    } else if (reserved.has(id) || !profile.label?.trim() ||
+      (family !== 'claude' && family !== 'codex' && family !== 'acp')) invalid()
 
-/** @param input Selected local profiles.
- * @returns Disk-safe definitions and a separate in-memory environment for each disabled base adapter.
- */
-export function splitProviders(input: Record<string, ProviderOverride>) {
-  const parsed = ProviderOverridesSchema.safeParse(input)
-  if (!parsed.success) invalid()
-  const entries = Object.entries(parsed.data)
-  if (!entries.length || entries.length > 2 || entries.length !== Object.keys(input).length ||
-      !entries.some(([, item]) => item.enabled)) invalid()
-  const overrides: Record<string, ProviderOverride> = {}
-  const settings: Record<string, { env: Record<string, string> }> = {}
-  const derived = entries.some(([, item]) => item.extends === 'claude' || item.extends === 'codex')
-  for (const [id, item] of entries) {
-    if (item.enabled === undefined || item.options || item.params || id.length > 256) invalid()
-    if (!derived) {
-      const builtin = (id === 'claude' || id === 'codex') && !item.extends && !item.command
-      const fixture = item.extends === 'acp' && !reserved.has(id)
-      if (item.env || !(builtin || fixture)) invalid()
-      overrides[id] = item
+    for (const [name, value] of Object.entries(profile.env ?? {})) {
+      if (value && secretName.test(name)) credentials.add(value)
+    }
+  }
+  if (!credentials.size) return providers
+
+  for (const [id, profile] of Object.entries(providers)) {
+    if (containsSecret(id, credentials)) {
+      delete providers[id]
       continue
     }
-    const { extends: family, env, ...profile } = item
-    if ((family !== 'claude' && family !== 'codex') || settings[family] || reserved.has(id) ||
-        !profile.enabled || !text(profile.label) || !env || !profile.models ||
-        Object.keys(input[id]!).some(key => !fields.includes(key)) ||
-        input[id]!.models?.some(model => Object.keys(model).some(key => !modelFields.includes(key))) ||
-        profile.models.filter(model => model.isDefault).length !== 1 ||
-        new Set(profile.models.map(model => model.id)).size !== profile.models.length ||
-        profile.models.some(model => !text(model.id) || !text(model.label)) ||
-        profile.disallowedTools?.some(tool => !text(tool))) invalid()
-    const [credential, address] = families[family]
-    if (Object.keys(env).length !== 2 || !text(env[credential])) invalid()
-    route(env[address])
-    settings[family] = { env }
-    overrides[id] = { ...profile, extends: family }
+    const { extends: family, label, description, models, additionalModels, shownModels, options, params } = profile
+    const unsafeLabel = containsSecret(label, credentials)
+    if (!unsafeLabel && !containsSecret([description, models, additionalModels, shownModels, options, params], credentials)) continue
+    providers[id] = {
+      enabled: false, ...(family && { extends: family }),
+      label: label && !unsafeLabel ? label : id, description: unsafe,
+    }
   }
-  const publicSettings = JSON.stringify(overrides)
-  for (const { env } of Object.values(settings)) {
-    if (Object.values(env).some(value => publicSettings.includes(JSON.stringify(value).slice(1, -1)))) invalid()
-  }
-  return { overrides, settings }
+  return providers
 }

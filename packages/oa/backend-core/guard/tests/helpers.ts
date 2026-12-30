@@ -33,7 +33,7 @@ export async function suite(t: TestContext) {
     program: join(import.meta.dirname, 'fixture.ts'), args: [name], input: 'bootstrap-' + name,
     env: { ...env, TEST_TOKEN: key },
   })
-  const config: Launch = { root, version: 'a', versions: { example: 1 }, backend: spec('backend') }
+  const config: Launch = { root, version: 'a', backend: spec('backend') }
   const records = join(root, 'events')
   function events() {
     if (!existsSync(records)) return []

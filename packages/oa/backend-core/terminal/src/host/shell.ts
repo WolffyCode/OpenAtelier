@@ -39,7 +39,7 @@ export function openShell(records: Records, options: ShellOptions) {
   verify(options)
   const { id, cwd, shell, cols, rows } = options
   const env = { ...options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'iTerm.app' }
-  const start = performance.now()
+  const deadline = performance.now() + earlyExitMs
   let launch: ReturnType<typeof prepare> | undefined
   let terminal: pty.IPty
   try {
@@ -56,12 +56,22 @@ export function openShell(records: Records, options: ShellOptions) {
   let released = false
   let confirmed: SessionLeader | undefined
   const cleaned = Promise.withResolvers<void>()
+  const startup = Promise.withResolvers<boolean>()
+  let timer: NodeJS.Timeout
+  function confirm() {
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) startup.resolve(true)
+    else timer = setTimeout(confirm, Math.ceil(remaining)).unref()
+  }
+  confirm()
   const exited = new Promise<Exit>((resolve) => {
     terminal.onExit(({ exitCode, signal }) => {
       ended = true
       events?.destroy()
       const code = signal ? 128 + signal : exitCode
-      const early = !closing && code !== 0 && performance.now() - start < earlyExitMs
+      const early = !closing && code !== 0 && performance.now() < deadline
+      clearTimeout(timer)
+      startup.resolve(!early)
       const reason = early ? `${shell} 启动后不到 3 秒就退出了（退出码 ${code}），请检查启动配置` : null
       resolve({ code, reason })
     })
@@ -70,6 +80,8 @@ export function openShell(records: Records, options: ShellOptions) {
   function release() {
     if (released) return
     released = true
+    clearTimeout(timer)
+    startup.resolve(false)
     events?.destroy()
     records.remove(id)
     cleaned.resolve()
@@ -109,5 +121,7 @@ export function openShell(records: Records, options: ShellOptions) {
     })
     await closing
   }
-  return { terminal, registered, done, close, release, events, cwd, home: options.env.HOME, name: basename(shell) }
+  return {
+    terminal, registered, started: startup.promise, done, close, release, events, cwd, home: options.env.HOME, name: basename(shell),
+  }
 }

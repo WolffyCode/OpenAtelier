@@ -82,6 +82,9 @@ export class Session {
     this.changed()
   }
 
+  /** Registration allows immediate attachment. Only the shell can rule out an early startup failure. */
+  get started() { return this.shell?.started ?? Promise.resolve(false) }
+
   get failureReason() { return this.failure }
 
   showFailure(send: (frame: TerminalDown) => void) {

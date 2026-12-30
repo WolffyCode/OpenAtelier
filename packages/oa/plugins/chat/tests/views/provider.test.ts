@@ -11,7 +11,7 @@ const entries = [
   models: [{ id: model, label: model, provider }] }))
 const initial = createChatModel().getSnapshot()
 function draft(provider?: string) {
-  return { ...initial, choices: { ...initial.choices, providers: { ...providers, entries }, draft: { provider } } }
+  return { ...initial, choices: { ...initial.choices, providers: { ...providers, entries }, draft: provider ? { provider } : {} } }
 }
 
 test('catalog keys select the exact native label and default model without inferring an adapter', () => {
@@ -23,7 +23,8 @@ test('catalog keys select the exact native label and default model without infer
   for (const provider of ['codex', 'codex-exam']) {
     assert.deepEqual(providerDisplay(draft(provider)), { provider, name: provider, model: null })
   }
-  assert.equal(providerDisplay(draft()), undefined)
+  assert.equal(providerDisplay(draft())?.provider, 'codex-example')
+  assert.equal(providerDisplay(initial), undefined)
   assert.deepEqual(providerDisplay({ ...draft('codex-example'), session: { ...initial.session,
     agent: { ...agent, provider: second.provider, model: second.model } } }), second)
 })

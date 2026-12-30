@@ -1,0 +1,47 @@
+// Adapted from OpenAtelier 7875abbc, packages/oa/settings-about/src/client/locales.ts.
+// Copyright (c) 2026 DeepSeek and WolffyCode. MIT, see LICENSE.
+const zh = {
+  'web': '网页版，跟着后台更新',
+  'ownBuild': '自己打的包，不查更新',
+  'checking': '正在检查…',
+  'current': '已是最新',
+  'check': '检查更新',
+  'checkFailed': '没查成',
+  'checkFailed.network': '没查成，连不上网',
+  'checkFailed.settings': '没查成，更新设置读不出来',
+  'checkAgain': '再试',
+  'available': '新版本 {version}',
+  'size': '{size} MB',
+  'download': '下载',
+  'downloading': '正在下载 {version}',
+  'cancel': '取消',
+  'verifying': '正在核对 {version}',
+  'ready': '{version} 下好了',
+  'restart': '重启并安装…',
+  'restarting': '正在重启…',
+  'downloadFailed.integrity': '下载的文件跟发布的不一致，请重新下载。',
+  'downloadFailed': '没下成',
+  'downloadFailed.network': '没下完，网断了',
+  'downloadFailed.space': '没下成，磁盘满了',
+  'downloadFailed.permission': '没下成，写不进磁盘',
+  'downloadFailed.busy': '没下成，文件正被占用',
+  'downloadFailed.free': '要腾出 {size}',
+  'downloadFailed.again': '再试要从头下',
+  'again': '再试一次',
+  'installFailed.signature': '安装包的签名不对，没有装，仍用原来的版本。',
+  'installFailed': '没装上',
+  'installFailed.kept': '还是原来的版本，对话都没丢',
+  'misplaced': '先把软件拖进“应用程序”，才能更新',
+  'reveal': '在访达中显示',
+  'pageOld': '后台已经是 {host}',
+  'pageOld.page': '这个网页还是 {page}',
+  'reload': '刷新',
+  'mark': '有新版本',
+  'question': '重启并安装 {version}？',
+  'question.confirm': '重启并安装',
+  'interrupted.none': '终端和对话都不会停',
+}
+
+export function text(key: keyof typeof zh, values: Record<string, string | number> = {}) {
+  return zh[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]))
+}

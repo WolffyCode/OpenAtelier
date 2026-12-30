@@ -9,10 +9,13 @@ const right = { id: 'example-right', family: 'codex', model: 'model-v2' } as con
 test('provider selection identities are checked in deployment configuration', () => {
   const entries = [left, right]
   assert.deepEqual(parseProviderSelections(entries), entries)
+  const many = [left, { ...right, family: 'claude', model: null }, { id: 'codex', family: 'codex' }]
+  assert.deepEqual(parseProviderSelections(many), many)
+  assert.equal(parseProviderSelections(undefined), undefined)
   for (const invalid of [
-    [left, { ...right, family: 'claude' }], [left, { ...right, id: left.id }],
-    [left, { ...right, id: 'codex' }], [{ ...left, id: 'codex' }], [{ ...left, id: 'mock' }],
-    [{ ...left, family: 'unknown' }], [{ ...left, model: null }], [{ ...left, model: 'm[1m' }],
+    [], [left, { ...right, id: left.id }],
+    [{ ...left, id: 'codex' }], [{ ...left, id: 'mock' }],
+    [{ ...left, family: 'unknown' }], [{ ...left, model: 'bad\n' }],
     [{ ...left, id: 'Example' }], [{ ...left, id: 'constructor' }], [{ ...left, env: {} }],
   ]) {
     assert.throws(() => parseProviderSelections(invalid), BackendError)

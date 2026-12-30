@@ -1,18 +1,22 @@
 /** Browser connection to the current loopback origin. */
 import {
-  BackendError, capabilities, directArguments, methods, parseBootstrap, parseLayoutSnapshot,
+  BackendError, capabilities, decode, directArguments, methods, parseBootstrap,
   parseClientFrame, protocol, restoreError, type Backend, type CapabilityTable, type PluginClient,
   type PluginReply, type PluginRequest, type RemoteError, type ServerFrame,
 } from '@openatelier/contracts-backend'
 import { apiWire } from '@openatelier/contracts-plugin'
 import { heartbeat } from './heartbeat.ts'
+import { openFiles, type Files } from './files.ts'
 import { publicStreams } from './streams.ts'
 import { pluginChannel } from './plugins.ts'
 
 /** A single negotiated connection. Reconnection is an explicit application decision. */
 export interface BackendConnection {
+  readonly build?: string
+  readonly updateApi?: string
   readonly backend: Backend
   readonly plugins: PluginClient
+  readonly files: Files
   readonly ended: AbortSignal
   /** End observation and reject pending calls without cancelling agent execution. */
   close(): void
@@ -22,8 +26,6 @@ type Pending = PromiseWithResolvers<unknown> & { method: string }
 
 const local: Record<string, (value: unknown) => unknown> = {
   [methods.bootstrap]: parseBootstrap,
-  [methods.loadLayout]: parseLayoutSnapshot,
-  [methods.saveLayout]: parseLayoutSnapshot,
 }
 
 function disconnected() {
@@ -92,6 +94,7 @@ function negotiate(socket: WebSocket, table: CapabilityTable): Promise<BackendCo
     if (row.kind === 'duplex') return [row.id, (input: unknown) => channels.connect(row.id, input)]
     return [row.id, (...args: unknown[]) => call(row.id, args)]
   })) as Backend
+  const files = openFiles(backend, disconnected)
 
   function ping() {
     try { send({ type: 'oa:ping' }) } catch { stop() }
@@ -102,7 +105,7 @@ function negotiate(socket: WebSocket, table: CapabilityTable): Promise<BackendCo
       if (parseClientFrame(frame).type !== 'oa:hello') throw new BackendError('oa:error.invalid')
       clearTimeout(timeout)
       probes = heartbeat(ping, () => stop())
-      handshake.resolve({ backend, plugins: plugins.client, ended: lifetime.signal, close: () => stop() })
+      handshake.resolve({ backend, files, plugins: plugins.client, ended: lifetime.signal, close: () => stop() })
       return
     }
     probes.activity()
@@ -152,7 +155,7 @@ function negotiate(socket: WebSocket, table: CapabilityTable): Promise<BackendCo
     if (lifetime.signal.aborted) return
     try {
       if (typeof data !== 'string') throw new BackendError('oa:error.invalid')
-      receive(JSON.parse(data))
+      receive(decode(data) as ServerFrame | PluginReply)
     } catch (error) {
       stop(new BackendError('oa:error.invalid'))
     }
@@ -191,9 +194,19 @@ export async function connectBackend(table: CapabilityTable = capabilities): Pro
   } catch (error) {
     throw new BackendError('oa:error.offline')
   }
-  if (response.status === 401 || response.status === 403) throw new BackendError('oa:error.unauthorized')
+  if (response.status === 401) throw new BackendError('oa:error.unauthorized')
+  if (response.status === 403) throw new BackendError('oa:error.forbidden')
+  if (response.status >= 400 && response.status < 500) throw new BackendError('oa:error.rejected')
   if (response.status !== 204) throw new BackendError('oa:error.unavailable')
-  return negotiate(new WebSocket('ws://' + host + path), table)
+  const build = response.headers.get('X-OpenAtelier-Build')
+  const updateApi = response.headers.get('X-OpenAtelier-Update')
+  const client = await negotiate(new WebSocket('ws://' + host + path), table)
+  return { ...client, ...build && { build }, ...updateApi && { updateApi } }
 }
 
 export { openManagement } from './management.ts'
+
+export { LayoutRecords } from './records.ts'
+export { PreferenceRecords } from './preferences.ts'
+export type { Files } from './files.ts'
+export { LastView } from './last-view.ts'

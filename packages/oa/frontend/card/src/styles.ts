@@ -128,9 +128,13 @@ export const cardStyle = `
   user-select: text;
 }
 
-.card:is([data-oa-face='summary'], [data-oa-face='block'], [data-maximized]) {
+.card:is([data-oa-face='summary'], [data-oa-face='block']) {
   overflow: clip;
   overflow-clip-margin: 8px;
+}
+
+.card[data-maximized] {
+  overflow: clip;
 }
 
 .card::after {
@@ -1276,6 +1280,13 @@ html[data-fullscreen] .windowRow {
   transition: transform 160ms ease, filter 160ms ease;
 }
 
+.gridWithChoices {position:relative; width:100%; max-width:104px; anchor-scope:--grid-label}
+.gridWithChoices .gridName {anchor-name:--grid-label}
+.gridChoices:not([hidden]) {position:absolute; display:flex; align-items:center; justify-content:center;
+  position-anchor:--grid-label; top:anchor(center); left:anchor(right); translate:0 -50%;
+  width:22px; height:20px; padding:0; border:0; border-radius:6px;
+  color:var(--oa-alias-label-secondary); background:none; cursor:pointer}
+.gridChoices:is(:hover,:focus-visible,[aria-expanded=true]) {color:var(--oa-alias-label-primary); background:var(--oa-alias-interactive-bg-hover)}
 .gridName {
   max-width: 100%;
   overflow: hidden;
@@ -1440,8 +1451,7 @@ ${statusColors}
   filter: brightness(.82);
 }
 
-.card[data-oa-status-light='quiet'] .titleTab .title,
-.card[data-oa-status='creating'] .titleTab .title {
+.card[data-oa-status-light='quiet'] .titleTab .title {
   color: var(--oa-alias-label-secondary);
 }
 
@@ -1472,6 +1482,7 @@ ${statusColors}
 .statusFlow[data-oa-status-flow='focused'] { --oa-flow-color: var(--oa-canvas-tone); }
 .statusFlow[data-oa-status-flow='running'] { --oa-flow-round: 4.8s; }
 
+/* Four narrow masks avoid a card-sized layer that can exhaust GPU memory and drop whole cards during resize (0323). */
 .flowPart {
   --at-x: 0px;
   --at-y: 0px;
@@ -1860,11 +1871,6 @@ ${statusColors}
   to { opacity: .45; }
 }
 
-@keyframes skeletonSweep {
-  from { background-position: 100% 0; }
-  to { background-position: -120% 0; }
-}
-
 .skeleton {
   position: absolute;
   inset: 0;
@@ -1896,16 +1902,6 @@ ${statusColors}
 
 .skeleton[data-oa-skeleton='loading'] > i {
   animation: skeletonBreathe 1.6s ease-in-out infinite alternate;
-}
-
-.skeleton[data-oa-skeleton='creating'] > i {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--oa-alias-label-primary) 8%, transparent) 0%,
-    color-mix(in srgb, var(--oa-status-running) 18%, transparent) 45%,
-    color-mix(in srgb, var(--oa-alias-label-primary) 8%, transparent) 70%
-  ) 0 0 / 220% 100%;
-  animation: skeletonSweep 1.6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

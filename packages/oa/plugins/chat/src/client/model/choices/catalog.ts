@@ -10,6 +10,15 @@ export function canSelectProvider(entry: ProviderSnapshotEntry): boolean {
   return entry.enabled && entry.status === 'ready'
 }
 
+/** The backend disables a provider whose options carry a key and says so in its description. */
+export const unsafe = '这家的选项里带着密钥，请挪到环境变量'
+
+export function unavailableReason(entry: ProviderSnapshotEntry): string | undefined {
+  if (canSelectProvider(entry)) return
+  if (entry.description === unsafe) return unsafe
+  return entry.error || (entry.status === 'loading' ? '加载中…' : '用不了')
+}
+
 export function canSelectModel(model: AgentModelDefinition): boolean {
   return model.isSelectable !== false
 }

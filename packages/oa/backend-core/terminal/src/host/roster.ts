@@ -7,6 +7,7 @@ import { Session, type ShellHost } from './session.ts'
 
 const undoMs = 8000
 export type Roster = Extract<TerminalReply, { type: 'roster' }>
+export type Update = Roster | Extract<TerminalReply, { type: 'opened' }>
 
 interface Slot {
   session: Session
@@ -22,12 +23,13 @@ export class Registry {
   private readonly slots = new Map<string, Slot>()
   private readonly host: ShellHost
   private readonly records: Records
-  private readonly changed: (roster: Roster) => void
+  private readonly changed: (update: Update) => void
   private tabs: Set<string> | null = null
+  private openings = Promise.resolve()
   private stopping = false
   private palette!: TerminalPalette
 
-  constructor(host: ShellHost, records: Records, changed: (roster: Roster) => void) {
+  constructor(host: ShellHost, records: Records, changed: (update: Update) => void) {
     this.host = host
     this.records = records
     this.changed = changed
@@ -109,6 +111,12 @@ export class Registry {
         if (slot?.timer && slot.session.info.state !== 'running') return this.finish(id)
         this.changed(this.snapshot())
       })
+      // Report in creation order even when a later shell exits normally before an earlier one settles.
+      const { cwd } = options
+      this.openings = this.openings.then(async () => {
+        await session.ready
+        if (await session.started && !this.stopping) this.changed({ type: 'opened', cwd })
+      }).catch(() => this.records.log('终端启动结果未能送达'))
       this.slots.set(id, { session, saved: this.tabs?.has(id) ?? false, unseen: setTimeout(() => this.abandon(id), undoMs) })
       this.changed(this.snapshot())
     }

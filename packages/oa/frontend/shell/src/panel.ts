@@ -65,7 +65,7 @@ export function panels(root: HTMLElement) {
     document.addEventListener('pointerdown', (event) => {
       const path = event.composedPath()
       if (path.includes(box) || (anchor && path.includes(anchor)) ||
-          path.some(item => item instanceof HTMLElement && item.matches('.oa-menu,dialog'))) return
+          path.some(item => item instanceof HTMLElement && item.matches('.oa-menu,[data-oa-menu],dialog'))) return
       dismiss()
     }, { signal, capture: true })
     window.addEventListener('keydown', (event) => {

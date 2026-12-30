@@ -1,3 +1,4 @@
+import type { CanvasBounds } from './extent.ts'
 import { GRID_SIZE, MIN_SIZE, withTabs, withoutTab, type CardRecord, type TabRecord } from '@openatelier/frontend-card'
 import { baseFor, cameraInExtent, extentOf } from './extent.ts'
 import { fitScaleOf, shownRectOf, storedFieldsOf } from './layout/fit-scale.ts'
@@ -30,10 +31,26 @@ export function geometry(canvas: CanvasRecord, area: AreaSize) {
 export type Geometry = ReturnType<typeof geometry>
 
 /** Compute the new range once on mode changes. Ordinary resizes only project the stored geometry. */
-export function inMode(canvas: CanvasRecord, area: AreaSize) {
-  const { camera, cards, mode } = canvas
-  if ((canvas.extent?.mode ?? 'free') === mode) return canvas
-  if (mode === 'free') return { ...canvas, extent: undefined }
+export function inMode(canvas: CanvasRecord, mode: CanvasRecord['mode'], area: AreaSize): CanvasRecord {
+  return modeChange(canvas, mode, area).canvas
+}
+
+/** What a canvas becomes in another mode, and what a sketch of the change is drawn from. */
+export interface ModeChange {
+  canvas: CanvasRecord
+  /** The window at 100%. */
+  window: WorldRect
+  /** Where cards can be afterwards. A side without a number is open. */
+  bounds: CanvasBounds
+  /** The cards that have to move into the range. */
+  moves: { card: CardRecord; to: WorldRect }[]
+}
+
+export function modeChange(canvas: CanvasRecord, mode: CanvasRecord['mode'], area: AreaSize): ModeChange {
+  const { camera, cards } = canvas
+  const seen = viewportOf({ ...camera, zoom: 1 }, area)
+  if (canvas.mode === mode) return { canvas, window: seen, bounds: {}, moves: [] }
+  if (mode === 'free') return { canvas: { ...canvas, mode, extent: undefined }, window: seen, bounds: {}, moves: [] }
   const box = { x: 0, y: 0, w: area.width, h: area.height }
   const normalized = { ...camera, zoom: 1 }
   const free = cards.filter(card => !card.pinned)
@@ -41,14 +58,19 @@ export function inMode(canvas: CanvasRecord, area: AreaSize) {
   const extent = { mode, base }
   const moves = planFitInto(free.map(card => ({ id: card.id, rect: card })), base)
   let z = nextZ(canvas)
-  return {
-    ...canvas, extent, camera: cameraInExtent(normalized, extentOf(extent, box), box),
+  const range = extentOf(extent, box)
+  const next: CanvasRecord = {
+    ...canvas, mode, extent, camera: cameraInExtent(normalized, range, box),
     cards: cards.map((card) => {
       const move = moves.find(item => item.id === card.id)
       if (!move) return card
       const { x, y, w, h } = move.rect
       return { ...card, x, y, w, h, z: move.isOnTop ? z++ : card.z }
     }),
+  }
+  return {
+    canvas: next, window: seen, bounds: range.bounds,
+    moves: moves.map(({ id, rect }) => ({ card: cards.find(card => card.id === id)!, to: rect })),
   }
 }
 

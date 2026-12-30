@@ -41,20 +41,23 @@ async function attach(terminal: TerminalLink, root: string, fresh: boolean) {
   } finally { view.close() }
 }
 
-export async function start({ root, guard, mode, onOpen, onUpdate, args }: Context) {
-  if (mode === 'resume' && !args.length) await startAttempt(root)
+export async function start({ root, guard, onOpen }: Context) {
+  if (existsSync(join(root, 'counts'))) await startAttempt(root)
   const terminal = await openTerminalLink({
-    root, version: 'counter', guard: guardClient(guard), layout: fakeLayout([id]), palette: solarizedDark,
-    program: { program: join(import.meta.dirname, '../src/host/worker.ts'), args: ['counter'], env: {}, input: null },
+    root, guard: guardClient(guard), layout: fakeLayout([id]), palette: solarizedDark,
+    prepare: () => ({
+      version: 'counter',
+      program: { program: join(import.meta.dirname, '../src/host/worker.ts'), args: ['counter'], env: {}, input: null },
+    }),
     report(error) { throw error },
   })
   link = terminal
+  const isFirst = !terminal.has(id)
   onOpen(async () => {
     const path = join(root, 'fault')
     if (existsSync(path) && readFileSync(path, 'utf8') === 'mute') await new Promise<never>(() => {})
-    return attach(terminal, root, mode === 'fresh')
+    return attach(terminal, root, isFirst)
   })
-  onUpdate(async () => ({ stop: [] }))
 }
 
 export async function stop() { link?.dispose() }

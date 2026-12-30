@@ -33,9 +33,11 @@ function followFocus(element: HTMLElement, commands: TerminalCommands['commands'
   const leave = (event: FocusEvent) => { if (!isInside(event)) commands.leave() }
   element.addEventListener('focusin', enter)
   element.addEventListener('focusout', leave)
+  element.addEventListener('pointerdown', commands.point, true)
   return () => {
     element.removeEventListener('focusin', enter)
     element.removeEventListener('focusout', leave)
+    element.removeEventListener('pointerdown', commands.point, true)
   }
 }
 
@@ -72,7 +74,7 @@ export function mountTerminal({ root, model, ui }: TerminalViewOptions): Compone
   return {
     onShow: () => viewport.onShow(),
     onHide: () => viewport.onHide(),
-    onZoom: zoom => viewport.onZoom(zoom),
+    onZoom: (zoom, reason) => viewport.onZoom(zoom, reason),
     onDragStart: () => viewport.onDragStart(),
     onDragEnd: () => viewport.onDragEnd(),
     focus: () => viewport.focus(),

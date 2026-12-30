@@ -5,7 +5,7 @@ export type Unavailable =
   | { kind: 'no-plugin' | 'needs-plugin' | 'plugin-disabled'; label: string }
   | { kind: 'broken-state' | 'missing' }
   | { kind: 'not-supported-yet'; reason: string }
-  | { kind: 'failed' }
+  | { kind: 'failed' | 'offline' }
 
 export function explanation(reason: Unavailable, label: string) {
   switch (reason.kind) {
@@ -21,6 +21,8 @@ export function explanation(reason: Unavailable, label: string) {
       return { glyph:'general/search', title:label+'找不到了', detail:'可能在别的设备上删了，或者后台重装过' }
     case 'not-supported-yet':
       return { glyph:'general/hide', title:'这一版还画不了这种内容', detail:reason.reason }
+    case 'offline':
+      return { glyph:'oi/database/disconnect', title:'连接断了', detail:'连上以后会自己接着用' }
     case 'failed':
       return { glyph:'status/warning', title:'没建成，请重试', detail:'这一步没成，可以再试一次' }
   }

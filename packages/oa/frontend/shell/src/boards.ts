@@ -1,7 +1,8 @@
 import {
   element as el, icon, menu, PROJECT_COLOR_NAMES, projectColorOf, projectColorVar, toast,
 } from '@openatelier/frontend-ui-base'
-import type { TabRecord } from '@openatelier/contracts-backend'
+import type { TabRecord } from '@openatelier/frontend-canvas'
+import { withMode } from './design.ts'
 import { active, freshBoard, removeBoard, restoreBoard, updateBoard, type Board, type Layout } from './layout.ts'
 import { button, square, type Panels, placeInward } from './panel.ts'
 
@@ -42,8 +43,8 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
   }
   function create(board = freshBoard(get().boards)) {
     const data = get()
-    const canvas = { ...board.canvas, mode: data.defaults?.mode ?? board.canvas.mode }
-    finish({ ...data, selected: canvas.id, boards: [...data.boards, { ...board, canvas }] })
+    const made = withMode(board, data, data.defaultMode ?? board.canvas.mode)
+    finish({ ...data, selected: made.canvas.id, boards: [...data.boards, made] })
   }
   function edit(item?: Board) {
     const board = item ?? freshBoard(get().boards)
@@ -67,7 +68,9 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
       if (!name) return
       if (!item) return create({ ...board, canvas: { ...canvas, color, name } })
       panels.close()
-      set(updateBoard(get(), canvas.id, b => ({ ...b, canvas: { ...b.canvas, color, name } })))
+      // Another window may have changed the other one meanwhile.
+      const edited = { ...(name !== canvas.name && { name }), ...(color !== canvas.color && { color }) }
+      set(updateBoard(get(), canvas.id, b => ({ ...b, canvas: { ...b.canvas, ...edited } })))
     }
     function show(hue: string) {
       header.replaceChildren(square(hue, 22), item ? '改画布' : '新建画布')
@@ -139,12 +142,16 @@ export function boardPicker({ get, set, tone, panels, selector, mark, shortcut, 
     }
     function move(from: number, to: number) {
       if (trash || from === to || to < 0 || to >= choices.length) return
+      // Another window may have changed the canvases since the list opened. Move by identity, not by place in the list.
       const boards = get().boards.slice()
-      const [moving] = boards.splice(from, 1)
-      if (!moving) return
-      boards.splice(to, 0, moving)
+      const placeOf = (board: Board) => boards.findIndex(item => item.canvas.id === board.canvas.id)
+      const start = placeOf(choices[from]!)
+      const end = placeOf(choices[to]!)
+      if (start < 0 || end < 0) return list()
+      const [moving] = boards.splice(start, 1)
+      boards.splice(end, 0, moving!)
       set({ ...get(), boards })
-      list(false, moving.canvas.id)
+      list(false, moving!.canvas.id)
     }
     function choose(board: Board) {
       if (trash) return finish(restoreBoard(get(), board.canvas.id))

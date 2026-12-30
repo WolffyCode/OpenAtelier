@@ -1,7 +1,7 @@
 /** The gateway has already checked the loopback Host, Origin and HTTP method. */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { fonts } from './assets.ts'
+import { chunks, fonts } from './assets.ts'
 
 const document = `<!doctype html>
 <html lang="zh-CN">
@@ -15,14 +15,18 @@ const document = `<!doctype html>
 </html>`
 
 /** @returns An exact route table loaded before any private process starts. */
-export function staticFiles() {
+export function staticFiles(build?: string) {
+  const html = build ? document.replace('<head>', '<head><meta name="oa-build" content="' + build + '">') : document
   const routes = new Map<string, { type: string; body: Buffer }>()
-  routes.set('/', { type: 'text/html; charset=utf-8', body: Buffer.from(document) })
+  routes.set('/', { type: 'text/html; charset=utf-8', body: Buffer.from(html) })
   function add(path: string, type: string) {
     const body = readFileSync(new URL('../lib/public' + path, import.meta.url))
     routes.set(path, { type, body })
   }
   add('/chat.js', 'text/javascript; charset=utf-8')
+  for (const name of readdirSync(new URL('../lib/public/' + chunks, import.meta.url))) {
+    add('/' + chunks + name, 'text/javascript; charset=utf-8')
+  }
   for (const name of fonts) add('/fonts/' + name, name.endsWith('.woff2') ? 'font/woff2' : 'text/plain; charset=utf-8')
 
   return (req: IncomingMessage, res: ServerResponse, hostGrant?: string) => {
@@ -41,7 +45,7 @@ export function staticFiles() {
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
     const body = hostGrant && path === '/'
-      ? Buffer.from(document.replace('<head>', '<head><meta name="oa-host" content="' + hostGrant + '">'))
+      ? Buffer.from(html.replace('<head>', '<head><meta name="oa-host" content="' + hostGrant + '">'))
       : entry.body
     res.writeHead(200, { 'Content-Type': entry.type, 'Content-Length': body.length })
     res.end(req.method === 'HEAD' ? undefined : body)

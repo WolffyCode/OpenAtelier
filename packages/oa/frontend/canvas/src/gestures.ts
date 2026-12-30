@@ -404,6 +404,11 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const isChordHeld = event.shiftKey && (event.metaKey || event.ctrlKey)
     if (drag?.pan && !isChordHeld) endPan()
   },{ signal })
+  /** Let go of a card that was closed in another window. */
+  function release() {
+    const held = drag?.card?.id
+    if (held && !cardAt(current(),held)) cancel()
+  }
   /** Something else moved or zoomed the camera during a drag. The hand keeps what it holds and goes on from there. */
   function regrip() {
     const active = drag
@@ -446,5 +451,5 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       if (card) commit(patchCard(current(),id,{ maximized:!card.maximized }))
     }
   },{ signal })
-  return { cancel, regrip, isPanning: () => !!drag?.pan }
+  return { cancel, release, regrip, isPanning: () => !!drag?.pan }
 }

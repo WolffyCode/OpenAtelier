@@ -1,8 +1,9 @@
-import { visibleCommand } from '../../src/client/views/requests/index.ts'
+import { visibleCommand } from '../../src/client/views/requests/approval.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { submits } from '../../src/client/views/composer/index.ts'
-import { currentActivity, describeTool } from '../../src/client/views/thread/transcript.ts'
+import { describeTool } from '../../src/client/views/thread/details/tool.ts'
+import { currentActivity } from '../../src/client/views/thread/transcript.ts'
 import { createChatModel } from '../../src/client/model/index.ts'
 
 test('Enter is a submit gesture only outside IME composition and key repeat', () => {
@@ -21,7 +22,7 @@ test('tool status comes from the native item without exposing file content or un
   assert.deepEqual(describeTool({ ...base, status: 'running', detail }), { label: '读取 · 执行中', text: 'a.ts' })
   assert.deepEqual(describeTool({ ...base, status: 'failed', detail: {
     type: 'unknown', input: 'unrelated', output: 'unrelated',
-  } }), { label: 'Read', text: '失败' })
+  } }), { label: 'Read · 失败', text: '' })
 })
 
 test('connection loss, approvals and stopping take precedence over a running indicator', () => {

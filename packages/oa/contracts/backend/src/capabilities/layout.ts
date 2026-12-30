@@ -1,4 +1,5 @@
 export const layout = {
-  loadLayout: { id: 'oa:layout.load', kind: 'own' },
-  saveLayout: { id: 'oa:layout.save', kind: 'own' },
+  readLayout: { id: 'oa:layout.read', kind: 'feed' },
+  editLayout: { id: 'oa:layout.edit', kind: 'own' },
+  lastView: { id: 'oa:layout.last-view', kind: 'own' },
 } as const

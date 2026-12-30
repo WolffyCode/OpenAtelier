@@ -4,7 +4,7 @@ import { chmodSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { readLines } from './lines.ts'
-import { failure, GuardError } from './errors.ts'
+import { GuardError, problem } from './errors.ts'
 
 const socketPathBytes = 103
 
@@ -35,7 +35,7 @@ export function serve<T>(socket: Socket, handle: (request: T) => Promise<unknown
       const value = await handle(request.body)
       if (!socket.destroyed) socket.write(JSON.stringify({ id, value }) + '\n')
     } catch (error) {
-      if (!socket.destroyed) socket.write(JSON.stringify({ id, error: failure(error) }) + '\n')
+      if (!socket.destroyed) socket.write(JSON.stringify({ id, ...problem(error) }) + '\n')
     }
   })
 }
@@ -56,11 +56,11 @@ export class Channel {
 
   private reply(line: string) {
     try {
-      const { id, error, value } = JSON.parse(line)
+      const { id, error, code, value } = JSON.parse(line)
       const result = this.pending.get(id)
       if (!result) throw new GuardError('无法匹配请求编号')
       this.pending.delete(id)
-      if (error) result.reject(new GuardError(error))
+      if (error) result.reject(new GuardError(error, code))
       else result.resolve(value)
     } catch (error) {
       this.rejectAll(error)

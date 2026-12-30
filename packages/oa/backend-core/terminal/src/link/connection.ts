@@ -2,8 +2,8 @@ import { connect, type Socket } from 'node:net'
 import { readLines } from '@openatelier/backend-core-guard'
 import type { TerminalEndpoint } from '../host/records.ts'
 import type { TerminalDown, TerminalInfo, TerminalPalette, TerminalUp } from '@openatelier/contracts-backend'
-import { terminalProtocol, type TerminalCommand, type TerminalReply } from '../protocol.ts'
-import type { Roster } from '../host/roster.ts'
+import type { TerminalCommand, TerminalReply } from '../protocol.ts'
+import type { Update } from '../host/roster.ts'
 
 type Result = TerminalInfo | undefined
 interface View {
@@ -15,7 +15,7 @@ export class Connection {
   private readonly socket: Socket
   private readonly pending = new Map<number, PromiseWithResolvers<Result>>()
   private readonly views = new Map<number, View>()
-  private readonly onRoster: (roster: Roster) => void
+  private readonly onUpdate: (update: Update) => void
   private readonly report: (error: unknown) => void
   private sequence = 0
   readonly ready: Promise<void>
@@ -23,9 +23,9 @@ export class Connection {
 
   constructor(
     endpoint: TerminalEndpoint, tabs: string[] | null, palette: TerminalPalette,
-    onRoster: (roster: Roster) => void, report: (error: unknown) => void,
+    onUpdate: (update: Update) => void, report: (error: unknown) => void,
   ) {
-    this.onRoster = onRoster
+    this.onUpdate = onUpdate
     this.report = report
     this.socket = connect(endpoint.path)
     readLines(this.socket, (line) => {
@@ -43,13 +43,14 @@ export class Connection {
       this.views.clear()
       resolve()
     }))
-    this.ready = this.send(++this.sequence, { type: 'hello', token: endpoint.token, protocol: terminalProtocol, tabs, palette })
+    this.ready = this.send(++this.sequence, { type: 'hello', token: endpoint.token, protocol: endpoint.protocol, tabs, palette })
       .then(() => undefined)
   }
 
   private receive(reply: TerminalReply) {
     switch (reply.type) {
-      case 'roster': return this.onRoster(reply)
+      case 'opened':
+      case 'roster': return this.onUpdate(reply)
       case 'frame': {
         const view = this.views.get(reply.stream)
         if (!view) return

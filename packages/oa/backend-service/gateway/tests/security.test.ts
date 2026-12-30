@@ -7,7 +7,7 @@ import { WebSocket } from 'ws'
 import { apiWire } from '@openatelier/contracts-plugin'
 import { methods, protocol } from '@openatelier/contracts-backend'
 import { startGateway } from '../src/index.ts'
-import { a, endpoint, fake, first, observation, setup, update } from './fixture.ts'
+import { a, endpoint, fake, first, observation, setup, update, noFiles } from './fixture.ts'
 
 function post(url: string, headers: Record<string, string>) {
   return new Promise<number | undefined>((resolve, reject) => {
@@ -26,7 +26,7 @@ const foreign = 'http://127.0.0.1:1'
 
 test('Host and Origin precede a single atomic exchange, with no credential in the request URL', async (t) => {
   const { backend } = fake()
-  const gateway = await startGateway({ backend, serve: (_, res) => res.writeHead(200).end() })
+  const gateway = await startGateway({ backend: () => backend, files: noFiles, serve: (_, res) => res.writeHead(200).end() })
   t.after(() => gateway.close())
   const url = new URL(gateway.issueLaunchUrl())
   assert.equal(url.search, '')
@@ -60,7 +60,7 @@ test('WebSocket requires the exact origin, authority, path and a session from th
   const origin = f.gateway.origin
   const cookie = f.cookie()
   const path = endpoint(f.gateway)
-  const other = await startGateway({ backend: fake().backend })
+  const other = await startGateway({ backend: () => fake().backend, files: noFiles })
   t.after(() => other.close())
   for (const [url, headers] of [
     [path, { cookie }], [path, { origin }], [path, { origin: foreign, cookie }], [path, { origin: 'null', cookie }],

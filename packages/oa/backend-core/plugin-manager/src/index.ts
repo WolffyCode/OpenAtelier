@@ -14,15 +14,17 @@ type Launch = (options: {
 }) => Promise<PluginProcess>
 type Change = { id: string | null; digest?: string; grants?: string[]; slot?: string; priority?: number }
 const unavailable = () => new BackendError('oa:error.unavailable')
+const alwaysOn = '软件自带的插件一直开着，不能停用或卸载。想换掉它的界面，可以启用一个能替换它的用户插件'
 
 function requireAccess(allowed: unknown): asserts allowed {
   if (!allowed) throw new BackendError('oa:error.forbidden')
 }
 
-function user(receipt: Receipt): User {
+function user(receipt: Receipt, publishedAt?: string): User {
   const { manifest, digest } = installed(receipt)
   const { priority, grants, failure } = receipt
   const record: PluginRecord = { kind: 'user', manifest, digest, priority, grants, enabled: false, state: 'disabled' }
+  if (publishedAt) record.publishedAt = publishedAt
   if (failure) {
     record.error = failure
     record.state = failure === 'startup' ? 'failed' : 'stopped'
@@ -113,9 +115,9 @@ export function createPluginManager(root: string, official: PluginManifest[], la
   function catalog(available = false): PluginCatalog {
     const plugins = records()
     if (available) {
-      for (const { manifest, digest } of store.candidates(new Set(users.keys()))) {
+      for (const { manifest, digest, publishedAt } of store.candidates(new Set(users.keys()))) {
         const error = missingCapability(manifest, core.apis)
-        plugins.push({ kind: 'user', manifest, digest, enabled: false, state: 'available', priority: 0, ...(error && { error }) })
+        plugins.push({ kind: 'user', manifest, digest, publishedAt, enabled: false, state: 'available', priority: 0, ...(error && { error }) })
       }
     }
     return structuredClone(parseCatalog({
@@ -139,8 +141,8 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     return { ...snapshot, plugins, apis, ...(settingsIssue && { settingsIssue }) }
   }
 
-  function write(receipts: Receipt[], choices = preferences, disabled = fixed.filter(p => !p.enabled).map(p => p.manifest.id)) {
-    const registry: Registry = { format: 'oa:plugins.1', revision: revision + 1, entries: receipts, preferences: choices, disabled }
+  function write(receipts: Receipt[], choices = preferences) {
+    const registry: Registry = { format: 'oa:plugins.1', revision: revision + 1, entries: receipts, preferences: choices }
     store.save(registry)
     revision++
     preferences = choices
@@ -191,7 +193,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     const stops: Promise<void>[] = []
     for (const [current, receipt] of next) {
       const id = current.record.manifest.id
-      users.set(id, user(receipt))
+      users.set(id, user(receipt, current.record.publishedAt))
       stops.push(...releaseOwned(current.record))
       if (current.process) stops.push(current.process.close())
     }
@@ -204,7 +206,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     const { manifest } = current.record
     checkDependencies(manifest, manifests(), core.apis)
     const receipt = { ...current.receipt, enabled: true, failure: undefined }
-    const live = user(receipt)
+    const live = user(receipt, current.record.publishedAt)
     const source = receipt.files.backend
     let failed = false
     if (source !== null) {
@@ -243,15 +245,16 @@ export function createPluginManager(root: string, official: PluginManifest[], la
       const state = store.load()
       revision = state.revision
       preferences = state.preferences
-      for (const entry of fixed) {
-        if (entry.kind === 'official' && state.disabled.includes(entry.manifest.id)) {
-          entry.enabled = false
-          entry.state = 'disabled'
-        }
-      }
       for (const receipt of state.entries) {
         const entry = user(receipt)
         const id = entry.record.manifest.id
+        // Only the source of these exact bytes can supply a date after a restart.
+        try {
+          const source = store.candidate(id)
+          if (source.digest === receipt.digest) entry.record.publishedAt = source.publishedAt
+        } catch {
+          // A previously approved installation is independent of its optional local source.
+        }
         if (users.has(id)) throw new BackendError('oa:error.invalid')
         users.set(id, entry)
       }
@@ -298,7 +301,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     const grants = input.grants ?? []
     const priority = Math.min(10_000, 1 + Math.max(0, ...Array.from(users.values(), p => p.record.priority)))
     const receipt = { files: source.files, digest: source.digest, grants, priority, enabled: false }
-    const entry = user(receipt)
+    const entry = user(receipt, source.publishedAt)
     checkDependencies(source.manifest, manifests(), core.apis)
     write([...entries(), receipt])
     users.set(id, entry)
@@ -325,23 +328,7 @@ export function createPluginManager(root: string, official: PluginManifest[], la
         return { revision }
       }
       requireAccess(id)
-      const builtin = fixed.find(entry => entry.manifest.id === id)
-      if (builtin) {
-        requireAccess(builtin.kind === 'official' && (action === apiIds.enable || action === apiIds.disable))
-        const enabled = action === apiIds.enable
-        if (enabled !== builtin.enabled) {
-          if (!enabled && active().some(entry => entry.manifest.requires?.includes(id))) {
-            throw new BackendError('oa:error.conflict', '请先停用依赖此插件的其他插件')
-          }
-          const disabled = fixed.filter(p => p === builtin ? !enabled : !p.enabled).map(p => p.manifest.id)
-          write(entries(), preferences, disabled)
-          builtin.enabled = enabled
-          builtin.state = enabled ? 'active' : 'disabled'
-          if (!enabled) await Promise.all(releaseOwned(builtin))
-          publish()
-        }
-        return { revision }
-      }
+      if (fixed.some(entry => entry.manifest.id === id)) throw new BackendError('oa:error.forbidden', alwaysOn)
       if (action === apiIds.install) install(id, input, bundle)
       else {
         const current = users.get(id)

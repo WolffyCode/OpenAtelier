@@ -1,5 +1,6 @@
 import type { TerminalDown, TerminalInfo, TerminalPalette, TerminalUp } from '@openatelier/contracts-backend'
 
+/** A wire change must keep the immediately preceding protocol usable by existing sessions. */
 export const terminalProtocol = 1
 
 export interface TerminalCreate {
@@ -35,5 +36,7 @@ export type TerminalReply =
   | { type: 'error'; seq: number; message: string }
   // Hidden IDs are waiting out the eight-second undo period and are excluded from items.
   | { type: 'roster'; items: TerminalInfo[]; hidden: string[] }
+  // Once per new shell, independently of the create reply and any subsequent changes of directory.
+  | { type: 'opened'; cwd: string }
   | { type: 'frame'; stream: number; message: TerminalDown }
   | { type: 'end'; stream: number; error?: string }

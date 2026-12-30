@@ -3,7 +3,9 @@ packages:
   - contracts/backend
   - paseo-service/runtime
   - backend-core/configuration
+  - backend-core/records
   - backend-core/layout
+  - backend-core/preferences
   - backend-core/paseo-bridge
   - backend-core/plugin-manager
   - backend-service/plugin-runtime
@@ -11,6 +13,7 @@ packages:
   - frontend/backend-client
   - frontend/browser-test
   - frontend/ui-base
+  - frontend/ui-react
   - frontend/card
   - frontend/canvas
   - frontend/plugin-kernel
@@ -19,6 +22,8 @@ packages:
   - backend-core/guard
   - backend-core/terminal
   - plugins/terminal
+  - plugins/settings
+  - plugins/manager
   - ../../openatelier/apps/web
   - ../../openatelier/apps/cli
 

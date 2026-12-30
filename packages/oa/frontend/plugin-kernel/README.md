@@ -67,11 +67,19 @@ oa plugins enable --id oa:user.notes
 
 返回的对象还可以实现 `onShow()` 和 `onHide()`。换到别的页签、卡片移出视野或缩成色块时，显示中的界面会收到一次 `onHide()`。隐藏不是卸载；清理工作放在 `dispose()` 中。
 
-`onZoom(zoom)` 告诉界面画布现在把它画成几倍，1 是原大。每次 `onShow()` 之前先收到一次，显示期间倍数变了再收到，每帧最多一次；隐藏时不会收到。放大到整个窗口的卡片是 1 倍。
+`onZoom(zoom, reason?)` 告诉界面画布现在把它画成几倍，1 是原大。每次 `onShow()` 之前先收到一次，隐藏时不会收到。连续缩放画布时，每帧最多通知一次，只给这一帧最后的倍数，`reason` 为 `undefined`。
+
+放大或还原正在显示的卡片时，界面在动画开始前立即收到最终倍数，`reason` 为 `'resize'`。放大到整个窗口时是 1，还原时是卡片原处的显示倍数。界面可以直接按这个倍数重画，无需等待滚轮停下。只关心倍数的界面仍可只接收第一个参数。
 
 ## 模型和命令
 
-`context.model(id, factory)` 注册模型池。自定义页签用页签标识加 `.model` 声明模型扩展点。模型池实现 `reconcile(tabs)`、`model(tab)` 和 `dispose()`，用 `exposed` 列出界面能调用的方法或命令组，例如 `['getSnapshot', 'subscribe', 'commands']`。界面卸载后，保留下来的方法和嵌套命令都不能再用。替换界面不替换模型。
+用 `context.model(id, ({ api, connection, events }) => pool)` 注册模型池。官方插件和用户插件都用 `api` 调用清单中获准的接口。对话卡读取工作区、读取对话和写入对话分别需要 `oa:app.read`、`oa:agents.read`、`oa:agents.write`。
+
+`connection.online` 表示页面已通过连接检查。`connection.subscribe((online, failure) => …)` 监听变化，返回取消监听的函数。已有连接结果时立即通知，断开后可用 `failure` 判断原因。`connection.reconnect()` 请求页面马上重连。停用插件会撤销监听和订阅。
+
+`events.close(ids)`、`events.patch(ids, fields)`、`events.status(ids, title, status)` 只接受本模型所属类型的已打开页签编号集合。混入别的页签会拒绝整次操作，不能用补丁更换编号、类型或主机。
+
+自定义页签用页签标识加 `.model` 声明模型扩展点。模型池实现 `reconcile(tabs)`、`model(tab)` 和 `dispose()`，用 `exposed` 列出界面能调用的方法或命令组，例如 `['getSnapshot', 'subscribe', 'commands']`。界面卸载后，保留下来的方法和嵌套命令都不能再用。替换界面不替换模型。
 
 可选的 `unfinished(tab)` 返回尚未完成的事项，每项一句话，没有则返回空数组。用户关闭页签、卡片或删除画布时，宿主向模型池收集这些事项，只确认一次。卡片在视野外也会询问。
 
@@ -93,6 +101,12 @@ oa plugins enable --id oa:user.notes
 
 - `oa:canvas.tiles` 的 `tab` 项可在宫格中打开自己的页签，标识须以插件自己的命名空间开头。直接用同一个标识注册视图，或声明同名的视图扩展点。未启用时保留页签记录。
 - `oa:canvas.menu`、`oa:card.menu`、`oa:tab.menu` 使用 `menu` 项。`oa:app.bars` 使用 `bar` 或 `button` 项。`oa:app.dialog` 使用 `panel` 项，由插件自己的操作引用。
-- `oa:app.settings` 使用 `settings` 页面。`oa:app.search` 使用 `search` 项。`oa:app.commands` 使用 `command` 项。`oa:app.shortcuts` 的 `shortcut` 应给出形如 `Primary+Shift+KeyY` 的物理按键。冲突时保留已有快捷键。
+- `oa:app.settings` 使用 `settings` 页面，出现在设置左栏的“组件”里。清单里可写：
+  - `label`：页面的名字，不写就用插件的名字。`order`：同组里的次序，小的在前。
+  - `rows`：`[{ anchor, words }]`，页里的一行和找它的词。页面给那一行加上 `data-oa-settings-item="<anchor>"`，用户搜到后会滚到那里并亮一下。
+  - `pages`：`[{ id, label }]`，下一级页面。`isTab` 表示它是上级页面的一面，`isUnlisted` 表示左栏不列它，只从上级页面或搜索进去。
+  - `opensFirstChild`：打开这一页就是打开它的第一个下级页面。
+  - 视图收到 `page`：`current()` 是正显示的下级页面，`onShow` 听它变化，`show(id)` 去设置里任何一页。在下级页面之间切换不会重新挂载视图。
+- `oa:app.search` 使用 `search` 项。`oa:app.commands` 使用 `command` 项。`oa:app.shortcuts` 的 `shortcut` 应给出形如 `Primary+Shift+KeyY` 的物理按键。冲突时保留已有快捷键。
 - `oa:tab.links` 的 `link` 项由来源声明，`context.link(id,options)` 提供目标判断和默认行为。视图调用 `openLinked(point,kind)` 打开自己的目标。
 - 无需运行代码时，可使用 `text`、`action`、`api` 和 `payload` 提供文字、动作和调用结果。使用已授权的 API，不运行从结果取得的脚本。

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chatTile, childLink } from '../../src/client/views/index.ts'
 
-test('only the same agent in the same instance is mergeable, even after a workspace move', () => {
-  const target = { instanceId: 'i', workspaceId: 'w', agentId: 'a' }
-  assert.equal(chatTile.same({ target }, { target: { ...target } }), true)
+test('only the same agent on the same host is mergeable, even after a workspace move', () => {
+  const target = { workspaceId: 'w', agentId: 'a' }
+  const hostId = 'h'
+  assert.equal(chatTile.same({ hostId, target }, { hostId, target: { ...target } }), true)
   assert.equal(chatTile.same({}, {}), false)
-  assert.equal(chatTile.same({ target }, { target: { ...target, workspaceId: 'different' } }), true)
-  for (const key of ['agentId', 'instanceId']) {
-    assert.equal(chatTile.same({ target }, { target: { ...target, [key]: 'different' } }), false)
-  }
+  assert.equal(chatTile.same({ hostId, target }, { hostId, target: { ...target, workspaceId: 'different' } }), true)
+  assert.equal(chatTile.same({ hostId, target }, { hostId, target: { ...target, agentId: 'different' } }), false)
+  assert.equal(chatTile.same({ hostId, target }, { hostId: 'different', target }), false)
   assert.equal(childLink.rule, 'pin')
   assert.equal(childLink.accepts({ kind: 'oa:grid' }), false)
   assert.equal(childLink.accepts(chatTile), true)

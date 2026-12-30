@@ -1,4 +1,4 @@
-import { BackendError } from '@openatelier/contracts-backend'
+import { BackendError, readingPosition } from '@openatelier/contracts-backend'
 import type { ComponentEvents, ComponentView, TabRecord } from '@openatelier/frontend-canvas'
 import { element } from '@openatelier/frontend-ui-base'
 import { ensure, type Entry } from './registration.ts'
@@ -119,6 +119,8 @@ function declared(item: Entry): Mount {
 }
 
 export type ViewServices = {
+  given?: Pick<ViewContext, 'page' | 'settings'>
+  chat?(root: HTMLElement, signal: AbortSignal, dropped: WeakSet<File>): ViewContext['chat']
   context(entry: Entry, signal: AbortSignal): Context
   reconnect(): void
   failure(entry: Entry): void
@@ -144,14 +146,20 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
   }
   const base = services.context(item, signal)
   const model = base.tab && models?.model(base.tab)
+  const dropped = new WeakSet<File>()
+  const chat = services.chat?.(host, signal, dropped)
   const context: ViewContext = {
+    ...(chat && { chat }),
+    ...services.given,
     ...base, root: host,
     model: model && models && modelForView(model, models.exposed, signal, fail, item.plugin.record.kind === 'official'),
     closeSelf() { ensure(signal); events?.closeSelf() },
     reconnect() { ensure(signal); services.reconnect() },
-    read(scroll) {
+    read(reading) {
       ensure(signal)
-      if (scroll === undefined || (Number.isFinite(scroll) && scroll >= 0)) events?.update({ scroll })
+      if (reading === undefined) return events?.update({ reading })
+      const { data } = readingPosition.strip().safeParse(reading)
+      if (data) events?.update({ reading: data })
     },
     openLinked(point, kind) {
       ensure(signal)
@@ -193,9 +201,12 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
     focus: () => delegate(() => clean?.focus?.()),
     onShow: () => delegate(() => clean?.onShow?.()),
     onHide: () => delegate(() => clean?.onHide?.()),
-    onZoom: (zoom: number) => delegate(() => clean?.onZoom?.(zoom)),
+    onZoom: (zoom: number, reason?: 'resize') => delegate(() => clean?.onZoom?.(zoom, reason)),
     onDragStart: () => delegate(() => clean?.onDragStart?.()),
     onDragEnd: () => delegate(() => clean?.onDragEnd?.()),
-    drop: (files: File[]) => delegate(() => clean?.drop?.(files)),
+    drop: (files: File[]) => delegate(() => {
+      for (const file of files) dropped.add(file)
+      clean?.drop?.(files)
+    }),
   }
 }

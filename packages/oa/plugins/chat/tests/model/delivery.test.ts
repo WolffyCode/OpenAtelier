@@ -1,5 +1,5 @@
 import { canSend, canStop, type CreateInput } from '../../src/client/model/index.ts'
-import { rows } from './fixtures.ts'
+import { rows, waiting } from './fixtures.ts'
 /** Creation, receipt loss, recovery and cancellation through the injected backend. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -14,7 +14,7 @@ test('two cards create independent agents only on first submit and trim only the
   const b = createChatModel()
   let changes = 0
   const off = a.subscribe(() => changes++)
-  await Promise.all([a.connect(f.backend), b.connect(f.backend)])
+  await Promise.all([a.connect(f.api), b.connect(f.api)])
   assert.deepEqual(f.calls, ['bootstrap', 'bootstrap'])
   a.commands.composer.setText(' \n ')
   await a.commands.composer.send()
@@ -36,13 +36,13 @@ test('two cards create independent agents only on first submit and trim only the
   assert.notEqual(first.clientMessageId, second.clientMessageId)
   assert.equal(new Set([firstId, first.clientMessageId, first.idempotencyKey]).size, 3)
   assert.equal(first.initialPrompt, body.trim())
-  assert.equal(first.provider, 'claude')
-  assert.equal(second.provider, 'codex')
+  assert.equal(first.config!.provider, 'claude')
+  assert.equal(second.config!.provider, 'codex')
   for (const request of [first, second]) {
     assert.equal(request.workspaceId, target.workspaceId)
-    assert.equal(request.cwd, bootstrap.workspace!.cwd)
-    assert.equal(Object.hasOwn(request, 'model'), false)
-    assert.equal(Object.hasOwn(request, 'modeId'), false)
+    assert.equal(request.config?.cwd, bootstrap.workspace!.cwd)
+    assert.equal(Object.hasOwn(request.config!, 'model'), false)
+    assert.equal(Object.hasOwn(request.config!, 'modeId'), false)
   }
   assert.deepEqual(a.getSnapshot().session.target, { ...target, agentId: firstId })
   assert.equal(f.sends.length, 0)
@@ -51,7 +51,7 @@ test('two cards create independent agents only on first submit and trim only the
   assert.equal(a.getSnapshot().choices.draft.provider, 'claude')
   const feed = f.feeds[0]!
   feed.snapshot()
-  feed.event({ type: 'timeline', provider: first.provider!, item: prompt(first.clientMessageId!, body.trim()) }, 1)
+  feed.event({ type: 'timeline', provider: first.config!.provider!, item: prompt(first.clientMessageId!, body.trim()) }, 1)
   feed.event({ type: 'turn_completed', turnId: 'one', provider: 'claude' })
   await flush()
   assert.equal(rows(a.getSnapshot()).length, 1)
@@ -86,7 +86,7 @@ test('creation leaves the draft addressable until acknowledgement and a reload r
     return attempts.length === 1 ? deferred.promise : agent
   } })
   const model = createChatModel({ text: 'first' })
-  await model.connect(f.backend)
+  await model.connect(f.api)
   const creating = model.commands.composer.send()
   const { session, composer } = model.getSnapshot()
   assert.equal(session.target, null)
@@ -94,12 +94,11 @@ test('creation leaves the draft addressable until acknowledgement and a reload r
   assert.equal(attempts[0]!.clientMessageId, composer.draftId + ':initial-message')
   deferred.reject(disconnected)
   await creating
-  assert.equal(model.getSnapshot().composer.text, 'first')
-  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.disconnected')
-  const restored = createChatModel({ draftId: composer.draftId, text: model.getSnapshot().composer.text })
-  await restored.connect(f.backend)
+  assert.deepEqual(waiting(model.getSnapshot()), ['first'])
+  const restored = createChatModel({ draftId: composer.draftId, kept: [...model.getSnapshot().composer.kept] })
+  await restored.connect(f.api)
   assert.equal(attempts.length, 1)
-  await restored.commands.composer.send()
+  await restored.commands.composer.retryInitial()
   assert.deepEqual(attempts, [attempts[0], attempts[0]])
   assert.deepEqual(restored.getSnapshot().session.target, target)
   assert.equal(restored.getSnapshot().composer.text, '')
@@ -113,13 +112,13 @@ test('explicit create retry keeps one intent, changes get fresh identifiers and 
     throw new BackendError('oa:error.rejected')
   } })
   const model = createChatModel()
-  await model.connect(f.backend)
+  await model.connect(f.api)
   model.commands.composer.setText(' retry ')
   await model.commands.composer.send()
-  assert.equal(model.getSnapshot().composer.text, 'retry')
-  assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.rejected')
-  await model.commands.composer.send()
+  assert.deepEqual(waiting(model.getSnapshot()), ['retry'])
+  await model.commands.composer.retryInitial()
   assert.deepEqual(attempts[0], attempts[1])
+  model.commands.composer.restoreUnsent()
   model.commands.composer.setText('changed')
   const writing = model.commands.composer.send()
   model.commands.composer.setText('new')
@@ -142,7 +141,7 @@ test('losing a follow-up receipt preserves later edits and never reconciles or r
   model.commands.composer.setText('next')
   deferred.reject(disconnected)
   await sending
-  assert.equal(state().composer.unsent, 'same')
+  assert.deepEqual(waiting(state()), ['same'])
   assert.equal(state().composer.text, 'next')
   await model.commands.composer.send()
   await model.commands.session.refresh()
@@ -150,10 +149,10 @@ test('losing a follow-up receipt preserves later edits and never reconciles or r
   feed.snapshot()
   feed.live(1, prompt('another'))
   await flush()
-  assert.equal(state().composer.unsent, 'same')
+  assert.deepEqual(waiting(state()), ['same'])
   feed.live(2, prompt(ids[0]!))
   await flush()
-  assert.equal(state().composer.unsent, 'same')
+  assert.deepEqual(waiting(state()), ['same'])
   assert.equal(ids.length, 2)
   assert.notEqual(ids[0], ids[1])
   model.commands.composer.restoreUnsent()
@@ -208,23 +207,20 @@ test('stop is single-flight through the terminal event, including natural comple
   assert.equal(sends.length, 1)
 })
 
-test('unavailable providers, missing agents, mismatched instances and agents block writes', async () => {
+test('unavailable providers, missing and mismatched agents block writes', async () => {
   const model = createChatModel({ target })
   const f = fixture()
-  for (const wrong of [{ instanceId: 'other' }]) {
-    await model.connect({ ...f.backend, [methods.bootstrap]: async () => ({ ...bootstrap, ...wrong }) })
-    assert.equal(model.getSnapshot().session.error?.code, 'oa:error.forbidden')
-  }
-  assert.equal(f.calls.length, 0)
   for (const wrong of [null, { ...agent, id: 'other' }]) {
-    await model.connect({ ...f.backend, [methods.get]: async () => wrong && { agent: wrong, project: null } })
+    Object.assign(f.handlers, { [methods.get]: async () => wrong && { agent: wrong, project: null } })
+    await model.connect(f.api)
     model.commands.composer.setText('saved')
     await model.commands.composer.send()
     assert.ok(model.getSnapshot().session.error)
     assert.equal(model.getSnapshot().composer.text, 'saved')
   }
   const blank = createChatModel()
-  await blank.connect({ ...f.backend, [methods.providers]: async () => ({ ...providers, entries: [] }) })
+  Object.assign(f.handlers, { [methods.providers]: async () => ({ ...providers, entries: [] }) })
+  await blank.connect(f.api)
   blank.commands.composer.setText('unavailable')
   await blank.commands.composer.send()
   assert.equal(f.feeds.length + f.creates.length + f.sends.length, 0)
@@ -245,7 +241,7 @@ test('only the native create reply binds the target and cannot trigger a second 
   const attempts: CreateInput[] = []
   const f = fixture({ [methods.create]: async (input) => { attempts.push(input); return agent } })
   const model = createChatModel({ text: 'first' })
-  await model.connect(f.backend)
+  await model.connect(f.api)
   await model.commands.composer.send()
   assert.equal(attempts[0]?.agentId, undefined)
   assert.deepEqual(model.getSnapshot().session.target, target)
@@ -262,7 +258,7 @@ test('abort while sending cannot turn a late reply into another send or clear a 
   const f = fixture({ [methods.send]: (_id, _text, options) => { messageId = options!.messageId!; return write.promise } })
   const model = createChatModel({ target })
   const life = new AbortController()
-  await model.connect(f.backend, life.signal)
+  await model.connect(f.api, life.signal)
   f.feeds[0]!.snapshot()
   await flush()
   model.commands.composer.setText('first')
@@ -271,7 +267,7 @@ test('abort while sending cannot turn a late reply into another send or clear a 
   assert.equal(model.getSnapshot().composer.error?.code, 'oa:error.disconnected')
   model.commands.composer.setText('draft')
   const other = fixture()
-  await model.connect(other.backend)
+  await model.connect(other.api)
   other.feeds[0]!.snapshot()
   await flush()
   write.resolve({ messageId })
@@ -343,14 +339,14 @@ test('a rejected stop allows a new request after reconnect whether the active tu
   })
   const model = createChatModel({ target })
   const ended = new AbortController()
-  await model.connect(f.backend, ended.signal)
+  await model.connect(f.api, ended.signal)
   f.feeds[0]!.snapshot(active('a'))
   await flush()
   await model.commands.composer.stop()
   ended.abort(disconnected)
   for (const turn of ['a', 'b']) {
     const other = fixture({ [methods.get]: async () => ({ agent: active(turn), project: null }) })
-    await model.connect(other.backend)
+    await model.connect(other.api)
     other.feeds[0]!.snapshot(active(turn))
     await flush()
     await model.commands.composer.stop()
@@ -373,6 +369,15 @@ test('a new turn start without an intervening terminal event releases only the o
   assert.equal(canStop(state()), true)
 })
 
+test('续发默认显式插话，即使开轮事件还没到页面', async (t) => {
+  const { model, state, sends } = await opened()
+  t.after(model.dispose)
+  assert.equal(state().timeline.running, false)
+  model.commands.composer.setText('补充')
+  await model.commands.composer.send()
+  assert.equal(sends[0]?.[2]?.activeTurnBehavior, 'steer')
+})
+
 for (const behavior of ['steer', 'interrupt', 'queue'] as const) {
   test('send preserves the requested active turn behavior ' + behavior, async (t) => {
     const { model, sends } = await opened()
@@ -380,6 +385,24 @@ for (const behavior of ['steer', 'interrupt', 'queue'] as const) {
     model.commands.composer.setText('   当前  消息   ')
     await model.commands.composer.send(behavior)
     assert.deepEqual(sends, [[id, '当前  消息', { messageId: model.getSnapshot().composer.receipt?.messageId,
-      activeTurnBehavior: behavior }]])
+      activeTurnBehavior: behavior, attachments: [] }]])
   })
 }
+
+test('默认工作区没准备好时旧对话按自身身份打开，新对话仍等待默认工作区', async (t) => {
+  const f = fixture({ [methods.bootstrap]: async () => ({ ...bootstrap, status: 'oa:connecting', workspace: null }) })
+  const existing = createChatModel({ target, text: '继续' })
+  const draft = createChatModel({ text: '新建' })
+  t.after(existing.dispose)
+  t.after(draft.dispose)
+  await existing.connect(f.api)
+  await draft.connect(f.api)
+  assert.equal(existing.getSnapshot().session.connection, 'oa:ready')
+  assert.equal(existing.getSnapshot().session.agent?.id, target.agentId)
+  assert.deepEqual(f.calls, ['get', 'watch'])
+  await existing.commands.composer.send()
+  await draft.commands.composer.send()
+  assert.equal(f.sends[0]?.[0], target.agentId)
+  assert.equal(draft.getSnapshot().session.error?.code, 'oa:error.unavailable')
+  assert.equal(f.creates.length, 0)
+})

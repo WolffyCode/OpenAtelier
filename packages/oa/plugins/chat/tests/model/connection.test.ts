@@ -1,5 +1,5 @@
 import { canSend, canStop } from '../../src/client/model/index.ts'
-import { rows } from './fixtures.ts'
+import { rows, waiting } from './fixtures.ts'
 /** Connection attempts before a backend is available belong to the web entry. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -28,7 +28,7 @@ test('a failed first handshake publishes the original offline snapshot without r
   await model.commands.session.refresh()
   assert.equal(model.getSnapshot(), failed)
   const f = fixture()
-  await model.connect(f.backend)
+  await model.connect(f.api)
   assert.equal(model.getSnapshot().session.connection, 'oa:ready')
   assert.equal(model.getSnapshot().session.error, null)
   assert.equal(model.getSnapshot().composer.text, 'keep draft')
@@ -54,7 +54,7 @@ test('a late connection failure cannot override an attached backend during boots
   const model = createChatModel()
   const wait = Promise.withResolvers<Bootstrap>()
   const f = fixture({ [methods.bootstrap]: () => wait.promise })
-  const connecting = model.connect(f.backend)
+  const connecting = model.connect(f.api)
   const initial = model.getSnapshot()
   model.reportConnectionFailure(expired)
   assert.equal(model.getSnapshot(), initial)
@@ -81,7 +81,7 @@ test('an expired reconnect replaces offline on the same card and preserves both 
   const old = new AbortController()
   const model = createChatModel({ target })
   const state = model.getSnapshot
-  await model.connect(f.backend, old.signal)
+  await model.connect(f.api, old.signal)
   const feed = f.feeds[0]!
   feed.snapshot()
   feed.live(1, prompt('earlier'))
@@ -91,14 +91,14 @@ test('an expired reconnect replaces offline on the same card and preserves both 
   model.commands.composer.setText('keep')
   old.abort(disconnected)
   const lost = state()
-  assert.equal(lost.composer.unsent, 'submitted')
+  assert.deepEqual(waiting(lost), ['submitted'])
   assert.deepEqual(lost.composer.error, disconnected)
   for (let i = 0; i < 2; i++) {
     model.reportConnectionFailure(expired)
     await model.commands.session.refresh()
     assert.equal(state().session.connection, 'oa:offline')
     assert.deepEqual(state().session.error, expired)
-    assert.equal(state().composer.unsent, lost.composer.unsent)
+    assert.deepEqual(waiting(state()), ['submitted'])
     assert.equal(rows(state()), rows(lost))
     assert.equal(state().composer.text, 'keep')
     assert.deepEqual(state().session.target, target)
@@ -107,11 +107,11 @@ test('an expired reconnect replaces offline on the same card and preserves both 
   await pending
   assert.equal(state().session.error?.code, expired.code)
   const fresh = fixture()
-  await model.connect(fresh.backend, new AbortController().signal)
+  await model.connect(fresh.api, new AbortController().signal)
   model.reportConnectionFailure(expired)
   assert.equal(state().session.connection, 'oa:ready')
   assert.equal(state().session.error, null)
-  assert.equal(state().composer.unsent, lost.composer.unsent)
+  assert.deepEqual(waiting(state()), ['submitted'])
   await model.commands.composer.send()
   assert.equal(fresh.sends.length, 1)
   assert.equal(fresh.sends[0]?.[1], 'keep')
@@ -122,7 +122,7 @@ test('an expired reconnect replaces offline on the same card and preserves both 
 test('after abort a current handshake failure replaces generic offline with the original transport details', async () => {
   const model = createChatModel()
   const life = new AbortController()
-  await model.connect(fixture().backend, life.signal)
+  await model.connect(fixture().api, life.signal)
   life.abort(disconnected)
   assert.deepEqual(model.getSnapshot().session.error, disconnected)
   model.reportConnectionFailure(expired)
@@ -137,7 +137,7 @@ test('one channel reason reaches the connection, in-flight send and pending appr
   const life = new AbortController()
   const model = createChatModel({ target, text: 'one' })
   t.after(model.dispose)
-  await model.connect(f.backend, life.signal)
+  await model.connect(f.api, life.signal)
   const feed = f.feeds[0]!
   feed.snapshot()
   feed.event({ type: 'permission_requested', provider: 'codex', request: { id: 'ask', kind: 'plan', name: 'Plan', provider: 'codex' } })
@@ -160,4 +160,50 @@ test('one channel reason reaches the connection, in-flight send and pending appr
   await Promise.all([sending, submitting])
   assert.equal(model.getSnapshot().composer, composer)
   assert.equal(model.getSnapshot().requests, requests)
+})
+
+test('重订阅不等发送回执，发送和批准只按各自的回执结算', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const send = Promise.withResolvers<AgentMessageReceipt>()
+  const approve = Promise.withResolvers<PermissionResult>()
+  const f = fixture({ [methods.send]: () => send.promise, [methods.respond]: () => approve.promise })
+  const model = createChatModel({ target, text: '只发一次' })
+  t.after(model.dispose)
+  await model.connect(f.api)
+  const feed = f.feeds[0]!
+  feed.snapshot()
+  feed.live(1, prompt('earlier'))
+  feed.event({ type: 'permission_requested', provider: 'codex', request: { id: 'ask', kind: 'plan', name: 'Plan', provider: 'codex' } })
+  await flush()
+  const failures: unknown[] = []
+  const state = model.getSnapshot
+  model.subscribe(() => {
+    const { composer, requests } = state()
+    if (composer.error || waiting(state()).length || composer.text || requests.failures.ask) failures.push({ composer, requests })
+  })
+  const sending = model.commands.composer.send()
+  const submitting = model.commands.requests.respond('ask', { behavior: 'allow' })
+  feed.next.reject(disconnected)
+  await flush()
+  assert.deepEqual(failures, [])
+  assert.equal(state().composer.sending, true)
+  assert.deepEqual(state().requests.submitting, { ask: true })
+  const decision = { agentId: target.agentId, requestId: 'ask', resolution: { behavior: 'allow' as const } }
+  approve.resolve(decision)
+  await submitting
+  assert.deepEqual(state().requests.result, decision)
+  t.mock.timers.tick(1500)
+  await flush()
+  assert.deepEqual(f.calls, ['bootstrap', 'get', 'watch', 'fetch', 'watch'])
+  assert.deepEqual(f.watches[1], { cursors: { [target.agentId]: { epoch: 'one', seq: 1 } } })
+  assert.equal(feed.releases, 1)
+  f.feeds[1]!.snapshot()
+  send.resolve({ messageId: 'delivered', deliveryStatus: 'queued', guidance: 'wait' })
+  await sending
+  await flush()
+  assert.equal(state().session.connection, 'oa:ready')
+  assert.equal(state().composer.receipt?.messageId, 'delivered')
+  assert.equal(state().composer.sending, false)
+  assert.deepEqual(state().composer.kept, [])
+  assert.deepEqual(failures, [])
 })

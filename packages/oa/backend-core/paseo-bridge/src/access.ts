@@ -20,17 +20,18 @@ export async function untilEnded<T>(signal: AbortSignal, operation: () => Promis
 /** Start warming the service without making the gateway or the layout wait for it. */
 export function connections(runtime: PaseoRuntime, lifetime: AbortSignal) {
   // Keep the original startup failure for the first waiting call, even if no page has connected yet.
-  const start = runtime.connect().then(connection => ({ connection }), error => ({ error }))
-  let opening: typeof start | undefined = start
-  return async function acquire(signal: AbortSignal = lifetime): Promise<PaseoConnection> {
+  let opening: Promise<void> | undefined = runtime.start()
+  void opening.catch(() => { /* The first caller receives the startup error. */ })
+  return async function acquire(owner: AbortSignal, signal: AbortSignal = lifetime): Promise<PaseoConnection> {
     signal.throwIfAborted()
-    if (opening) {
-      const initial = opening
-      const result = await untilEnded(signal, () => initial)
-      opening = undefined
-      if ('error' in result) throw result.error
-      if (!result.connection.ended.aborted) return result.connection
+    const start = opening
+    if (start) {
+      try {
+        await untilEnded(signal, () => start)
+      } finally {
+        if (!signal.aborted) opening = undefined
+      }
     }
-    return runtime.connect(signal)
+    return untilEnded(signal, () => runtime.connect(signal, owner))
   }
 }

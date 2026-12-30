@@ -107,8 +107,9 @@ export class TerminalScreen {
     this.setScale(this.requestedScale)
   }
 
-  setScale(scale: number) {
+  setScale(scale: number, reason?: 'resize') {
     this.requestedScale = scale
+    if (reason === 'resize') return this.applyScale()
     clearTimeout(this.redraw)
     this.redraw = window.setTimeout(() => this.applyScale(), 150)
   }
@@ -183,13 +184,20 @@ export class TerminalScreen {
     return processed
   }
 
-  private async parseOutput(text: string) {
-    // xterm yields between writes, not inside a single write. Keep a large replay interruptible.
+  private parseOutput(text: string) {
+    // Queue the next slice from the parse callback, while xterm's time-sliced writer is still active.
+    // Waiting for a promise between slices drains its queue and starts a new browser timer each time.
     const chunk = 64 * 1024
-    for (let offset = 0; offset < text.length; offset += chunk) {
-      if (this.disposed) return
-      await new Promise<void>(resolve => this.terminal.write(text.slice(offset, offset + chunk), resolve))
-    }
+    return new Promise<void>((resolve, reject) => {
+      let offset = 0
+      const next = () => {
+        if (this.disposed || offset >= text.length) return resolve()
+        const part = text.slice(offset, offset + chunk)
+        offset += part.length
+        try { this.terminal.write(part, next) } catch (error) { reject(error) }
+      }
+      next()
+    })
   }
 
   /** Release the surface without affecting its process. */

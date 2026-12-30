@@ -48,6 +48,7 @@ export class TerminalModel {
     resize: (cols: number, rows: number) => this.resize(cols, rows),
     enter: () => this.setFocused(true),
     leave: () => this.setFocused(false),
+    point: () => this.point(),
     clear: () => this.send({ type: 'clear' }),
     /** Null returns to the default. */
     setFontSize: (size: number | null) => this.setFontSize(size),
@@ -283,6 +284,11 @@ export class TerminalModel {
   private setFocused(isFocused: boolean) {
     this.isFocused = isFocused
     this.send({ type: isFocused ? 'enter' : 'leave' })
+  }
+
+  /** The size follows the last window pointed at. Another one can have taken it while this one kept its focus. */
+  private point() {
+    if (this.isFocused && !this.isOwner) this.send({ type: 'enter' })
   }
 
   /** Always later: a tab closed during a reconcile would be put back by the canvas being drawn. */

@@ -22,6 +22,7 @@ test('a card grows from its place and goes back to it, over cards that do not mo
   await canvas.maximize(true)
   assert.equal(await canvas.animation('b1', 'pause'), 1)
   assert.deepEqual(await canvas.box(B), card)
+  assert.equal(await canvas.page.locator(B).evaluate(node => getComputedStyle(node).overflowClipMargin), '0px')
   assert.deepEqual(await canvas.box(A), other)
   assert.equal(await canvas.count('[data-covered]'), 0)
   await canvas.animation('b1', 'finish')

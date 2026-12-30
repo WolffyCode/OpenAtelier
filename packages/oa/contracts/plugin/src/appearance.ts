@@ -25,7 +25,9 @@ export const PLUGIN_GLYPHS = [
   'general/show', 'general/up', 'general/openInToolWindow', 'oi/general/zoomIn',
   'oi/general/zoomOut', 'general/chevronLeft', 'oi/database/disconnect', 'drag-grip',
   'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down',
-  'lock', 'general/hide', 'nodes/plugin', 'lucide/puzzle',
+  'lock', 'general/hide', 'nodes/plugin', 'lucide/folder', 'lucide/puzzle', 'lucide/info', 'lucide/download', 'lucide/external-link',
+  'lucide/plus', 'lucide/lock', 'lucide/lock-keyhole', 'lucide/file-down', 'lucide/code', 'minimap', 'brand/github',
+  'lucide/arrow-left', 'lucide/search', 'lucide/x', 'lucide/chevron-down', 'lucide/chevron-right', 'lucide/check', 'lucide/triangle-alert',
 ] as const
 export type PluginGlyph = typeof PLUGIN_GLYPHS[number]
 export type PluginIcon = { glyph: PluginGlyph; color: PaletteName }

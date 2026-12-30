@@ -20,7 +20,10 @@ export function browser(t: TestContext) {
     // Node accepts headers that a browser fills in by itself.
     function BrowserSocket(url: string) { return new Socket(url, { headers } as never) }
     async function send(url: string, init: RequestInit) {
-      const response = await request(url, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), ...headers } })
+      // Node's pool can still hold the previous gateway's socket when a test restarts it on the same port.
+      const response = await request(url, {
+        ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), ...headers, connection: 'close' },
+      })
       headers.Cookie = response.headers.get('set-cookie')?.split(';')[0] ?? headers.Cookie
       return response
     }

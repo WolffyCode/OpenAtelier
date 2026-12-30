@@ -9,7 +9,7 @@ import { BackendError, remoteError } from '@openatelier/contracts-backend'
 import { apiWire, apiIds } from '@openatelier/contracts-plugin'
 
 /** Publish discovery only once the owner is listening. Never remove a replaced discovery file. */
-export async function commandSocket(root: string, invoke: (id: string, input: unknown) => Promise<unknown>) {
+export async function commandSocket(root: string, invoke: (owner: AbortSignal, id: string, input: unknown) => Promise<unknown>) {
   const run = join(root, 'run')
   mkdirSync(run, { recursive: true, mode: 0o700 })
   const stat = lstatSync(run)
@@ -24,21 +24,25 @@ export async function commandSocket(root: string, invoke: (id: string, input: un
   const temporary = join(run, randomBytes(16).toString('hex'))
   let published: number | undefined
   let closing = false
-  async function handle(text: string) {
+  async function handle(owner: AbortSignal, text: string) {
     let frame
     try { frame = JSON.parse(text) } catch { throw new BackendError('oa:error.invalid') }
     if (closing || frame?.token !== token) throw new BackendError('oa:error.unauthorized')
     const keys = Object.keys(frame).sort().join(',')
-    if (frame.method === apiWire.list && keys === 'method,token') return invoke(apiIds.list, {})
+    if (frame.method === apiWire.list && keys === 'method,token') return invoke(owner, apiIds.list, {})
     if (frame.method !== apiWire.invoke || keys !== 'id,input,method,token' || typeof frame.id !== 'string') {
       throw new BackendError('oa:error.invalid')
     }
-    return invoke(frame.id, frame.input)
+    return invoke(owner, frame.id, frame.input)
   }
   const server = createServer({ allowHalfOpen: true }, (peer) => {
     if (closing) return peer.destroy()
     peers.add(peer)
-    peer.once('close', () => peers.delete(peer))
+    const command = new AbortController()
+    peer.once('close', () => {
+      command.abort()
+      peers.delete(peer)
+    })
     peer.on('error', () => peer.destroy())
     peer.setTimeout(15_000, () => peer.destroy())
     peer.setEncoding('utf8')
@@ -51,7 +55,7 @@ export async function commandSocket(root: string, invoke: (id: string, input: un
       if (Buffer.byteLength(buffer) > 1024 * 1024) return peer.destroy()
       if (!buffer.includes('\n')) return
       accepted = true
-      void handle(buffer).then((value) => {
+      void handle(command.signal, buffer).finally(() => command.abort()).then((value) => {
         peer.end(JSON.stringify({ ok: true, value }) + '\n')
       }, (error) => {
         peer.end(JSON.stringify({ ok: false, error: remoteError(error) }) + '\n')

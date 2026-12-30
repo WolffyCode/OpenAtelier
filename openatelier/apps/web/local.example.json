@@ -1,6 +1,5 @@
 {
   "workspacePath": "/home/user/project",
-  "executablePath": "/home/user/provider-bin:/usr/local/bin:/usr/bin:/bin",
   "providerSource": "/home/user/private/providers.json",
   "providers": [
     { "id": "example-alpha", "family": "claude", "model": "example-large[1m]" },

@@ -24,7 +24,7 @@ export async function until<T>(read: () => T | Promise<T>, timeout = 5000) {
 export async function linkFixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-link-'))
   writeFileSync(join(root, '.zshrc'), 'unset HISTFILE\nPROMPT="READY> "\nprint -r -- $$ >> children\n')
-  const config = { root, version: 'test', versions: {}, backend: program(root, 'backend') }
+  const config = { root, version: 'test', backend: program(root, 'backend') }
   const { guard } = await launchGuard(config)
   const control = guardClient(guard.path)
   const links = new Set<Awaited<ReturnType<typeof openTerminalLink>>>()
@@ -59,7 +59,8 @@ export async function linkFixture(t: TestContext) {
   let layout = fakeLayout(null)
   async function open(version: string, tabs: string[] | null) {
     layout = fakeLayout(tabs)
-    const link = await openTerminalLink({ root, guard: control, version, program: program(root, version), layout, palette,
+    const link = await openTerminalLink({ root, guard: control, layout, palette,
+      prepare: () => ({ version, program: program(root, version) }),
       report: error => errors.push(error) })
     links.add(link)
     return link

@@ -1,7 +1,12 @@
-import type { TabRecord } from '@openatelier/contracts-backend'
-export type { TabRecord, LinkRule } from '@openatelier/contracts-backend'
+import type { ReadingPosition, TabRecord as SharedTab } from '@openatelier/contracts-backend'
+export type { LinkRule } from '@openatelier/contracts-backend'
 
-/** World position at normal zoom, plus an optional fixed screen position. */
+/** A shared tab with this window's own reading position. */
+export interface TabRecord extends SharedTab {
+  reading?: ReadingPosition | undefined
+}
+
+/** World position at normal zoom, plus an optional fixed screen position. Stacking, the tab read and maximizing are this window's own. */
 export interface CardRecord {
   id: string
   x: number
@@ -71,7 +76,6 @@ export const statuses: ReadonlyMap<string, Status> = new Map<string, Status>([
   ['要你看', { kind: 'calling', rank: 3, light: 'glow', color: attention, dotOnly: true, edge: 'action' }],
   ['回了话', { kind: 'replied', rank: 2, light: 'lit', color: 'var(--oa-unread)', line: 'still', edge: 'info' }],
   ['执行中', { kind: 'running', rank: 1, light: 'flow', color: running, line: 'running' }],
-  ['正在开', { kind: 'creating', rank: 1, light: 'flow', color: running, line: 'running' }],
   ['插件已停用', { kind: 'plugin-disabled', rank: 0, light: 'quiet' }],
   ['打不开', { kind: 'cannot-open', rank: 0, light: 'quiet' }],
   ['不在线', { kind: 'offline', rank: 0, light: 'quiet' }],

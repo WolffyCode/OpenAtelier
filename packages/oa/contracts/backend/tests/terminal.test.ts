@@ -26,12 +26,13 @@ test('declared formats accept each value the implementation sends', () => {
     { type: 'output', sequence: 1, text: '\u2028' },
     { type: 'size', cols: 123, rows: 36, mine: true },
   ]
-  const interrupted: Interrupted = { terminals: [running] }
+  const interrupted: Interrupted = { terminals: [running], conversations: [{ id: 'one', title: null }, { id: 'two', title: '登录页改版' }] }
   validateValue(terminalApis.create.input, create)
   validateValue(terminalApis.create.output, failed)
   validateValue(terminalApis.changes.output, [running, failed])
   for (const frame of frames) validateValue(terminalApis.attach.output, frame)
   validateValue(lifecycleApis.interrupted.output, interrupted)
+  validateValue(lifecycleApis.interrupted.output, { ...interrupted, conversations: null })
 })
 
 test('declared formats reject a missing terminal ID and an unknown frame', () => {

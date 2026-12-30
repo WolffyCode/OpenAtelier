@@ -2,7 +2,8 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  BackendError, PluginFeed, remoteError, restoreError, type PluginLaunch, type PluginProcess, type PluginStream,
+  BackendError, pack, PluginFeed, remoteError, restoreError, unpack,
+  type PluginLaunch, type PluginProcess, type PluginStream,
 } from '@openatelier/contracts-backend'
 import type { Json } from '@openatelier/contracts-plugin'
 
@@ -19,9 +20,9 @@ const maximum = 1024 * 1024
 /** @param options Approved bytes and grant-scoped gateway connection.
  * @returns Only after the module declares every authorized handler and no other handler.
  */
-export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess> {
-  const worker = fileURLToPath(new URL('../lib/worker.js', import.meta.url))
-  const child = spawn(process.execPath, [
+export async function launchPlugin(options: PluginLaunch, programs?: { node: string; worker: string }): Promise<PluginProcess> {
+  const worker = programs?.worker ?? fileURLToPath(new URL('../lib/worker.js', import.meta.url))
+  const child = spawn(programs?.node ?? process.execPath, [
     '--permission', '--no-addons', '--disable-proto=throw', '--disallow-code-generation-from-strings',
     '--max-old-space-size=64', '--experimental-vm-modules', worker,
   ], { cwd: '/', env: {}, stdio: ['pipe', 'pipe', 'ignore'] })
@@ -110,7 +111,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
       try {
         const value = op === 'invoke' ? await options.service.invoke(id, input)
           : await read(op, key, owner, id, input)
-        result = { op: 'result', key, value }
+        result = { op: 'result', key, value: pack(value) }
       } catch (error) {
         result = { op: 'result', key, error: remoteError(error) }
       }
@@ -199,7 +200,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   child.stdout.on('error', () => fail('crash'))
   child.on('error', () => fail('crash'))
   child.once('close', () => { stop('crash'); exited.resolve() })
-  if (!write({ source: options.source })) fail('invalid')
+  if (!write({ source: options.source, unpack: unpack.toString() })) fail('invalid')
   try { await ready.promise } catch (error) { await exited.promise; throw error }
   if (closing) throw new BackendError('oa:error.unavailable')
 

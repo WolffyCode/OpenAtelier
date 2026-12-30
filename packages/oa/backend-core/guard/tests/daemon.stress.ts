@@ -55,7 +55,7 @@ async function transfer(app: App, order: Order) {
   const next = await until(() => history(root).find(row => row.event === stage))
   assert.notEqual(next.pid, app.guard.pid)
   const claims = history(root).filter(row => row.pid === next.pid && row.event === 'after-claim')
-  assert.equal(claims.length, beforeClaim ? 0 : 3)
+  assert.equal(claims.length, beforeClaim ? 0 : 2)
   assert.equal(history(root).filter(row => row.event === 'dropped-handover').length, order === '没说交接' ? 2 : 0)
   const oldLostAt = now()
   checkAlive(retained)
@@ -77,6 +77,8 @@ async function transfer(app: App, order: Order) {
     assert.ok(signal(next, 'SIGKILL'))
     assert.ok(await opening instanceof Error)
     await until(() => history(root).filter(row => row.pid === app.guard.pid && row.event === 'after-settled').length === 2)
+    // The old guard starts its backend only after telling the workers.
+    await until(() => app.client.get('backend'))
   } else {
     release()
     const result = await opening
@@ -113,4 +115,24 @@ test('真实看守与三个进程的八种交接', { concurrency: 8 }, async (t)
   const cases = orders.flatMap(order => Array.from({ length: repeats }, (_, i) =>
     t.test(`${order} ${i + 1}`, { timeout: 85_000 }, async (child) => { await run(child, order) })))
   await Promise.all(cases)
+})
+
+test('提交后还没通知交接结束就杀掉新看守，终端和服务等满六十秒再收尾', { timeout: 85_000 }, async (t) => {
+  const app = await suite(t)
+  const { root } = app.config
+  const shell = app.events().find(row => row.shell)!.shell!
+  const retained = [app.host, app.service, shell]
+  hold(app, 'before-settled')
+  const opening = assert.rejects(app.launch({ ...app.config, version: 'b' }))
+  const next = await until(() => history(root).find(row => row.event === 'before-settled'))
+  await until(() => !alive(app.guard))
+  const events = history(root).filter(row => row.pid === next.pid).map(row => row.event)
+  assert.ok(events.includes('after-commit'))
+  assert.ok(!events.includes('after-settled'))
+  checkAlive([next, ...retained])
+  const lostAt = now()
+  assert.ok(signal(next, 'SIGKILL'))
+  await opening
+  await expires(app, retained, 60_000, lostAt)
+  assert.equal(app.events().filter(row => row.name === 'backend' && row.event === 'start').length, 1)
 })

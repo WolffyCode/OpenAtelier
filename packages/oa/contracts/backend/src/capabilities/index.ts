@@ -19,6 +19,10 @@ export interface DirectCapability {
   method: keyof DaemonClient & string
   max: number
   options?: number
+  /** Call this on the object that the method returns, instead of returning the object. */
+  act?: string
+  /** All that the list in the first argument may name. */
+  only?: readonly string[]
 }
-export type Capability = DirectCapability | { id: string; kind: 'own' | 'feed' | 'duplex' }
+export type Capability = DirectCapability | { id: string; kind: 'own' | 'feed' | 'duplex' | 'watch' }
 export type CapabilityTable = Readonly<Record<string, Capability>>

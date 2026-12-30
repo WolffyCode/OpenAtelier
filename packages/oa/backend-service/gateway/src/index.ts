@@ -1,15 +1,20 @@
 /** Loopback HTTP and authenticated WebSocket entry point. */
 import { randomBytes } from 'node:crypto'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { WebSocketServer } from 'ws'
-import { BackendError, type Backend } from '@openatelier/contracts-backend'
+import { BackendError, lifecycleApis, transfer } from '@openatelier/contracts-backend'
 import type { PluginManifest } from '@openatelier/contracts-plugin'
+import { openLogin } from './login.ts'
+import { openSessions } from './sessions.ts'
 import { managementAccess } from './management.ts'
 import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
 import { pluginService } from './plugins.ts'
-import { Access, type Binding } from './access.ts'
-export type { Binding } from './access.ts'
+import { Access, type Binding, type CoreHandlers } from './access.ts'
+export type { Binding, CoreHandlers } from './access.ts'
+import { fileTransfers, type Files } from './files.ts'
 import { servePeer } from './peer.ts'
+
+export type { Files } from './files.ts'
 
 /** One local listener. Only the launcher receives bearer URLs. */
 export interface Gateway {
@@ -23,41 +28,78 @@ export interface Gateway {
 const host = '127.0.0.1'
 const token = () => randomBytes(32).toString('base64url')
 
+function listen(server: Server, port: number) {
+  return new Promise<void>((resolve, reject) => {
+    function failed(error: Error) {
+      server.off('listening', ready)
+      reject(error)
+    }
+    function ready() {
+      server.off('error', failed)
+      resolve()
+    }
+    server.once('error', failed)
+    server.once('listening', ready)
+    server.listen({ host, port })
+  })
+}
+
+async function bind(server: Server, login: ReturnType<typeof openLogin>, explicit?: number) {
+  if (explicit !== undefined || !login.port) return listen(server, explicit ?? 0)
+  try {
+    await listen(server, login.port)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+    // Open pages may have sent their sessions to the program that has the port now.
+    login.retire(login.port)
+    await listen(server, 0)
+  }
+}
+
 /**
  * @param options - A trusted backend, optional static asset handler and optional loopback port.
  * @returns The listening gateway. Its caller owns the backend separately.
  */
 export async function startGateway(options: {
-  backend: Backend
+  backend(owner: AbortSignal): CoreHandlers
+  files(owner: AbortSignal): Files
   serve?: (req: IncomingMessage, res: ServerResponse, hostGrant?: string) => void
   port?: number
   dataRoot?: string
+  programs?(): Promise<{ node: string; worker: string } | undefined>
+  build?: string
+  /** Asked before listening and again after, because the port is unguarded until then. */
+  resumeLogin?: () => boolean
   official?: PluginManifest[]
   capabilities?: Binding[]
 }): Promise<Gateway> {
-  const access = new Access(options.backend, options.capabilities ?? [])
+  const files = fileTransfers(options.files)
+  const access = new Access(options.backend, options.capabilities ?? [], files.grant)
   const tickets = new Map<string, number>()
   const management = managementAccess()
-  const sessions = new Map<string, number>()
   const peers = new Set<() => Promise<void>>()
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 101 * 1024 * 1024, perMessageDeflate: false })
-  const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 })
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 0 })
   let shutdown: Promise<void> | undefined
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen({ host, port: options.port ?? 0 }, () => {
-      server.off('error', reject)
-      resolve()
-    })
-  })
+  const login = openLogin(options.dataRoot, options.resumeLogin ?? (() => false))
+  await bind(server, login, options.port)
   const address = server.address()
   if (!address || typeof address === 'string') throw new BackendError('oa:error.unavailable')
+  let sessions: ReturnType<typeof openSessions>
+  try {
+    sessions = openSessions(login, address.port)
+  } catch (error) {
+    server.close()
+    throw error
+  }
   const authority = host + ':' + address.port
   const origin = 'http://' + authority
   const path = '/oa:wire/' + address.port
+  const launch: Parameters<typeof pluginService>[3] = async request => launchPlugin(request, await options.programs?.())
   const plugins = options.dataRoot
-    ? await pluginService(options.dataRoot, options.official ?? [], access, launchPlugin).catch((error) => {
+    ? await pluginService(options.dataRoot, options.official ?? [], access, launch).catch((error) => {
+      sessions.close()
       server.close()
       sockets.close()
       throw error
@@ -72,16 +114,14 @@ export async function startGateway(options: {
   function session(req: IncomingMessage) {
     const matches = req.headers.cookie?.split(/;\s*/).filter(part => part.startsWith(cookie))
     if (matches?.length !== 1) return
-    const key = matches[0]!.slice(cookie.length)
-    const expires = sessions.get(key)
-    if (expires && expires > Date.now()) return { key, expires }
+    return sessions.lookup(matches[0]!.slice(cookie.length))
   }
 
-  function issue(store: Map<string, number>, lifetime: number) {
-    for (const [key, expires] of store) if (expires <= Date.now()) store.delete(key)
-    if (store.size >= 128) throw new BackendError('oa:error.unavailable')
+  function issueTicket() {
+    for (const [key, expires] of tickets) if (expires <= Date.now()) tickets.delete(key)
+    if (tickets.size >= 128) throw new BackendError('oa:error.unavailable')
     const key = token()
-    store.set(key, Date.now() + lifetime)
+    tickets.set(key, Date.now() + 60_000)
     return key
   }
 
@@ -123,17 +163,33 @@ export async function startGateway(options: {
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
       return res.writeHead(200).end(code)
     }
+    if (route === path + transfer.path) {
+      const isUpload = req.method === 'POST' && req.headers.origin === origin
+      const isRead = req.method === 'GET' && req.headers['sec-fetch-site'] === 'same-origin'
+      if ((!isUpload && !isRead) || !session(req) || req.headersDistinct.authorization) return res.writeHead(403).end()
+      void files.serve(req, res, new URL(req.url!, origin).searchParams)
+      return
+    }
     if (req.url === path) {
       if (req.method !== 'POST' || req.headers['transfer-encoding']
         || Number(req.headers['content-length'] ?? 0) !== 0) return res.writeHead(403).end()
-      if (!req.headersDistinct.authorization) return res.writeHead(session(req) ? 204 : 401).end()
+      // An older document must be able to identify the build and acknowledge saves without parsing a new catalog.
+      const admitted = () => {
+        if (options.build) res.setHeader('X-OpenAtelier-Build', options.build)
+        if (plugins && access.kind(lifecycleApis.update.id) && access.kind(lifecycleApis.saved.id)) {
+          res.setHeader('X-OpenAtelier-Update', lifecycleApis.update.id)
+        }
+        return res.writeHead(204).end()
+      }
+      if (!req.headersDistinct.authorization) return session(req) ? admitted() : res.writeHead(401).end()
       const key = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1]
       if (!key || req.headersDistinct.authorization.length !== 1
         || (tickets.get(key) ?? 0) <= Date.now() || !tickets.delete(key)) return res.writeHead(401).end()
       try {
-        const value = issue(sessions, 12 * 60 * 60 * 1000)
+        const value = token()
+        sessions.issue(value)
         res.setHeader('Set-Cookie', cookie + value + '; HttpOnly; SameSite=Strict; Path=' + path)
-        return res.writeHead(204).end()
+        return admitted()
       } catch (error) {
         return res.writeHead(503).end()
       }
@@ -156,7 +212,7 @@ export async function startGateway(options: {
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
-      const stop = controls ? management.attach(ws, current, plugins) : servePeer(ws, access, current.expires, plugins)
+      const stop = controls ? management.attach(ws, current, plugins) : servePeer(ws, access, current, plugins)
       peers.add(stop)
       ws.once('close', () => {
         void stop().finally(() => peers.delete(stop))
@@ -167,7 +223,7 @@ export async function startGateway(options: {
   async function stop() {
     management.clear()
     tickets.clear()
-    sessions.clear()
+    sessions.close()
     const closed = new Promise<void>(resolve => server.close(() => resolve()))
     server.closeAllConnections()
     sockets.close()
@@ -179,7 +235,7 @@ export async function startGateway(options: {
     origin,
     issueLaunchUrl() {
       if (shutdown) throw new BackendError('oa:error.offline')
-      return origin + '/#oa:access=' + issue(tickets, 60_000)
+      return origin + '/#oa:access=' + issueTicket()
     },
     close: () => shutdown ??= stop(),
   }

@@ -4,11 +4,12 @@ import { requests } from './requests/styles.ts'
 import { thread } from './thread/styles.ts'
 
 export const styles = `
-:host { display:flex; flex-direction:column; container-type:inline-size; color-scheme:dark;
+:host { display:flex; flex-direction:column; container-type:size; color-scheme:dark;
   position:relative; isolation:isolate; width:100%; height:100%; min-height:0; overflow:hidden;
   color:#c7ccd6; font:14px/24px 'Inter Var',Inter,'PingFang SC',-apple-system,sans-serif; -webkit-font-smoothing:antialiased; }
 * { box-sizing:border-box; }
-[hidden], .notice:empty, .approval:empty, .activity:empty { display:none; }
+[hidden] { display:none !important; }
+.notice:empty, .approval:empty, .activity:empty { display:none; }
 button { border:0; padding:0; color:inherit; background:none; font:inherit; cursor:pointer; }
 button:disabled { cursor:default; }
 button:enabled:hover { background:rgba(171,178,191,.08); }

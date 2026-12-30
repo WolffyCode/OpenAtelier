@@ -36,9 +36,9 @@ export class TerminalViewport {
     }
   }
 
-  onZoom(scale: number) {
+  onZoom(scale: number, reason?: 'resize') {
     this.scale = scale
-    this.active?.screen.setScale(scale)
+    this.active?.screen.setScale(scale, reason)
   }
 
   onDragStart() {

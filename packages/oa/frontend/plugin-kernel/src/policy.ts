@@ -20,10 +20,12 @@ export function granted(record: PluginRecord, providers: PluginManifest[]) {
 
 export function candidate(item: Entry, tab?: TabRecord): Candidate<Entry> {
   const { plugin, contribution: c } = item
+  // A default at an open extension point competes with user implementations. Public models remain protected.
+  const tier = plugin.record.kind === 'public' && acceptsPoint(c.point, c.kind) ? 'official' : plugin.record.kind
   return {
     id: c.id,
     owner: item.owner,
-    tier: plugin.record.kind,
+    tier,
     priority: plugin.record.priority + (c.priority ?? 0),
     value: item,
     available: () => {

@@ -1,5 +1,14 @@
 /** Static geometry from ui-brand icons and v1-icons. See NOTICE for artwork licenses. */
 const geometry = {
+  'wrap-text': [
+    ['path', { d: 'M3 5h18M3 11h14.5a3.5 3.5 0 0 1 0 7H12m3-3-3 3 3 3M3 18h4' }],
+  ],
+  'lightbulb': [
+    ['path', { d: 'M9 16c0-3-3.5-3.5-3.5-8a6.5 6.5 0 0 1 13 0c0 4.5-3.5 5-3.5 8zM9.5 19h5M11 22h2' }],
+  ],
+  'activity': [
+    ['path', { d: 'M2 12h5l3.5-9 4 18 3-9H22' }],
+  ],
   'general/pin': [
     ['path', { 'fill-rule': 'evenodd', 'clip-rule': 'evenodd', 'd': 'M6.48057 5.70711L6.26727 7.20016C6.19763 7.68767 5.90122 8.07205 5.53634 8.29289C4.78518 8.74751 4.39847 9.41436 4.19857 10H11.8015C11.6016 9.41434 11.2149 8.74746 10.4637 8.29284C10.0988 8.07201 9.80236 7.68762 9.73272 7.20009L9.51943 5.70711C9.39072 4.80611 10.0899 4 11 4V3L5 3V4C5.91014 4 6.60928 4.80611 6.48057 5.70711ZM5.27732 7.05873C5.25463 7.2176 5.15585 7.35428 5.01856 7.43737C3.84968 8.14481 3.35768 9.22759 3.15058 10.0138C3.0099 10.5478 3.44776 11 4.00005 11H12C12.5523 11 12.9902 10.5478 12.8495 10.0138C12.6424 9.22757 12.1504 8.14475 10.9814 7.43732C10.8442 7.35423 10.7454 7.21754 10.7227 7.05867L10.5094 5.56569C10.4667 5.26712 10.6984 5 11 5C11.5523 5 12 4.55228 12 4V3C12 2.44772 11.5523 2 11 2H5C4.44772 2 4 2.44772 4 3V4C4 4.55228 4.44772 5 5 5C5.3016 5 5.53327 5.26712 5.49062 5.56569L5.27732 7.05873Z', 'fill': 'currentColor' }],
     ['path', { 'd': 'M7.5 11H8.5V14.5C8.5 14.7761 8.27614 15 8 15V15C7.72386 15 7.5 14.7761 7.5 14.5V11Z', 'fill': 'currentColor' }],
@@ -77,6 +86,10 @@ const geometry = {
     ['path', { 'd': 'M8.59 13.51 15.42 17.49' }],
     ['path', { 'd': 'M15.41 6.51 8.59 10.49' }],
   ],
+  'square-pen': [
+    ['path', { 'd': 'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7' }],
+    ['path', { 'd': 'M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z' }],
+  ],
   'rotate-ccw': [
     ['path', { 'd': 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
     ['path', { 'd': 'M3 3v5h5' }],
@@ -90,7 +103,7 @@ export function icon(name: IconName, size = 16): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')
   const grid = name.startsWith('general/') || name.endsWith('-arrows') || name === 'link-chain' ? 16 : 24
-  const weights: Partial<Record<IconName, number>> = { 'g-chat': 1.7, claude: 2.6, codex: 2 }
+  const weights: Partial<Record<IconName, number>> = { 'g-chat': 1.7, claude: 2.6, codex: 2, 'square-pen': 2 }
   svg.setAttribute('aria-hidden', 'true')
   svg.setAttribute('width', String(size))
   svg.setAttribute('height', String(size))

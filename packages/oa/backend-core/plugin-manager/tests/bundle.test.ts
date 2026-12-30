@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { apiIds } from '@openatelier/contracts-plugin'
 import { createPluginManager } from '../src/index.ts'
@@ -93,4 +93,42 @@ test('a broken source directory never blocks independent file selection', async 
   assert.equal(catalog.plugins[0]?.state, 'disabled')
   assert.equal(catalog.plugins[0]?.digest, preview.digest)
   assert.equal('settingsIssue' in owner.catalog(), false)
+})
+
+test('the newest declared local file dates only the package whose bytes still match', async (t) => {
+  const root = realpathSync(mkdtempSync('/tmp/oa-plugin-date-'))
+  const owner = createPluginManager(root, [], async () => { throw new Error('unexpected') }, [])
+  t.after(async () => {
+    await owner.close()
+    rmSync(root, { recursive:true, force:true })
+  })
+  const folder = join(root, 'plugins', 'chosen')
+  mkdirSync(folder, { recursive:true, mode:0o700 })
+  const date = new Date('2026-12-20T09:00:00.000Z')
+  for (const [name, body] of Object.entries(files)) {
+    const path = join(folder, name)
+    writeFileSync(path, body, { mode:0o600 })
+    utimesSync(path, date, name === 'frontend.mjs' ? date : new Date('2026-01-01T00:00:00Z'))
+  }
+  writeFileSync(join(folder, 'notes'), 'ignored')
+  await owner.start()
+  const current = () => owner.settingsCatalog().plugins.find(entry => entry.manifest.id === id)!
+  const advertised = current()
+  assert.equal(advertised.publishedAt, date.toISOString())
+  assert.equal(advertised.downloads, undefined)
+  assert.equal(advertised.digest, owner.inspect(files).digest)
+  await owner.manage(apiIds.install, { id, grants, digest:advertised.digest }, 0)
+  assert.equal(current().publishedAt, date.toISOString())
+  const copy = current()
+  writeFileSync(join(folder, 'frontend.mjs'), 'changed')
+  assert.deepEqual(current(), copy)
+  await owner.close()
+  const restarted = createPluginManager(root, [], async () => { throw new Error('unexpected') }, [])
+  t.after(() => restarted.close())
+  await restarted.start()
+  const restored = restarted.settingsCatalog().plugins[0]!
+  assert.equal(restored.publishedAt, undefined)
+  assert.equal(restored.digest, copy.digest)
+  rmSync(folder, { recursive:true })
+  assert.deepEqual(restarted.settingsCatalog().plugins[0], restored)
 })

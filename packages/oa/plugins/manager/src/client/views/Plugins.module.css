@@ -1,0 +1,863 @@
+/* Adapted from OpenAtelier 2.0 plugin-market and icon tiles (MIT, see NOTICE). A card and an open plugin take the plugin's color from --oa-plugin-color. */
+
+.page[data-offline] {
+  opacity: .5;
+}
+
+.order {
+  flex: none;
+  width: max-content;
+  min-width: 128px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.grid + [aria-hidden] > .grid {
+  margin-top: 14px;
+}
+
+.card {
+  /* Its layers stay below the bar that stands over the list. */
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--oa-bg-group);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+  text-align: center;
+  transition: box-shadow .16s, transform .16s;
+}
+
+.card h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 0;
+  font-weight: 600;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+.card .open {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name's button covers the card; the other buttons stand over it. */
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
+.card .open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid var(--oa-focus-ring);
+  outline-offset: 2px;
+}
+
+.bottom > *,
+.actions > * {
+  position: relative;
+  z-index: 1;
+}
+
+.about {
+  display: -webkit-box;
+  min-height: calc(44px + 2 * var(--oa-shell-font-delta));
+  margin: 0;
+  overflow: hidden;
+  color: var(--oa-alias-label-secondary);
+  line-height: calc(22px + var(--oa-shell-font-delta));
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.about[data-tone="bad"] {
+  color: var(--oa-danger-soft-fg);
+}
+
+.installed {
+  align-items: center;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 26px 20px 0;
+  background: radial-gradient(90% 62% at 50% 0, color-mix(in srgb, var(--oa-plugin-color) 24%, transparent), transparent), var(--oa-bg-group);
+}
+
+.installed h4 {
+  margin-top: 12px;
+}
+
+.installed .about {
+  margin: 10px 0 20px;
+}
+
+.card[data-dimmed] > [data-oa-plugin-tile],
+.card[data-dimmed] h4,
+.card[data-dimmed] .about:not([data-tone]) {
+  opacity: .5;
+}
+
+.kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.bottom {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 10px;
+  height: 48px;
+  margin: auto -20px 0;
+  padding: 0 20px;
+  border-radius: 0 0 16px 16px;
+  background: var(--oa-bg-recess);
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The words do not take the presses meant for the card. */
+.bottom > span:first-child {
+  z-index: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bottom button:not([role="switch"]) {
+  height: 24px;
+  border-radius: 7px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.end {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.offered {
+  height: 100%;
+}
+
+.cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 140px;
+  overflow: hidden;
+  border-radius: 16px 16px 0 0;
+  background: radial-gradient(120% 130% at 12% 0, color-mix(in srgb, var(--oa-plugin-color) 40%, var(--oa-bg-field)), var(--oa-bg-field) 72%);
+}
+
+.cover > svg {
+  color: var(--oa-plugin-color);
+  opacity: .2;
+  transform: rotate(-10deg) scale(4.3);
+}
+
+.cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .35s;
+}
+
+.cover > img[data-loaded] {
+  opacity: 1;
+}
+
+.badge {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--oa-bg-badge);
+  color: color-mix(in srgb, var(--oa-plugin-color) 75%, var(--oa-fg-on-accent));
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.tile.overlapping {
+  position: relative;
+  margin: -24px auto 0;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  container-type: inline-size;
+  padding: 14px 20px 20px;
+}
+
+.text .about {
+  margin: 6px 0 16px;
+}
+
+.text .meta {
+  margin-bottom: 18px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: calc(20px + var(--oa-shell-font-delta));
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  font-variant-numeric: tabular-nums;
+  line-height: calc(20px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.category {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--oa-plugin-color) 15%, transparent);
+  color: color-mix(in srgb, var(--oa-plugin-color) 75%, var(--oa-fg-on-accent));
+  line-height: calc(18px + var(--oa-shell-font-delta));
+}
+
+.downloads {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+/* One line high: a date that does not fit goes to a second line, out of sight, before the author is cut. */
+.author {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 0;
+  height: calc(20px + var(--oa-shell-font-delta));
+  overflow: hidden;
+}
+
+.author > span:first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.date i {
+  margin-inline: 4px;
+  font-style: normal;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.main {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+
+.main > button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+.done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--oa-alias-state-success-primary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.done[data-quiet] {
+  color: var(--oa-alias-label-tertiary);
+}
+
+.card .quiet,
+.row .quiet {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--oa-alias-bg-overlay);
+  color: var(--oa-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@container (width < 225px) {
+  .actions .quiet span {
+    display: none;
+  }
+}
+
+/* Beside a main button with long words these keep only their icons: the words wrap to a line that is cut off. */
+.actions .quiet {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 32px;
+  overflow: hidden;
+}
+
+.actions .quiet svg {
+  margin-block: 9px;
+}
+
+.actions .quiet span {
+  line-height: calc(32px + var(--oa-shell-font-delta));
+}
+
+.placeholder {
+  height: 209px;
+  box-sizing: border-box;
+  padding: 26px 20px;
+  border-radius: 16px;
+  background: var(--oa-bg-group);
+  animation: breathe 1.4s ease-in-out infinite alternate;
+}
+
+.placeholder[data-tall] {
+  height: 355px;
+  padding-top: 200px;
+}
+
+.placeholder i {
+  display: block;
+  width: 40%;
+  height: 11px;
+  margin: 6px auto 12px;
+  border-radius: 4px;
+  background: var(--oa-border);
+}
+
+.placeholder i:last-child {
+  width: 70%;
+  opacity: .6;
+}
+
+.plugin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(660px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--oa-bg-group);
+  box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.hero {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding: 28px 48px 22px;
+  background: radial-gradient(70% 100% at 50% 0, color-mix(in srgb, var(--oa-plugin-color) 34%, transparent), transparent);
+  text-align: center;
+}
+
+.hero h3 {
+  display: -webkit-box;
+  margin: 14px 0 0;
+  overflow: hidden;
+  font-weight: 650;
+  font-size: calc(22px + var(--oa-shell-font-delta));
+  line-height: calc(30px + var(--oa-shell-font-delta));
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hero p {
+  margin: 10px 0 0;
+  line-height: calc(22px + var(--oa-shell-font-delta));
+  overflow-wrap: anywhere;
+}
+
+.hero .meta {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.whose {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  color: var(--oa-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.whose b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--oa-specific-request-label);
+  font-weight: 500;
+}
+
+.whose b[data-system] {
+  color: var(--oa-alias-label-primary);
+}
+
+.rest {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+  padding: 0 24px 18px;
+}
+
+.note {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--oa-alias-state-error-primary) 10%, transparent);
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.note[data-tone="warn"] {
+  background: color-mix(in srgb, var(--oa-attention) 10%, transparent);
+}
+
+.note b,
+.note p:first-child {
+  color: var(--oa-danger-soft-fg);
+  font-weight: 400;
+}
+
+.note[data-tone="warn"] b,
+.note[data-tone="warn"] p:first-child {
+  color: var(--oa-attention-fg);
+}
+
+.note p {
+  margin: 0;
+  color: var(--oa-alias-label-secondary);
+}
+
+.blocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.blocks[data-single] {
+  grid-template-columns: 1fr;
+}
+
+.blocks:empty {
+  display: none;
+}
+
+.block {
+  min-width: 0;
+  padding: 10px 14px 8px;
+  border-radius: 14px;
+  background: var(--oa-alias-bg-overlay);
+}
+
+.block > small {
+  color: var(--oa-alias-label-secondary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.block > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.block b {
+  color: var(--oa-alias-label-primary);
+  font-weight: 600;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+}
+
+.versionAnchor {
+  width: 100%;
+}
+
+.version.version {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.version small {
+  color: var(--oa-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.version svg {
+  margin-inline-start: auto;
+  color: var(--oa-alias-label-secondary);
+}
+
+.versions {
+  max-height: 300px;
+}
+
+.changes {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--oa-alias-bg-overlay);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.changes header {
+  display: flex;
+  gap: 10px;
+}
+
+.changes header button {
+  margin-inline-start: auto;
+}
+
+.changes small {
+  color: var(--oa-alias-label-tertiary);
+  font-size: inherit;
+}
+
+.changes p {
+  margin: 0;
+  color: var(--oa-alias-label-secondary);
+}
+
+.changes ul,
+.details ul {
+  margin: 0;
+  padding: 0;
+  color: var(--oa-alias-label-secondary);
+  list-style: none;
+}
+
+.changes li,
+.details li {
+  position: relative;
+  padding-inline-start: 14px;
+}
+
+.changes li::before,
+.details li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: .65em;
+  inset-inline-start: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-alias-label-tertiary);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.row:empty {
+  display: none;
+}
+
+.row .quiet,
+.row > button:not(.quiet) {
+  flex: 1;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.row .quiet[data-danger] {
+  color: var(--oa-danger-soft-fg);
+}
+
+/* With a main button the others keep to their words. */
+.row > button:not(.quiet) {
+  flex: 1 0 200px;
+  font-weight: 600;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+}
+
+.row > button:not(.quiet) ~ .quiet {
+  flex: none;
+}
+
+/* What is not installed: as wide as the first block over it, the others share the rest; alone it stands in the middle. */
+.row[data-new] > button:not(.quiet) {
+  flex: 0 0 calc(50% - 5px);
+}
+
+.row[data-new] > button:not(.quiet) ~ .quiet {
+  flex: 1;
+}
+
+.row > button:not(.quiet):only-child {
+  flex: 0 0 calc(50% - 5px);
+  margin: 0 auto;
+}
+
+.rest .fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 12px auto 0;
+  padding: 0 10px 0 6px;
+  border-radius: 6px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.fold svg {
+  transition: transform .16s;
+}
+
+.fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 32px;
+  padding: 10px 4px 6px;
+  line-height: calc(24px + var(--oa-shell-font-delta));
+}
+
+.details h4 {
+  margin: 0 0 4px;
+  font-weight: 600;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+/* Under the two lists, or in the place of the second one. */
+.details dl {
+  display: grid;
+  gap: 0 32px;
+  margin: 0;
+}
+
+.details dl[data-wide] {
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+}
+
+.details dl > div {
+  display: flex;
+  gap: 16px;
+}
+
+.details dt {
+  flex: none;
+  min-width: 40px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (width < 480px) {
+  .details,
+  .details dl[data-wide] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes breathe {
+  to { opacity: .55; }
+}
+
+@media (hover: hover) {
+  .rest .fold:hover {
+    background: var(--oa-alias-bg-overlay);
+    color: var(--oa-alias-label-primary);
+  }
+
+  .card:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-plugin-color) 45%, transparent), 0 14px 30px rgba(0, 0, 0, .34);
+    transform: translateY(-2px);
+  }
+
+  .card .quiet:hover,
+  .row .quiet:hover {
+    background: var(--oa-border);
+    color: var(--oa-alias-label-primary);
+  }
+
+  .row .quiet[data-danger]:hover {
+    background: color-mix(in srgb, var(--oa-alias-state-error-primary) 13%, transparent);
+    color: var(--oa-danger-soft-fg);
+  }
+}
+
+@media (width < 1040px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .cover > img,
+  .fold svg {
+    transition: none;
+  }
+
+  .placeholder {
+    animation: none;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .card:hover {
+    transform: none;
+  }
+}
+
+/* The dark square of a plugin's icon: its drawing and thin edge in the plugin's color, with a little of it as light from above. */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--oa-plugin-color);
+  background:
+    radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--oa-plugin-color) 16%, transparent), transparent),
+    var(--oa-card-head-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .18),
+    inset 0 0 0 1px color-mix(in srgb, var(--oa-plugin-color) 38%, transparent),
+    0 1px 0 #111214,
+    0 6px 14px -6px rgba(0, 0, 0, .7);
+}
+
+.glyph {
+  transform: scale(var(--oa-plugin-glyph-scale));
+}
+
+.about,
+.block b,
+.details,
+.review {
+  overflow-wrap: anywhere;
+}
+
+.review {
+  max-height: min(50vh, 480px);
+  overflow: auto;
+}
+
+.review p,
+.review .identity {
+  margin-bottom: 12px;
+}
+
+.review code,
+.details code {
+  display: block;
+  margin: 4px 0;
+  color: var(--oa-alias-label-secondary);
+  font: 12px/18px var(--oa-font-family-code);
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--oa-alias-bg-overlay);
+}
+
+.option > span {
+  flex: 1;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+
+.option input {
+  width: 98px;
+}
+
+.option small {
+  display: block;
+  color: var(--oa-alias-label-secondary);
+}
+
+@media (height < 660px) {
+  .plugin { overflow: auto }
+  .rest { flex: none; overflow: visible }
+}
+
+.review ul {
+  margin: 8px 0 0;
+  padding-inline-start: 18px;
+}

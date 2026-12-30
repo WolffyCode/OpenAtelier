@@ -1,4 +1,5 @@
 /** Controlled native observations exercise delivery, ownership and teardown races. */
+import { stubConfiguration } from './local.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { methods, type SessionOutboundMessage, type TimelineSnapshot } from '@openatelier/contracts-backend'
@@ -32,13 +33,15 @@ function fixture() {
     },
   }
   const runtime: PaseoRuntime = {
-    status: 'online', async close() { events.push('close') },
+    status: 'online', request: run => run(), async start() {}, async close() { events.push('close') },
     async connect() {
-      return { client: client as PaseoConnection['client'], serverId: 'local', workspaceId: 'workspace', ended: life.signal }
+      return { observeCreation: assert.fail, client: client as PaseoConnection['client'],
+        serverId: 'local', workspace: async () => ({ id: 'workspace', cwd: '/work' }), ended: life.signal }
     },
   }
-  const bridge = bind({ workspacePath: '/work', dataRoot: '/data', providers: [], environment: { HOME: '/home', PATH: '/bin' } }, runtime)
-  const open = () => bridge.backend[methods.watch](snapshot.agentIds, options)
+  const bridge = bind(stubConfiguration(), runtime)
+  const backend = bridge.backend(new AbortController().signal)
+  const open = () => backend[methods.watch](snapshot.agentIds, options)
   const stream = open()
   const reader = stream[Symbol.asyncIterator]()
   const update: SessionOutboundMessage = {

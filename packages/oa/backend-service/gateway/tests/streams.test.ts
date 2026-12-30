@@ -6,7 +6,7 @@ import { type Json } from '@openatelier/contracts-plugin'
 import type { Binding } from '../src/index.ts'
 import { WebSocket, WebSocketServer } from 'ws'
 import { startGateway } from '../src/index.ts'
-import { a, fake, first, setup } from './fixture.ts'
+import { a, fake, first, setup, noFiles } from './fixture.ts'
 
 const schema = { permission: 'oa:agents.read', summary: 'test', input: { type: 'object' }, output: { type: 'integer' } } as const
 const feed = 'oa:sample.feed'
@@ -41,7 +41,9 @@ async function fixture(t: TestContext) {
       }
     } },
   ]
-  const f = await setup(t, root, bindings)
+  const f = await setup(t, root, bindings, [{
+    id: 'oa:sample', name: 'sample', version: '1', permissions: [schema.permission], apis: [], contributes: [],
+  }])
   const client = await f.connect()
   return { ...f, client, state, error }
 }
@@ -108,9 +110,18 @@ test('only declared capabilities are callable by a plugin and invalid input does
   const { client, summary, sockets } = await fixture(t)
   const { backend, plugins } = client
   const ids = (await plugins.catalog()).apis.map(api => api.id)
+  const pageStreams: string[] = [methods.readLayout, methods.readPreferences, methods.watchEvents]
+  const pageCalls: string[] = [
+    methods.editLayout, methods.lastView, methods.editPreferences, methods.suggestDirectories, methods.grantFile,
+  ]
   for (const method of Object.values(methods)) {
-    if (method === methods.loadLayout || method === methods.saveLayout) {
-      await assert.rejects(plugins.invoke(method, {}), { code: 'oa:error.not-found' })
+    if (pageStreams.includes(method)) {
+      const input = method === methods.watchEvents ? [['providers_snapshot_update']] : undefined
+      await assert.rejects(plugins.subscribe(method, input, 'oa:sample')[Symbol.asyncIterator]().next(), { code: 'oa:error.not-found' })
+      assert.equal(ids.includes(method), false)
+    } else if (pageCalls.includes(method)) {
+      const input = method === methods.suggestDirectories ? [{ query: 'a' }] : {}
+      await assert.rejects(plugins.invoke(method, input), { code: 'oa:error.not-found' })
       assert.equal(ids.includes(method), false)
     } else assert.equal(ids.filter(id => id === method).length, 1)
   }
@@ -171,10 +182,10 @@ test('startup reports the conflicting identifier for duplicate implementations o
   const dataRoot = realpathSync(mkdtempSync('/tmp/oa-binding-'))
   t.after(() => rmSync(dataRoot, { force: true, recursive: true }))
   const binding = (id: string): Binding => ({ api: { ...schema, id, type: 'call' }, kind: 'own', handle: () => 42 })
-  for (const entries of [[binding(call), binding(call)], [binding(methods.saveLayout)], [binding('oa:plugins.list')]]) {
+  for (const entries of [[binding(call), binding(call)], [binding(methods.editLayout)], [binding('oa:plugins.list')]]) {
     const id = entries[0]!.api.id
     await assert.rejects(async () => {
-      const gateway = await startGateway({ dataRoot, backend: fake().backend, capabilities: entries })
+      const gateway = await startGateway({ dataRoot, backend: () => fake().backend, files: noFiles, capabilities: entries })
       await gateway.close()
     }, (error: BackendError) => error.code === 'oa:error.conflict' && error.message.includes(id))
   }

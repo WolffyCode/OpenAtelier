@@ -72,6 +72,7 @@ export function fileDrops(stage: Stage, signal: AbortSignal) {
     if (!transfer) return
     event.preventDefault()
     event.stopPropagation()
+    if (!event.isTrusted) return
     const id = cardUnder(event)?.dataset.oaCard
     const incoming = [...transfer.files]
     if (!id) return choose(incoming,event.clientX,event.clientY)

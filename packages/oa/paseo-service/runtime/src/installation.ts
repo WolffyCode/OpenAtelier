@@ -1,14 +1,16 @@
 /** Private launch files for one invocation of the official daemon. */
-import { createHash, randomUUID } from 'node:crypto'
 import {
-  closeSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
+  closeSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync,
   renameSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { createHmac, randomBytes } from 'node:crypto'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openLock, publishLease, recoverLease, releaseLease, secure } from './lease.ts'
-import { splitProviders } from './providers.ts'
-import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
+import { daemonLaunchEnvironment } from '@getpaseo/server/daemon-control'
+import type { Distribution } from './distribution.ts'
+import { openLock, ownerSocket, publishLease, recoverLease, releaseLease, secure } from './lease.ts'
+import { validateProviders } from './providers.ts'
+import { PaseoRuntimeError, type LaunchSettings } from './api.ts'
 
 /** The runtime and handshake must use this exact published version. */
 export const release = '0.22.4'
@@ -23,17 +25,21 @@ function installed(url: string, name: string, levels: number) {
   return root
 }
 
-function stageServer(directory: string) {
+function stageServer(directory: string, files?: Distribution) {
+  if (files) return files.entry
+  // Development uses the local package tree, which has no installed release or build cache.
   installed(import.meta.resolve('@getpaseo/client/node'), '@getpaseo/client', 2)
   installed(import.meta.resolve('@getpaseo/protocol/provider-config'), '@getpaseo/protocol', 1)
   const source = installed(import.meta.resolve('@getpaseo/server/daemon-control'), '@getpaseo/server', 3)
   const entry = join(directory, 'entry')
   const server = join(entry, 'node_modules/@getpaseo/server')
   const plugins = join(source, 'dist/server/builtin-plugins')
+  // On every start the daemon would replace the user's own copies of these skills in all CLI folders of the login.
+  const omitted = [join(source, 'node_modules'), join(source, 'dist/server/skills')]
   // The official loader scans built-ins even with user plugins disabled. Keep the empty directory.
   cpSync(source, server, {
     recursive: true,
-    filter: path => path !== join(source, 'node_modules') && dirname(path) !== plugins,
+    filter: path => !omitted.includes(path) && dirname(path) !== plugins,
   })
   symlinkSync(resolve(source, '../..'), join(directory, 'node_modules'), 'dir')
   const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
@@ -55,11 +61,18 @@ function privateRoot(path: string) {
   return root
 }
 
-function config(providers: PaseoRuntimeOptions['providers'], listen: string) {
+function config(settings: LaunchSettings, listen: string) {
   const off = { enabled: false }
+  const providers = validateProviders(settings.agents.providers)
   return {
-    daemon: { listen, relay: off, usage: off, tools: off },
-    features: { webUi: off, dictation: off, voiceMode: off },
+    // Never toggle hooks at runtime: switching them off would remove the user's existing CLI hooks.
+    daemon: {
+      listen, relay: off, enableTerminalAgentHooks: false,
+      tools: { enabled: true, groups: { orchestration: true, schedules: true, changeRequests: true, browser: true } },
+      appendSystemPrompt: settings.appendSystemPrompt,
+    },
+    features: { webUi: off, dictation: { enabled: settings.dictation ?? false }, voiceMode: { enabled: settings.voiceMode ?? false } },
+    // Leave skill removal and selection unregistered. They write to the user's skill directories.
     pluginsEnabled: false,
     agents: { providers: {
       claude: off, codex: off, copilot: off, opencode: off, pi: off, omp: off,
@@ -68,18 +81,52 @@ function config(providers: PaseoRuntimeOptions['providers'], listen: string) {
   }
 }
 
-function environment(source: NodeJS.ProcessEnv, directory: string) {
-  if (!source.HOME || !isAbsolute(source.HOME) || !source.PATH?.split(delimiter).every(isAbsolute)) {
-    throw new PaseoRuntimeError('oa:runtime.configuration')
+function environment(source: LaunchSettings['environment']) {
+  if (!source.HOME || !isAbsolute(source.HOME) || !source.PATH) {
+    throw new PaseoRuntimeError('oa:runtime.configuration', '登录环境缺少有效的 HOME 或 PATH。')
   }
-  return { HOME: source.HOME, PATH: source.PATH, XDG_RUNTIME_DIR: directory, TMPDIR: directory }
+  return { ...source }
 }
 
-/** @param options Trusted deployment settings.
- * @returns An exclusive private home and ephemeral addresses. Release only after confirmed exit.
+/** Freeze the validated input before asking the host to stop anything. */
+export function plan(settings: LaunchSettings, build?: string) {
+  const env = environment(settings.environment)
+  const persisted = config(settings, '')
+  const { providers } = persisted.agents
+  const value = { build, providers, order: Object.keys(providers) }
+  // Object insertion order can change between reads. Provider order and command arguments are significant.
+  const encoded = JSON.stringify(value, (_key, field) => {
+    if (!field || typeof field !== 'object' || Array.isArray(field)) return field
+    return Object.fromEntries(Object.keys(field).sort().map(name => [name, field[name]]))
+  })
+  const digest = (key: Buffer) => createHmac('sha256', key).update(encoded).digest('hex')
+  return {
+    env, persisted, digest, distribution: settings.distribution, providerSource: settings.providerSource, accounts: settings.accounts,
+  }
+}
+
+export type Launch = ReturnType<typeof plan>
+const keyFile = 'launch.key'
+
+/** The random key never leaves the owner-only stage. Missing evidence cannot prove a match. */
+export function matchesLaunch(directory: string, expected: string | undefined, launch: Launch) {
+  if (!expected) return false
+  const file = join(directory, keyFile)
+  if (!lstatSync(file, { throwIfNoEntry: false })) return false
+  secure(file, 'file')
+  const key = readFileSync(file)
+  return key.length === 32 && launch.digest(key) === expected
+}
+
+/**
+ * Replace the private files while no daemon runs. The lock is free again on return, because a program the host starts
+ * cannot inherit it. The daemon takes it itself. In between, only the backend that holds `backend.lock` gets here.
+ * @param dataRoot Private application data.
+ * @param settings Trusted deployment settings.
+ * @returns What to start, or nothing while a previous daemon still holds the lock.
  */
-export function prepare(options: PaseoRuntimeOptions) {
-  const root = privateRoot(options.dataRoot)
+export function prepare(dataRoot: string, settings: Launch) {
+  const root = privateRoot(dataRoot)
   const home = join(root, 'paseo')
   let fd: number
   try {
@@ -88,15 +135,10 @@ export function prepare(options: PaseoRuntimeOptions) {
     if ((error as NodeJS.ErrnoException).code === 'EAGAIN') return
     throw error
   }
-  try {
-    return stage(options, root, home, fd)
-  } catch (error) {
-    closeSync(fd)
-    throw error
-  }
+  try { return stage(settings, root, home, fd) } finally { closeSync(fd) }
 }
 
-function stage(options: PaseoRuntimeOptions, root: string, home: string, fd: number) {
+function stage(settings: Launch, root: string, home: string, fd: number) {
   const lease = recoverLease(root, fd)
   try {
     const marker = join(home, 'oa-instance')
@@ -116,32 +158,45 @@ function stage(options: PaseoRuntimeOptions, root: string, home: string, fd: num
       secure(pidFile, 'file')
       unlinkSync(pidFile)
     }
-    // A short private directory prevents Darwin from truncating the address or falling back to a shared IPC directory.
+    // Only the primary socket lives in the staged application. Paseo picks its owner address from the login environment.
+    const { env } = settings
     const directory = mkdtempSync('/tmp/oa-paseo-')
     const listen = join(directory, 'daemon.sock')
-    const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
-    const endpoint = join(directory, 'paseo', `owner-${digest}.sock`)
-    lease.stage = { directory, identity: secure(directory, 'directory'), ownerEndpoint: endpoint }
+    const owner = ownerSocket(home, env)
+    const files = settings.distribution
+    lease.stage = { directory, identity: secure(directory, 'directory'), ownerEndpoint: owner,
+      ...(files && { runtime: dirname(files.node) }) }
+    // Keep only the path inputs needed for file access checks after a backend replacement.
+    lease.login = {
+      HOME: env.HOME!,
+      ...(env.CLAUDE_CONFIG_DIR && { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR }),
+      ...(env.CODEX_HOME && { CODEX_HOME: env.CODEX_HOME }),
+      ...(settings.providerSource && { source: settings.providerSource }),
+      ...(settings.accounts && { accounts: settings.accounts }),
+    }
+    const key = randomBytes(32)
+    writeFileSync(join(directory, keyFile), key, { flag: 'wx', mode: 0o600 })
+    lease.launchDigest = settings.digest(key)
     publishLease(fd, lease)
-    const env = environment(options.environment, directory)
-    const { settings, overrides } = splitProviders(options.providers)
-    const persisted = config(overrides, listen)
-    const worker = stageServer(directory)
+    const persisted = { ...settings.persisted, daemon: { ...settings.persisted.daemon, listen } }
+    const worker = stageServer(directory, files)
     const target = join(home, 'config.json')
     if (lstatSync(target, { throwIfNoEntry: false })) secure(target, 'file')
-    const temporary = join(home, randomUUID())
-    writeFileSync(temporary, JSON.stringify(persisted), { mode: 0o600, flag: 'wx' })
-    renameSync(temporary, target)
-    return {
-      home, listen, worker, env, settings, persisted, lease, fd,
-      ownerChannel(address: string | undefined) {
-        if (address !== endpoint) throw new PaseoRuntimeError('oa:runtime.identity')
-        secure(directory, 'directory')
-        secure(dirname(endpoint), 'directory')
-        secure(endpoint, 'socket')
-        return endpoint
-      },
+    const temporary = join(home, '.oa-config.pending')
+    if (lstatSync(temporary, { throwIfNoEntry: false })) {
+      secure(temporary, 'file')
+      unlinkSync(temporary)
     }
+    const output = openSync(temporary, 'wx', 0o600)
+    try {
+      try { writeFileSync(output, JSON.stringify(persisted)) } finally { closeSync(output) }
+      renameSync(temporary, target)
+    } catch (error) {
+      unlinkSync(temporary)
+      throw error
+    }
+    const launched = daemonLaunchEnvironment({ env, home, mode: 'managed' }) as Record<string, string>
+    return { ...(files && { node: files.node }), program: worker, args: [], env: launched, input: release }
   } catch (error) {
     releaseLease(lease)
     throw error

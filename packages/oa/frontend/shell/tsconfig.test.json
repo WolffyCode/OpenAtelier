@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noEmit": true, "rootDir": ".", "types": ["node"] },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "compilerOptions": { "noEmit": true, "rootDir": ".", "types": ["node", "@openatelier/frontend-ui-react/styles"] },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts"]
 }

@@ -243,31 +243,34 @@ test('no implicit provider check substitutes or rejects a selected identity', as
   assert.equal(providerReads, 0)
 })
 
-test('layout is validated but never waits for bootstrap and history can span providers', async (t) => {
+test('canvas calls are validated and never wait for bootstrap, history can span providers', async (t) => {
   const f = await setup(t)
   const { backend } = await f.connect()
   assert.deepEqual(await backend[methods.history](), f.history)
-  assert.deepEqual(await backend[methods.loadLayout](), { revision: 0, layout: null })
-  await backend[methods.bootstrap]()
-  const initial = await backend[methods.loadLayout]()
-  assert.deepEqual(initial, { revision: 0, layout: null })
-  const save = { ...initial, layout: JSON.stringify({ active: 'home', draft: 'dsh:demo' }) }
-  const write = t.mock.method(f.backend, methods.saveLayout)
-  for (const extra of [{ workspaceId: 'another' }, { instanceId: 'another' }]) {
-    await assert.rejects(backend[methods.saveLayout]({ ...save, ...extra }), { code: 'oa:error.invalid' })
+  const view = { selected: 'home', canvases: {}, cards: {}, reading: {} }
+  const stored: unknown[] = []
+  f.backend[methods.lastView] = async (...args) => {
+    stored.push(...args)
+    return view
   }
-  assert.equal(write.mock.callCount(), 0)
-  assert.deepEqual(await backend[methods.saveLayout](save), { ...save, revision: 1 })
-  assert.deepEqual(await backend[methods.history](), f.history)
-  assert.equal(await backend[methods.cancel](a), undefined)
-  const load = f.backend[methods.loadLayout]
-  f.backend[methods.loadLayout] = async () => ({ ...initial, workspaceId: 'another' })
-  await assert.rejects(backend[methods.loadLayout](), { code: 'oa:error.invalid' })
-  f.backend[methods.loadLayout] = load
   f.backend[methods.bootstrap] = async () => { throw new Error('offline') }
-  assert.deepEqual(await backend[methods.loadLayout](), initial)
+  assert.deepEqual(await backend[methods.lastView](view), view)
+  await assert.rejects(backend[methods.lastView]({ ...view, records: [] } as typeof view), { code: 'oa:error.invalid' })
+  assert.deepEqual(stored, [view])
   f.backend[methods.bootstrap] = async () => f.summary
+  assert.equal(await backend[methods.cancel](a), undefined)
   const native = { ...f.history, entries: [{ agent: { ...snapshot(a), provider: 'claude' }, project: null }] }
   f.backend[methods.history] = async () => native
   assert.deepEqual(await backend[methods.history](), native)
+})
+
+test('the browser distinguishes an oversized layout edit from a malformed one before dispatch', async (t) => {
+  const f = await setup(t)
+  const { backend } = await f.connect()
+  const edit = t.mock.method(f.backend, methods.editLayout)
+  const edits = [{ id: 't', set: { state: { set: { draft: '海'.repeat(2_500_000) } } } }]
+  await assert.rejects(backend[methods.editLayout]({ pageId: 'p', sequence: 1, baseRevision: 0, edits }), { code: 'oa:error.overflow' })
+  await assert.rejects(backend[methods.editLayout]({ pageId: 'p', sequence: 0, baseRevision: 0, edits: [] }), { code: 'oa:error.invalid' })
+  assert.equal(edit.mock.callCount(), 0)
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
 })

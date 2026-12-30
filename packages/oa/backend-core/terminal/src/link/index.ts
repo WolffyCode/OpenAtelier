@@ -18,12 +18,12 @@ interface Layout {
 
 interface Options {
   root: string
-  version: string
-  program: Program
+  prepare(): { version: string; program: Program }
   guard: Pick<ReturnType<typeof guardClient>, 'start' | 'get' | 'stop'>
   layout: Layout
   palette: TerminalPalette
   report(error: unknown): void
+  opened?(cwd: string): void
 }
 interface Host {
   endpoint: Endpoint
@@ -50,6 +50,7 @@ export async function openTerminalLink(options: Options) {
 
 export class TerminalLink {
   private readonly options: Options
+  private runtime?: ReturnType<Options['prepare']>
   private readonly hosts = new Map<string, Host>()
   private readonly listeners = new Set<() => void>()
   private readonly creating = new Map<string, Promise<TerminalInfo>>()
@@ -98,7 +99,7 @@ export class TerminalLink {
 
   private notify() { for (const listener of this.listeners) listener() }
 
-  private get current() { return [...this.hosts.values()].find(host => host.endpoint.version === this.options.version) }
+  private get current() { return [...this.hosts.values()].find(host => host.endpoint.version === this.runtime?.version) }
 
   /** False while the last roster may be out of date, including before the first one. */
   get connected() {
@@ -106,8 +107,7 @@ export class TerminalLink {
     return !!current && !current.disconnected && current.confirmedTabs !== null
   }
 
-  private async retire(host: Host) {
-    const { version, pid, started } = host.endpoint
+  private async retire({ version, pid, started }: Endpoint) {
     const { guard } = this.options
     const worker = await guard.get(name(version))
     if (worker?.pid !== pid || worker.started !== started || this.disposed) return
@@ -117,9 +117,9 @@ export class TerminalLink {
   private acceptRoster(host: Host) {
     if (this.hosts.get(host.endpoint.path) !== host || host.confirmedTabs !== this.tabRevision) return
     this.publish()
-    if (host.retiring || host.endpoint.version === this.options.version) return
+    if (host.retiring || host.endpoint.version === this.runtime?.version) return
     if (host.roster.items.length || host.roster.hidden.length) return
-    host.retiring = this.retire(host)
+    host.retiring = this.retire(host.endpoint)
     void host.retiring.catch(this.options.report)
   }
 
@@ -134,8 +134,13 @@ export class TerminalLink {
     const host: Host = {
       endpoint, disconnected: false, connecting: true, confirmedTabs: null,
       roster: this.hosts.get(endpoint.path)?.roster ?? { type: 'roster', items: [], hidden: endpoint.ids },
-      connection: new Connection(endpoint, this.tabIds(), this.options.palette, (roster) => {
-        host.roster = roster
+      connection: new Connection(endpoint, this.tabIds(), this.options.palette, (update) => {
+        if (update.type === 'opened') {
+          if (this.disposed || this.hosts.get(endpoint.path) !== host) return
+          try { this.options.opened?.(update.cwd) } catch (error) { this.options.report(error) }
+          return
+        }
+        host.roster = update
         this.acceptRoster(host)
       }, this.options.report),
     }
@@ -144,7 +149,7 @@ export class TerminalLink {
       host.connecting = false
       this.confirmTabs(host, revision)
     }, (error) => {
-      if (!this.disposed && endpoint.version !== this.options.version) this.options.report(error)
+      if (!this.disposed && endpoint.version !== this.runtime?.version) this.options.report(error)
     })
     this.hosts.set(endpoint.path, host)
     void host.connection.done.then(() => {
@@ -184,7 +189,9 @@ export class TerminalLink {
   }
 
   private async discover() {
-    const { root, guard, version, program } = this.options
+    const { root, guard } = this.options
+    // Preparation shares the connection retry loop. Pin the first complete copy for this backend.
+    const { version, program } = this.runtime ??= this.options.prepare()
     let endpoints = await readEndpoints(root)
     if (this.disposed) return
     const lost = [...this.hosts.values()].filter(host => host.disconnected &&
@@ -197,7 +204,7 @@ export class TerminalLink {
       await recover(root)
     }
     if (this.disposed) return
-    const compatible = endpoints.filter(entry => entry.protocol === terminalProtocol)
+    const compatible = this.compatible(endpoints)
     if (!compatible.some(entry => entry.version === version)) throw new Error('没有找到终端进程的登记')
     for (const host of lost) {
       this.hosts.delete(host.endpoint.path)
@@ -215,6 +222,19 @@ export class TerminalLink {
     }
     await current
     if (!this.disposed && lost.length) this.publish()
+  }
+
+  private compatible(endpoints: Endpoint[]) {
+    return endpoints.filter((entry) => {
+      if (entry.protocol === terminalProtocol || entry.protocol === terminalProtocol - 1) return true
+      if (entry.protocol > terminalProtocol) {
+        this.options.report(new Error(`终端进程协议更新（${entry.protocol}），保留但不连接`))
+        return false
+      }
+      this.options.report(new Error(`终端进程协议过旧（${entry.protocol}），停止该进程及其终端`))
+      void this.retire(entry).catch(this.options.report)
+      return false
+    })
   }
 
   private observePrevious(host: Host) {
@@ -238,14 +258,13 @@ export class TerminalLink {
     for (const host of this.hosts.values()) {
       if (host.disconnected || host.retiring) continue
       const sent = host.connection.request(command).then(() => this.confirmTabs(host, revision))
-      if (host.endpoint.version === this.options.version) current = sent
+      if (host.endpoint.version === this.runtime?.version) current = sent
       else void sent.catch(this.options.report)
     }
     await current
   }
 
-  interrupted(nextProtocol?: number) {
-    if (nextProtocol === terminalProtocol) return []
+  interrupted() {
     return this.snapshot.filter(item => item.state === 'running')
   }
 

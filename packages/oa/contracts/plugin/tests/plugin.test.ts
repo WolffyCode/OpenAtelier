@@ -70,6 +70,9 @@ test('management outputs and active catalogs have a single schema, origin and re
   assert.deepEqual(validateValue(api.output,value),value)
   assert.throws(() => validateValue(api.output,{ ...value,revision:'1' }))
   assert.throws(() => parseCatalog({ ...value,plugins:[{ ...value.plugins[0],kind:'official' }] }))
+  const official = { kind:'official',state:'active',enabled:true,priority:0,manifest:{ id:'oa:chat',name:'对话',version:'1',permissions:[],apis:[],contributes:[] } }
+  assert.equal(parseCatalog({ ...value,plugins:[official] }).plugins.length,1)
+  for (const off of [{ state:'disabled' },{ enabled:false }]) assert.throws(() => parseCatalog({ ...value,plugins:[{ ...official,...off }] }))
   assert.equal(parseManifest(publicManifest),publicManifest)
   checkApiNames([...publicManifest.apis,...plugin.apis])
 })
@@ -137,4 +140,71 @@ test('new labels have visible text and cannot change direction or inject a secon
   const valid = { ...plugin,author:'مرحبا',description:'👩‍💻 工具',category:'文字' }
   assert.deepEqual(parseUserManifest(valid),valid)
   assert.equal(validateValue({ type:'string' },'A\u202eB'),'A\u202eB')
+})
+
+test('only a settings page declares a group, pages below it and the words of its rows', () => {
+  const page = { id:'oa:user.note.options',kind:'settings',point:points.settings,label:'笔记',group:'components',order:5,opensFirstChild:true,
+    rows:[{ anchor:'size',words:['字号','大小'] }],
+    pages:[{ id:'oa:user.note.options.look',label:'外观',isTab:true,rows:[{ anchor:'color',words:['颜色'] }] },
+      { id:'oa:user.note.options.sync',label:'同步',isUnlisted:true }] }
+  const present = (item: object) => ({ ...plugin,permissions:[...plugin.permissions,points.settings],contributes:[item] })
+  assert.deepEqual(parseUserManifest(present(page)).contributes,[page])
+  const [first,second] = page.pages
+  const [row] = page.rows
+  for (const invalid of [
+    { pages:[] }, { pages:[first,first] }, { pages:[{ ...first,id:'oa:user.note.look' }] }, { pages:[{ id:first!.id }] },
+    { pages:[{ ...second,pages:[] }] }, { pages:[{ ...second,isTab:'yes' }] }, { rows:[row,row] }, { rows:[{ anchor:'size',words:[] }] },
+    { group:'system' }, { group:'elsewhere' }, { order:0.5 },
+  ]) assert.throws(() => parseUserManifest(present({ ...page,...invalid })))
+  const { pages: _,...alone } = page
+  assert.throws(() => parseUserManifest(present(alone)))
+  const official = { ...plugin,id:'oa:note',contributes:[{ ...alone,opensFirstChild:false,group:'system' }] }
+  assert.deepEqual(parseManifest(official),official)
+  const other = { id:first!.id,kind:'settings',point:points.settings }
+  assert.throws(() => parseUserManifest({ ...present(page),contributes:[page,other] }))
+  for (const field of ['group','order','opensFirstChild','pages','rows'] as const) {
+    assert.throws(() => parseUserManifest({ ...plugin,contributes:[{ ...plugin.contributes[0],[field]:page[field] }] }))
+  }
+})
+
+test('only the catalog may supply dates and download totals, not an uploaded manifest', () => {
+  const publishedAt = '2026-12-20T20:30:00+08:00'
+  const downloads = { total: 0, countedAt: '2026-12-21' }
+  const entry = { kind:'user', state:'available', enabled:false, priority:0, manifest:{ ...plugin, category:'files' } }
+  const catalog = (facts: object) => parseCatalog({ revision:1, preferences:{}, apis:[], plugins:[{ ...entry, ...facts }] })
+  assert.deepEqual(catalog({ publishedAt, downloads }).plugins[0], { ...entry, publishedAt, downloads })
+  assert.deepEqual(catalog({}).plugins[0], entry)
+  for (const date of ['not a date', '2026-02-30T00:00:00Z', 123, null]) assert.throws(() => catalog({ publishedAt: date }))
+  for (const value of [{ total:1 }, { ...downloads,total:-1 }, { ...downloads,total:1.2 }, { ...downloads,extra:true }, null]) {
+    assert.throws(() => catalog({ downloads:value }))
+  }
+  for (const field of [{ publishedAt }, { downloads }]) assert.throws(() => parseUserManifest({ ...plugin, ...field }))
+})
+
+test('在线介绍只来自目录，预览只接受后端服务的图片路径，历史只给版本、时间和说明', () => {
+  const preview = '/oa:wire/1234/preview/' + 'b'.repeat(64)
+  const release = { version: '1.0.0', publishedAt: '2026-05-01T12:30:00+08:00', notes: ['首版'] }
+  const info = { listName: '示例清单', preview, releases: [release, { version: '0.9.0', notes: [] }] }
+  const parse = (extra: object) => parseCatalog({ revision: 1, apis: [], preferences: {}, plugins: [
+    { kind: 'user', state: 'available', enabled: false, manifest: plugin, priority: 0, ...extra },
+  ] })
+  assert.deepEqual(parse(info).plugins[0]?.releases, info.releases)
+  for (const key of Object.keys(info)) assert.throws(() => parseUserManifest({ ...plugin, [key]: '自报' }))
+  for (const extra of [
+    { preview: '//example.test/p.png' }, { preview: '/elsewhere' }, { preview: preview + '?a' },
+    { preview: 'https://example.test/p.png' }, { preview: preview + '/../file' }, { listName: '' },
+    { releases: [{ ...release, url: 'https://example.test/package' }] }, { releases: [{ ...release, notes: [1] }] },
+    { releases: [{ ...release, publishedAt: '2026-02-30T12:00:00Z' }] }, { releases: [null] },
+    { releases: Array(501).fill(release) }, { releases: [{ ...release, notes: Array(41).fill('x') }] },
+  ]) assert.throws(() => parse(extra))
+})
+
+test('the source of a plugin must be an absolute HTTPS address without credentials', () => {
+  const source = 'https://github.com/WolffyCode/OpenAtelier'
+  assert.equal(parseUserManifest({ ...plugin, source }).source, source)
+  assert.equal(parseUserManifest(plugin).source, undefined)
+  for (const value of ['http://example.org', 'https:///wrong', '//example.org', '/local', 'https://', 'not a URL',
+    'https://name:pass@example.org', 'https://bad host', 'https://example.org:99999', 'https://example.org\n', null, 12]) {
+    assert.throws(() => parseUserManifest({ ...plugin, source: value }), { code: 'oa:error.invalid' })
+  }
 })

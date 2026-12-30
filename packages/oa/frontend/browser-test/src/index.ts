@@ -27,12 +27,11 @@ interface Fixture {
 export function testPage(address: string, {
   entry = 'tests/page.ts', globalName, viewport = { width: 1280, height: 800 },
 }: Fixture = {}) {
-  let script: string
-  before(() => {
-    script = buildSync({
-      entryPoints: [entry], bundle: true, format: 'iife', globalName, target: 'es2024', write: false,
-    }).outputFiles[0]!.text
-  })
+  // Before any hook, because a hook that fails leaves the browser of another one running, and then the process never ends.
+  const script = buildSync({
+    entryPoints: [entry], bundle: true, format: 'iife', globalName, target: 'es2024', write: false,
+    define: { 'process.env.NODE_ENV': '"development"' },
+  }).outputFiles[0]!.text
   const newPage = browserPages()
   return async (beforeLoad?: (page: Page) => Promise<void>) => {
     const opened = await newPage({ viewport })

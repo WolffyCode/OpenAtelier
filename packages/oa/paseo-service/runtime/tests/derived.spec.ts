@@ -1,5 +1,5 @@
 /** Exercise adapter inheritance with the real server and synthetic provider commands. */
-import { fork } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
@@ -8,12 +8,8 @@ import {
 import { join } from 'node:path'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
 import { expect, test, vi, type TestContext } from 'vitest'
-import { createPaseoRuntime, type PaseoConnection, type PaseoRuntimeOptions } from '../src/index.ts'
-
-vi.mock('node:child_process', async (original) => {
-  const commands = await original<{ fork: typeof fork }>()
-  return { ...commands, fork: vi.fn(commands.fork) }
-})
+import { createPaseoRuntime, type PaseoConnection, type PaseoRuntimeOptions, type ProcessHost } from '../src/index.ts'
+import { localHost, type FixtureSettings } from './host.ts'
 
 const alpha = 'custom-alpha'
 const beta = 'custom-beta'
@@ -35,13 +31,19 @@ function profiles() {
   }
 }
 
+/** Only the daemon's own configuration may hold credentials, readable by nobody else. */
+function checkConfiguration(home: string) {
+  expect(lstatSync(home).mode & 0o777).toBe(0o700)
+  expect(lstatSync(join(home, 'config.json')).mode & 0o777).toBe(0o600)
+}
+
 function checkDisk(root: string, privateValues: string[], read: (path: string) => Buffer = readFileSync) {
   function scan(directory: string) {
     for (const path of readdirSync(directory)) {
       const file = join(directory, path)
       const stat = lstatSync(file)
       if (stat.isDirectory() && path !== 'node_modules') scan(file)
-      if (!stat.isFile()) continue
+      if (!stat.isFile() || file === join(root, 'data/paseo/config.json')) continue
       const contents = read(file)
       expect(privateValues.some(value => contents.includes(value)), 'provider material on disk').toBe(false)
     }
@@ -87,30 +89,58 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
   const marker = join(root, 'events')
   for (const path of [workspacePath, dataRoot, bin]) mkdirSync(path, { mode: 0o700 })
   writeFileSync(join(root, 'fixture'), '1')
+  const fixtures = join(import.meta.dirname, '../../../backend-core/paseo-bridge/tests')
+  const shared = readFileSync(join(fixtures, 'provider.mjs'), 'utf8')
+  const expected: Record<string, string> = {}
   for (const name of ['claude', 'codex']) {
-    writeFileSync(join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'derived.mjs')}" ${name} "$@"\n`, { mode: 0o700 })
+    const script = join(bin, name + '.mjs')
+    expected[name + '.mjs'] = shared
+    writeFileSync(script, shared)
+    writeFileSync(script + '.json', JSON.stringify({ family: name, model: name === 'claude' ? alphaModel : betaModel,
+      turns: [{ prompt: 'exercise tools', steps: [{ type: 'hold' }] }], fallback: { steps: [{ type: 'text', text: 'finished' }] } }))
+    expected[name] = `#!/bin/sh\nexec "${process.execPath}" --import "${join(import.meta.dirname, 'derived.mjs')}" "${script}" "$@"\n`
+    writeFileSync(join(bin, name), expected[name]!, { mode: 0o700 })
   }
+  const path = execFileSync(process.execPath, [join(fixtures, 'commands.ts'), bin], {
+    input: JSON.stringify(expected), encoding: 'utf8',
+  })
   const providers = profiles()
   const tokens = [providers[alpha].env.ANTHROPIC_AUTH_TOKEN, providers[beta].env.OPENAI_API_KEY, randomUUID()]
   const privateValues = [...tokens, providers[alpha].env.ANTHROPIC_BASE_URL, providers[beta].env.OPENAI_BASE_URL]
+  const programs: Parameters<ProcessHost['start']>[0][] = []
+  const host = localHost(dataRoot)
   const options: PaseoRuntimeOptions = {
-    dataRoot, workspacePath, providers: Object.fromEntries(ids.map(id => [id, providers[id]])),
-    environment: {
-      HOME: root, PATH: `${bin}:/usr/bin:/bin`, ANTHROPIC_API_KEY: tokens[2], CODEX_API_KEY: tokens[2],
-      PASEO_HOME: join(root, 'decoy'), OA_PARENT_SENTINEL: tokens[2],
-    },
+    host: { ...host, start(program) {
+      programs.push(program)
+      return host.start(program)
+    } },
+    dataRoot, workspacePath,
+    launch: async () => ({
+      environment: { HOME: root, PATH: path, TMPDIR: root, SHELL: '/bin/sh', PASEO_HOME: join(root, 'decoy') },
+      agents: { providers: Object.fromEntries(ids.map(id => [id, providers[id]])) },
+    }),
   }
+  // The backend's own environment must not be mixed into the explicitly supplied login.
+  for (const key of ['ANTHROPIC_API_KEY', 'CODEX_API_KEY', 'OA_PARENT_SENTINEL']) vi.stubEnv(key, tokens[2])
+  context.onTestFinished(() => { vi.unstubAllEnvs() })
   let exposed = false
   function inspect(payload: unknown) {
     const serialized = JSON.stringify(payload)
     if (serialized && privateValues.some(value => serialized.includes(value))) exposed = true
   }
+  // The bridge forwards neither the daemon's configuration nor its change events. Everything else can reach a page.
+  function inspectWire(message: { type: string; payload?: { status?: string } }) {
+    const isConfiguration = message.type.includes('daemon_config') || message.payload?.status === 'daemon_config_changed'
+    if (!isConfiguration) inspect(message)
+  }
   const runtime = createPaseoRuntime(options)
   context.onTestFinished(async () => {
     await runtime.close()
-    expect(exposed, 'provider material in startup arguments or on the private wire').toBe(false)
+    expect(exposed, 'provider material in the launch, the process table or a message that can reach a page').toBe(false)
     expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
-    expect(lstatSync(join(dataRoot, 'paseo.lock')).isFile()).toBe(true)
+    const lock = join(dataRoot, 'paseo.lock')
+    if (programs.length) expect(lstatSync(lock).isFile()).toBe(true)
+    else expect(existsSync(lock)).toBe(false)
     checkDisk(root, privateValues)
     expect(events().some(item => item.leak)).toBe(false)
     rmSync(root, { recursive: true, force: true })
@@ -122,14 +152,13 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
   async function connect() {
     const connection = await runtime.connect()
     const { client } = connection
-    client.subscribeRawMessages(inspect)
+    client.subscribeRawMessages(message => inspectWire(message as Parameters<typeof inspectWire>[0]))
     const pid = (await readDaemonInstance(home))?.pid
     expect(pid).toBeDefined()
-    const launch = vi.mocked(fork).mock.calls.at(-1)
-    expect(launch !== undefined).toBe(true)
-    inspect(launch)
+    expect(programs.length).toBeGreaterThan(0)
+    inspect(programs)
+    inspect(execFileSync('/bin/ps', ['-Eww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }))
     const config = (await client.getDaemonConfig()).config
-    inspect(config)
     expect(Object.keys(config.providers).filter(id => config.providers[id]?.enabled).sort()).toEqual(ids)
     if (ids.includes(alpha)) expect(config.providers[alpha]?.disallowedTools).toEqual(['FixtureTool'])
     await vi.waitFor(async () => {
@@ -146,11 +175,11 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
     }, { timeout: 10_000 })
     return connection
   }
-  async function start(connection: PaseoConnection, id: typeof alpha | typeof beta) {
+  async function start(connection: PaseoConnection, id: typeof alpha | typeof beta, initialPrompt = 'fixture') {
     const model = id === alpha ? alphaModel : betaModel
     const agent = await connection.client.createAgent({
       agentId: randomUUID(), provider: id, model, modeId: id === alpha ? 'default' : 'auto',
-      cwd: workspacePath, workspaceId: connection.workspaceId, initialPrompt: 'fixture',
+      cwd: workspacePath, workspaceId: (await connection.workspace()).id, initialPrompt,
       idempotencyKey: randomUUID(), clientMessageId: randomUUID(),
     })
     inspect(agent)
@@ -172,8 +201,9 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
     }
   }
   function checkFiles() {
+    checkConfiguration(home)
     checkDisk(root, privateValues)
-    const directory = vi.mocked(fork).mock.calls.at(-1)?.[2]?.env?.TMPDIR
+    const directory = JSON.parse(readFileSync(join(dataRoot, 'paseo.lock'), 'utf8')).stage.directory
     if (!directory?.startsWith('/tmp/oa-paseo-')) throw new Error('Missing fixture runtime directory')
     checkDisk(directory, privateValues)
   }
@@ -209,45 +239,28 @@ test('each selected adapter alone receives its credential across reload, reconne
     }
     current = await connect()
     expect(current.serverId).toBe(previous.serverId)
-    expect(current.workspaceId).toBe(previous.workspaceId)
   }
 }, 70_000)
 
 test('invalid selections fail before publishing settings or launching commands', async (context) => {
   const { options, home } = setup(context)
+  const start = vi.spyOn(options.host, 'start')
   const { [alpha]: a, [beta]: b } = profiles()
-  const rejected: PaseoRuntimeOptions['providers'][] = [
-    { [alpha]: a, other: a },
-    { [alpha]: a, [beta]: b, third: b },
-    { [alpha]: a, codex: { enabled: true } },
-    { [alpha]: a, claude: b },
-    { acp: a },
-    { constructor: b },
-    { [alpha]: { ...a, extends: 'codex' } },
-    { [beta]: { ...b, env: { ...b.env, PATH: '/bin' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_AUTH_TOKEN: '' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_AUTH_TOKEN: 'a\nb' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_BASE_URL: 'http://fixture.invalid' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_BASE_URL: 'https://a@fixture.invalid' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_BASE_URL: 'https://fixture.invalid?x' } } },
-    { [alpha]: { ...a, env: { ...a.env, ANTHROPIC_BASE_URL: 'https://fixture.invalid#x' } } },
-    { [beta]: { ...b, command: ['untrusted'] } },
+  const rejected: FixtureSettings['providers'][] = [
+    { [alpha]: a, claude: b }, { acp: a }, { constructor: b },
+    { [alpha]: { ...a, extends: 'other' } },
     { [alpha]: { ...a, label: ' ' } },
-    { [alpha]: { ...a, label: b.env.OPENAI_API_KEY }, [beta]: b },
-    { [alpha]: { ...a, models: [] } },
-    { [alpha]: { ...a, models: [...a.models, ...a.models] } },
-    { [alpha]: { ...a, disallowedTools: [''] } },
-    { [beta]: { ...b, options: {} } },
-    { [beta]: { ...b, params: {} } },
-    { [beta]: { ...b, additionalModels: [] } },
+    { [alpha]: { ...a, command: [] } },
+    { [beta]: { ...b, models: [{ id: '', label: 'Invalid' }] } },
   ]
   for (const providers of rejected) {
-    const service = createPaseoRuntime({ ...options, providers })
+    const service = createPaseoRuntime({ ...options, launch: async () => ({ ...await options.launch(), agents: { providers } }) })
     try {
       await expect(service.connect().then(() => true)).rejects.toMatchObject({ code: 'oa:runtime.configuration' })
     } finally {
       await service.close()
     }
+    expect(start).not.toHaveBeenCalled()
     expect(existsSync(join(home, 'config.json'))).toBe(false)
   }
 })
@@ -282,3 +295,45 @@ test('a single selected family never starts a credentialed command for the other
   await vi.waitFor(() => expect(events().some(item => item.name === 'codex' && item.received)).toBe(true))
   expect(events().some(item => item.name === 'claude' && item.credential)).toBe(false)
 }, 30_000)
+
+test('both CLIs can invoke all four groups and delegate in the current workspace', async (context) => {
+  const { root, connect, start, events } = setup(context)
+  writeFileSync(join(root, 'tools'), '1')
+  writeFileSync(join(root, 'project/sample'), 'sample')
+  const connection = await connect()
+  const workspace = await connection.workspace()
+  const parents = await Promise.all(([alpha, beta] as const).map(id => start(connection, id, 'exercise tools')))
+  await vi.waitFor(() => {
+    expect(events().filter(row => row.child)).toHaveLength(4)
+  }, { timeout: 12000 })
+  writeFileSync(join(root, 'reply'), '1')
+  const records = events()
+  expect(records.some(row => row.creationFailed || row.transportFailed)).toBe(false)
+  expect(records.find(row => row.terminal !== undefined)?.terminal).toBe(true)
+  const lists = records.filter(row => row.names)
+  expect(lists).toHaveLength(2)
+  expect(new Set(lists[0].names).size).toBe(70)
+  expect(lists[0].names).toEqual(lists[1].names)
+  for (const [index, name] of ['claude', 'codex'].entries()) {
+    const rows = records.filter(row => row.name === name)
+    expect(rows.find(row => row.names)?.names).toEqual(expect.arrayContaining([
+      'create_agent', 'list_schedules', 'unsubscribe_change_request', 'browser_new_tab',
+    ]))
+    expect(rows.find(row => row.noHost !== undefined)).toMatchObject({ schedules: true, removed: false, noHost: true })
+    const children = rows.filter(row => row.child)
+    expect(children.map(row => [row.detached, row.subscribed])).toEqual([[false, true], [true, false]])
+    for (const { child, detached } of children) {
+      const snapshot = (await connection.client.fetchAgent(child))!.agent
+      expect(snapshot.provider).toBe(beta)
+      expect(snapshot.cwd).toBe(workspace.cwd)
+      expect(snapshot.workspaceId).toBe(workspace.id)
+      expect(snapshot.labels?.['paseo.parent-agent-id']).toBe(detached ? undefined : parents[index])
+    }
+    await vi.waitFor(() => {
+      expect(events().some(row => row.reader === children[0].child && row.read)).toBe(true)
+      const reports = events().filter(row => row.parent === parents[index])
+      expect(reports.map(row => row.reported)).toContain(children[0].child)
+      expect(reports.map(row => row.reported)).not.toContain(children[1].child)
+    }, { timeout: 10000 })
+  }
+}, 45000)

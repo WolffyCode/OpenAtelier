@@ -2,41 +2,42 @@ import { mkdirSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { Channel, closed, endpoint, listen, serve } from './channel.ts'
-import { failure, GuardError } from './errors.ts'
+import { failure, GuardError, problem } from './errors.ts'
 import { ready, startup } from './launch.ts'
 import { Lease } from './lease.ts'
 import { alive, identity, waitForExit } from './process.ts'
 import { Supervisor } from './supervisor.ts'
 import type { Address, Command, Launch, Offer, Opened } from './types.ts'
 
-async function takeOver(config: Launch, previous: Address, lease: Lease, supervisor: Supervisor): Promise<Opened | undefined> {
+async function takeOver(config: Launch, previous: Address, lease: Lease, supervisor: Supervisor): Promise<Opened | 'committed' | undefined> {
   const channel = new Channel(previous.path)
   const guard = lease.self
   try {
-    const offer = await channel.request<Offer>({ type: 'open', version: config.version, versions: config.versions, next: guard })
+    const offer = await channel.request<Offer>({
+      type: 'open', version: config.version, next: guard, allowUnresponsive: config.allowUnresponsive === true,
+    })
     if (offer.state === 'retry') {
       channel.close()
       await waitForExit(previous)
       return
     }
     if (offer.state !== 'transfer') return offer
-    let reply: unknown
     try {
-      await supervisor.adopt(offer.workers)
-      // Asked before the old guard lets go, so a backend that cannot answer still rolls back.
-      reply = await supervisor.open()
-      if (!alive(previous)) {
+      await supervisor.adopt(offer)
+      if (alive(previous)) {
+        await channel.request({ type: 'commit' })
+      } else {
         if (!lease.holds(previous)) throw new GuardError('原看守已退出')
         if (lease.acquire()) throw new GuardError('更新已被接管')
-      } else {
-        await channel.request({ type: 'commit' })
       }
     } catch (error) {
-      supervisor.detach(offer.workers.map(([name]) => name))
-      throw error
+      // If the old guard died sending the acknowledgement, the lease is authoritative.
+      if (!lease.holds(guard)) {
+        supervisor.detach(offer.workers.map(([name]) => name))
+        throw error
+      }
     }
-    await supervisor.settle()
-    return { state: 'updated', guard, reply }
+    return 'committed'
   } finally {
     channel.close()
   }
@@ -53,6 +54,8 @@ async function run(config: Launch) {
   let quitting: Promise<void> | undefined
   let update: Socket | undefined
   let transfer: Address | undefined
+  let takingOver = false
+  let awaitingBackend = false
 
   function close(except?: Socket) {
     if (server.listening) server.close()
@@ -67,31 +70,39 @@ async function run(config: Launch) {
     return quitting
   }
 
-  async function rollback(socket: Socket) {
+  async function reclaim(socket: Socket) {
     if (update !== socket || !transfer) return
     transfer = undefined
-    try { await supervisor.rollback() } finally { update = undefined }
+    try { await supervisor.reclaim() } finally { update = undefined }
+  }
+
+  async function openBackend() {
+    try {
+      const reply = await supervisor.open()
+      awaitingBackend = false
+      return reply
+    } catch (error) {
+      if (!awaitingBackend || error instanceof GuardError && error.code === 'oa:launch.replaced') throw error
+      throw new GuardError(`新版没起来，终端里的程序还在跑，再双击一次试试。${failure(error)}`, 'oa:launch.kept')
+    }
   }
 
   async function offer(socket: Socket, request: Extract<Command, { type: 'open' }>): Promise<Offer> {
     if (quitting) return { state: 'retry' }
-    if (update) throw new GuardError('正在更新')
+    if (update || takingOver) throw new GuardError('正在更新，请稍后再试', 'oa:launch.busy')
     if (request.version === config.version) {
-      return { guard, state: 'focused', reply: await supervisor.open() }
+      return { guard, state: 'focused', reply: await openBackend() }
     }
     update = socket
     try {
-      const decision = await supervisor.update(request.versions)
-      if (!decision || socket.destroyed) return { guard, state: 'cancelled' }
-      const workers = await supervisor.prepare(decision)
-      if (socket.destroyed) {
-        await supervisor.rollback()
-        return { guard, state: 'cancelled' }
-      }
+      await supervisor.replace(request.allowUnresponsive === true)
+      if (socket.destroyed) throw new GuardError('新看守已断开')
+      const handover = await supervisor.prepare()
+      if (socket.destroyed) throw new GuardError('新看守已断开')
       transfer = request.next
-      return { state: 'transfer', workers }
+      return handover
     } catch (error) {
-      await supervisor.rollback()
+      await supervisor.reclaim()
       throw error
     } finally {
       if (!transfer) update = undefined
@@ -111,11 +122,12 @@ async function run(config: Launch) {
     peers.add(socket)
     void closed(socket).then(async () => {
       peers.delete(socket)
-      await rollback(socket)
+      await reclaim(socket)
     })
     serve<Command>(socket, async (request) => {
       switch (request.type) {
         case 'get': return supervisor.get(request.name)
+        case 'settled': return supervisor.settled(request.name)
         case 'start': return supervisor.start(request.name, request.spec)
         case 'stop': return supervisor.stopNamed(request.name)
         case 'quit': void quit(); return
@@ -134,10 +146,25 @@ async function run(config: Launch) {
         ready({ guard, state: 'started', reply: await supervisor.open() })
         return
       }
+      takingOver = true
       const result = await takeOver(config, owner, lease, supervisor)
-      if (!result) continue
-      if (result.state !== 'updated') close()
-      ready(result)
+      if (!result) {
+        takingOver = false
+        continue
+      }
+      if (result !== 'committed') {
+        close()
+        ready(result)
+        return
+      }
+      // This guard now owns every surviving terminal, independently of backend startup.
+      await supervisor.settle()
+      awaitingBackend = true
+      try {
+        ready({ state: 'updated', guard, reply: await openBackend() })
+      } catch (error) {
+        ready(problem(error))
+      } finally { takingOver = false }
       return
     }
   } catch (error) {
@@ -149,6 +176,6 @@ async function run(config: Launch) {
 }
 
 void startup<Launch>().then(run).catch((error) => {
-  ready({ error: failure(error) })
+  ready(problem(error))
   process.exit(1)
 })

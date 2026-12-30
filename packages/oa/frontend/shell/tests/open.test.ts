@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { openTabs, type TabRecord } from '@openatelier/contracts-backend'
-import { reopen } from '@openatelier/frontend-canvas'
-import { active, freshBoard, parseLayout, removeBoard, restoreBoard, type Layout } from '../src/layout.ts'
+import { applyEdits, parseLayoutFeed } from '@openatelier/contracts-backend'
+import { reopen, type TabRecord } from '@openatelier/frontend-canvas'
+import { active, freshBoard, openTabs, removeBoard, restoreBoard, type Layout } from '../src/layout.ts'
 import { closeTabs } from '../src/index.ts'
+import { fresh, reload, saved as snapshot } from './layout-fixture.ts'
+import { composeLayout, startingView, viewOf } from '../src/compose.ts'
+import { editsBetween } from '../src/edits.ts'
 import { openTab } from '../src/open.ts'
 
 const size = { width: 1024, height: 768 }
-const sample: TabRecord = { kind: 'oa:sample', id: 'task', state: { args: [1, false, null] } }
+const sample: TabRecord = { kind: 'oa:sample', id: 'task', hostId: 'host', state: { args: [1, false, null] } }
 function card(id: string, ...tabs: TabRecord[]) {
   return { id, tabs, selected: tabs[0]!.id, x: 0, y: 0, w: 440, h: 360, z: 1 }
 }
-function reload(doc: Layout) {
-  return parseLayout({ revision: 1, layout: JSON.stringify(doc) })
-}
 function fixture() {
-  const doc = parseLayout({ revision: 0, layout: null })
+  const doc = fresh()
   active(doc).canvas.cards.push(card('dest', { id: 'anchor', kind: 'oa:grid' }, { id: 'last', kind: 'oa:grid' }))
   return doc
 }
@@ -34,14 +34,14 @@ for (const source of ['closed', 'deleted', 'deleted-closed']) {
       } else board.canvas.closed.push(old)
       if (source !== 'closed') doc = removeBoard(doc, board.canvas.id)
       const saved = reload(doc)
-      const result = openTab(saved, { ...sample, state: 'ignored', beside: 'anchor' }, size)
+      const result = openTab(saved, { ...sample, state: { draft: 'ignored' }, beside: 'anchor' }, size)
       assert.deepEqual(saved, doc)
       const next = reload(result.layout)
       assert.deepEqual(openTabs(next).map(tab => tab.id), ['anchor', 'task', 'last'])
       assert.equal(active(next).canvas.cards[0]!.selected, sample.id)
       assert.deepEqual(openTabs(next)[1], sample)
       assert.equal(result.id, sample.id)
-      assert.equal(next.deleted.length, keep && source !== 'closed' ? 1 : 0)
+      assert.equal(next.deleted.length, source === 'closed' ? 0 : 1)
       const restored = restoreBoard(next, board.canvas.id)
       const original = restored.boards.find(item => item.canvas.id === board.canvas.id)
       if (original) original.canvas = reopen(original.canvas)
@@ -57,7 +57,7 @@ test('a live id wins over the new location and state, even on another board', ()
   const board = freshBoard(doc.boards)
   doc.boards.push(board)
   board.canvas.cards.push(card('existing', { id: 'start', kind: 'oa:grid' }, sample))
-  const next = reload(openTab(doc, { ...sample, state: null, beside: 'anchor' }, size).layout)
+  const next = reload(openTab(doc, { ...sample, state: { draft: null }, beside: 'anchor' }, size).layout)
   assert.equal(next.selected, board.canvas.id)
   assert.equal(active(next).canvas.cards[0]?.selected, sample.id)
   assert.deepEqual(openTabs(next).filter(item => item.id === sample.id), [sample])
@@ -67,7 +67,7 @@ test('a grid activation delivered twice cannot create two copies of its tab id',
   const start = fixture()
   const request = { kind: sample.kind, state: sample.state }
   const first = openTab(start, request, size, 'anchor')
-  const again = openTab(first.layout, { ...request, state: 'ignored' }, size, 'anchor')
+  const again = openTab(first.layout, { ...request, state: { draft: 'ignored' } }, size, 'anchor')
   assert.equal(again.id, 'anchor')
   assert.deepEqual(openTabs(reload(again.layout)), [{ ...sample, id: 'anchor' }, { id: 'last', kind: 'oa:grid' }])
 })
@@ -108,23 +108,26 @@ test('duplicate tab ids across live and deleted canvases are invalid', () => {
   const doc = withHistory()
   const card = doc.deleted[0]!.board.canvas.cards[0]!
   card.selected = card.tabs[0]!.id = 'anchor'
-  assert.throws(() => reload(doc), { code: 'oa:error.invalid' })
+  const feed = snapshot(withHistory())
+  const records = feed.records.map(item => item.id === 'deleted-tab' ? { ...item, id: card.selected } : item)
+  assert.throws(() => parseLayoutFeed({ ...feed, records }), { code: 'oa:error.invalid' })
 })
 
 function bytes(layout: Layout) {
-  return Buffer.byteLength(JSON.stringify(JSON.stringify(layout)))
+  return Buffer.byteLength(JSON.stringify(snapshot(layout)))
 }
 
 for (const prefix of ['ASCII', '中文"\\\n']) {
-  test(`measure the escaped document up to the last byte: ${JSON.stringify(prefix)}`, () => {
+  test(`measure the shared snapshot up to the last byte: ${JSON.stringify(prefix)}`, () => {
     const doc = fixture()
-    const add = (state: string) => openTab(doc, { ...sample, state, beside: 'anchor' }, size).layout
+    const add = (state: string) => openTab(doc, { ...sample, state: { text: state }, beside: 'anchor' }, size).layout
     const limit = 7 * 1024 * 1024
     const exact = prefix + 'x'.repeat(limit - bytes(add(prefix)))
     assert.equal(bytes(add(exact)), limit)
-    assert.throws(() => add(exact + 'x'), { code: 'oa:error.overflow' })
+    assert.equal(bytes(reload(add(exact))), limit)
+    assert.throws(() => reload(add(exact + 'x')), { code: 'oa:error.overflow' })
     assert.deepEqual(openTabs(doc).map(item => item.id), ['anchor', 'last'])
-    assert.equal(openTabs(reload(add('small')))[1]!.state, 'small')
+    assert.equal(openTabs(reload(add('small')))[1]!.state?.text, 'small')
   })
 }
 
@@ -133,9 +136,9 @@ test('state on other boards counts against a new tab, without blocking subsequen
   const second = freshBoard(doc.boards)
   doc.boards.push(second)
   const state = 'a'.repeat(4 * 1024 * 1024)
-  second.canvas.cards.push(card('other', { ...sample, id: 'large', state }))
-  const add = (state: string) => openTab(doc, { ...sample, state, beside: 'anchor' }, size).layout
-  assert.throws(() => add(state), { code: 'oa:error.overflow' })
+  second.canvas.cards.push(card('other', { ...sample, id: 'large', state: { text: state } }))
+  const add = (state: string) => openTab(doc, { ...sample, state: { text: state }, beside: 'anchor' }, size).layout
+  assert.throws(() => reload(add(state)), { code: 'oa:error.overflow' })
   assert.deepEqual(openTabs(reload(add('ok'))).map(tab => tab.id), ['anchor', 'task', 'last', 'large'])
 })
 
@@ -172,4 +175,54 @@ test('closing several tabs on one card uses the latest selection and ignores rep
   assert.deepEqual(active(closed).canvas.cards, [])
   assert.deepEqual(active(closed).canvas.closed.map(item => item.tabs), [[sample]])
   assert.equal(closeTabs(closed, new Set([sample.id])), closed)
+})
+
+for (const kind of ['oa:chat', 'oa:terminal'] as const) {
+  test(`explicitly taking a single ${kind} tab restores its ID and state to both windows in one batch`, () => {
+    const doc = fixture()
+    const recovered = { id: 'recover', kind, hostId: 'host', state: { draft: 'unfinished', directory: '/work' } }
+    active(doc).canvas.closed.push(card('closed', recovered, { id: 'neighbour', kind: 'oa:grid' }))
+    const feed = snapshot(doc)
+    const a = composeLayout(feed, viewOf(doc))
+    const b = composeLayout(feed, startingView)
+    const opened = openTab(a, { id: 'recover', kind, beside: 'anchor' }, size)
+    const edits = editsBetween(feed.records, a, opened.layout)
+    assert.equal(edits.length, 2)
+    assert.deepEqual(edits[0], { id: 'recover', drop: true })
+    assert.deepEqual(edits[1], { id: 'recover', add: {
+      type: 'tab', cardId: 'dest', order: 0.5, kind, hostId: 'host', state: recovered.state,
+    } })
+    const saved = { ...feed, records: applyEdits(feed.records, edits) }
+    for (const window of [opened.layout, b]) {
+      const visible = composeLayout(saved, viewOf(window), window)
+      assert.deepEqual(openTabs(visible).filter(item => item.id === recovered.id), [recovered])
+      assert.equal(active(visible).canvas.closed[0]!.tabs[0]!.id, 'neighbour')
+      assert.equal(active(visible).canvas.cards[0]!.selected, window === b ? 'anchor' : 'recover')
+    }
+  })
+}
+
+test('来源对话已经开着就跳过去，先认同一张画布上的；搜索里再开一份不受影响', () => {
+  const target = { agentId: 'source' }
+  const talk = (id: string, agentId: string, hostId = 'host'): TabRecord => ({ id, kind: 'oa:chat', hostId, target: { agentId } })
+  const doc = fixture()
+  const { hostId } = doc
+  active(doc).canvas.cards.push(card('from', talk('reader', 'reader', hostId)), card('else', talk('foreign', 'source', 'elsewhere')))
+  const request = { kind: 'oa:chat', target, beside: 'reader' }
+  const first = openTab(doc, request, size)
+  assert.equal(openTabs(first.layout).length, openTabs(doc).length + 1)
+  const again = openTab(first.layout, request, size)
+  assert.equal(again.id, first.id)
+  assert.deepEqual(openTabs(again.layout), openTabs(first.layout))
+  const board = freshBoard(doc.boards)
+  board.canvas.cards.push(card('far', talk('distant', 'source', hostId), talk('next', 'other', hostId)))
+  board.canvas.cards[0]!.selected = 'next'
+  const both = { ...first.layout, boards: [board, ...first.layout.boards] }
+  assert.equal(openTab(both, request, size).id, first.id)
+  const distant = openTab({ ...doc, boards: [...doc.boards, board] }, request, size)
+  assert.equal(distant.id, 'distant')
+  assert.equal(distant.layout.selected, board.canvas.id)
+  assert.equal(active(distant.layout).canvas.cards[0]!.selected, 'distant')
+  const separate = openTab(first.layout, { kind: 'oa:chat', target }, size)
+  assert.notEqual(separate.id, first.id)
 })

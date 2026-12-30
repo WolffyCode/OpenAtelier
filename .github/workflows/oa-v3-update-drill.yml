@@ -1,0 +1,51 @@
+name: OpenAtelier v3 · macOS automatic update drill
+
+on:
+  push:
+    branches: ['oa-v3-update-drill-*']
+
+permissions:
+  contents: read
+
+jobs:
+  automatic-update:
+    if: github.repository == 'WolffyCode/OpenAtelier' && github.ref_type == 'branch' && !github.event.deleted
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the graphical login and obtain pinned tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/heads/oa-v3-update-drill-[a-zA-Z0-9._-]+$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -sm)" = "Darwin arm64"
+          mkdir -m 700 "$RUNNER_TEMP/proof"
+          bash openatelier/apps/desktop/scripts/mac-tools.sh
+      - name: Check the console user, GUI domain and display
+        run: swift openatelier/scripts/v3/update-drill/session.swift "$RUNNER_TEMP/proof/session.log"
+      - name: Prepare the application without signing credentials
+        run: |
+          node openatelier/apps/desktop/scripts/pack.mjs --prepare "$GITHUB_SHA" 0.8.0 "$RUNNER_TEMP/build"
+          cd "$RUNNER_TEMP/build/prepared/packages/oa"
+          node --test --test-timeout=60000 "$GITHUB_WORKSPACE/openatelier/scripts/v3/update-drill/drill.test.mjs"
+      - name: Require native installation, automatic relaunch and an unbroken terminal and answer
+        timeout-minutes: 30
+        env:
+          OA_RUNNER_CLASS: ${{ runner.environment }}
+        run: node openatelier/scripts/v3/update-drill/run.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-drill-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/proof/session.log
+            ${{ runner.temp }}/proof/events.jsonl
+            ${{ runner.temp }}/proof/offer.png
+            ${{ runner.temp }}/proof/confirmation.png
+            ${{ runner.temp }}/proof/installed.png

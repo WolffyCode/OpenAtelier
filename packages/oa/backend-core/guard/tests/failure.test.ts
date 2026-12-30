@@ -51,3 +51,37 @@ test('启动部分完成后失败，已起的子进程也收尾且仅收尾一�
     signal(child, 'SIGKILL')
   }
 })
+
+test('前一个后台起到一半的程序没起成，后来的后台用自己的内容再起', async (t) => {
+  const app = await suite(t)
+  const failing = { ...app.spec('partial'), input: 'outdated' }
+  const abandoned = assert.rejects(app.client.start('shared', failing))
+  const [first, second] = await Promise.all([app.spec('shared'), app.spec('shared')].map(spec => app.client.start('shared', spec)))
+  await abandoned
+  assert.deepEqual(first, second)
+  assert.ok(first && alive(first))
+  assert.equal(app.events().filter(row => row.name === 'shared' && row.event === 'ready').length, 1)
+})
+
+test('后台启动遇到占用，窗口收到原目录、进程号和时间', async (t) => {
+  const app = await suite(t)
+  await app.client.quit()
+  await until(app.empty)
+  const { root } = app.config
+  writeFileSync(join(root, 'occupied'), '')
+  await assert.rejects(app.launch(), {
+    code: 'oa:launch.failed', message: `启动失败：${root} 已由进程 973 占用，启动时间 2026-12-29T10:11:12.000Z`,
+  })
+})
+
+test('退出时 ps 起不来，记录错误后仍能重起后台，终端不受影响', async (t) => {
+  const app = await suite(t)
+  writeFileSync(join(app.config.root, `fail-ps-${app.backend.pid}`), '')
+  assert.ok(signal(app.backend, 'SIGKILL'))
+  await until(async () => {
+    const replacement = await app.client.get('backend')
+    return replacement && replacement.pid !== app.backend.pid
+  })
+  assert.deepEqual(await app.client.get('host'), app.host)
+  assert.match(readFileSync(join(app.config.root, 'logs', 'guard.log'), 'utf8'), /查询进程表失败：EAGAIN/)
+})

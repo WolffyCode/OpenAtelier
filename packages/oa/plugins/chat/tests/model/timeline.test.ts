@@ -21,7 +21,7 @@ test('subscription acknowledgement precedes tail and in-flight fragments merge o
     return read.promise
   } })
   const model = createChatModel({ target })
-  await model.connect(f.backend)
+  await model.connect(f.api)
   const feed = f.feeds[0]!
   assert.deepEqual(f.calls, ['bootstrap', 'get', 'watch'])
   assert.deepEqual(f.reads, [])
@@ -140,7 +140,7 @@ test('reconnect checks identity, resumes from the last cursor and ignores supers
   } })
   const model = createChatModel({ target })
   const ended = new AbortController()
-  await model.connect(f.backend, ended.signal)
+  await model.connect(f.api, ended.signal)
   const feed = f.feeds[0]!
   feed.snapshot({ ...agent, status: 'running' })
   await flush()
@@ -156,7 +156,7 @@ test('reconnect checks identity, resumes from the last cursor and ignores supers
     second.reads.push(options!)
     return page([entry(2, answer('recovered'), 3)], { direction: 'after' })
   } })
-  await model.connect(second.backend)
+  await model.connect(second.api)
   assert.deepEqual(second.calls, ['bootstrap', 'get', 'watch'])
   assert.deepEqual(second.watches, [{ cursors: { [id]: cursor(1) } }])
   second.feeds[0]!.snapshot()
@@ -179,7 +179,7 @@ test('foreign or early pushes terminate the observation but invalid history page
       error: scenario === 'error' ? 'private' : null, hasNewer: scenario === 'missing-end',
     }) })
     const model = createChatModel({ target })
-    await model.connect(f.backend)
+    await model.connect(f.api)
     const feed = f.feeds[0]!
     if (scenario !== 'before') feed.snapshot()
     if (scenario === 'foreign') feed.agentId = 'foreign'
@@ -601,3 +601,17 @@ for (const [seen, resetEnd] of [[[4], 2], [[4, 5], 4], [[5, 4], 4], [[4], 4], [[
     assert.deepEqual(rows(state()).map(row => row.item), [answer(remaining ? 'firstlast' : 'first')])
   })
 }
+
+test('the end of every turn is kept by its number, the first told counts, and a late one does not stop the turn that runs', async () => {
+  const { state, feed } = await opened()
+  const begin = (turnId: string) => feed.event({ type: 'turn_started', provider: 'codex', turnId })
+  begin('a')
+  feed.event({ type: 'turn_canceled', provider: 'codex', turnId: 'a', reason: 'stop' })
+  begin('c')
+  feed.event({ type: 'turn_failed', provider: 'codex', turnId: 'b', error: 'late' })
+  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+  await flush()
+  const { ended, running, turnId } = state().timeline
+  assert.deepEqual(Object.entries(ended).map(([id, { type }]) => [id, type]), [['a', 'turn_canceled'], ['b', 'turn_failed']])
+  assert.deepEqual([running, turnId], [true, 'c'])
+})

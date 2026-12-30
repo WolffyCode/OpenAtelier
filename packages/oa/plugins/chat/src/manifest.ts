@@ -11,12 +11,14 @@ export const chatChildDeclaration = {
 
 /** Data-only entry consumed by both the composition root and the registered client. */
 export const chatManifest: PluginManifest = {
-  id:'oa:chat', name:'对话', icon:chatIcon, version:'1.0.0', permissions:[], apis:[],
-  description: '在画布中新建对话、继续历史会话，也可打开关联的子对话。',
+  id:'oa:chat', name:'对话', icon:chatIcon, version:'1.0.0', permissions:['oa:app.read', 'oa:agents.read', 'oa:agents.write'], apis:[],
+  author: 'WolffyCode', source: 'https://github.com/WolffyCode/OpenAtelier',
+  description: '跟 Claude、Codex 聊，批准、排队、看步骤',
   contributes:[
     { kind:'model',id:points.chatModel,point:points.chatModel },
     { kind:'view',id:points.chatView,point:points.chatView },
     { kind:'action',id:points.newChat,point:points.newChat,label:'新会话',icon:'session-new' },
+    { kind:'action',id:points.openAgent,point:points.openAgent },
     chatTileDeclaration,
     chatChildDeclaration,
   ],

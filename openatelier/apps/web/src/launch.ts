@@ -8,6 +8,7 @@ function launchError(code: string) {
   switch (code) {
     case 'oa:error.unauthorized':
     case 'oa:error.forbidden':
+    case 'oa:error.rejected':
     case 'oa:error.timeout':
     case 'oa:error.invalid':
     case 'oa:error.offline':

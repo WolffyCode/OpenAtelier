@@ -20,6 +20,18 @@ export const popupStyle = `
 .oa-menu button:disabled svg {opacity:.45}
 .oa-menu .danger {color:var(--oa-danger-soft-fg)}
 .oa-menu hr {border:0;border-top:1px solid var(--oa-alias-menu-separator);margin:4px 6px}
+.oa-menu:has(> .oa-picker) {padding:12px 14px;border-radius:14px;box-sizing:border-box;min-width:0}
+.oa-picker {width:min(250px, 100vw - 46px);color:var(--oa-alias-label-primary)}
+.oa-picker-title,.oa-picker-heading {font-size:11px;padding:0 10px 8px;color:var(--oa-alias-label-secondary)}
+.oa-picker-heading {padding:9px 10px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:var(--oa-font-family-code,monospace);color:var(--oa-alias-label-tertiary)}
+.oa-picker input {box-sizing:border-box;width:100%;height:29px;padding:0 10px;margin-bottom:7px;color:inherit;
+  border:1px solid var(--oa-alias-menu-separator);border-radius:8px;background:rgb(0 0 0 / 15%);font:inherit;outline:none}
+.oa-picker input:focus {border-color:var(--oa-accent-fill)}
+.oa-picker-list {max-height:min(202px, 100dvh - 112px);overflow:auto}
+.oa-picker-list button {display:flex;align-items:center;width:100%;gap:9px;height:32px;padding:0 10px;border:0;
+  border-radius:9px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;outline:none}
+.oa-picker-list svg {width:15px}
 .oa-dialog {width:min(400px,100vw - 32px);padding:20px;box-shadow:var(--oa-shadow-dialog);background:#282c34}
 .oa-dialog::backdrop {background:var(--oa-scrim)}
 .oa-dialog strong {font-size:15px;overflow-wrap:anywhere}
@@ -34,4 +46,9 @@ export const popupStyle = `
 .oa-toast {display:flex;gap:8px;align-items:center;padding:4px 6px 4px 14px;overflow-wrap:anywhere;max-width:100%}
 .oa-toast button {color:var(--oa-tone-primary);flex:none}
 .oa-toast button:last-child {padding:0 6px;color:#969aa4}
+.oa-choice-menu {box-sizing:border-box}
+.oa-menu.oa-choice-menu {padding:4px; overscroll-behavior:contain}
+.oa-menu.oa-choice-menu > button {height:28px; border-radius:6px; font-size:14px}
+.oa-menu.oa-choice-menu > button + button {margin-top:2px}
+.oa-menu.oa-choice-menu :is(svg,i) {order:1}
 `

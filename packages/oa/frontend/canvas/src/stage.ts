@@ -8,7 +8,7 @@ import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter } from
 import { cameraDestination, planFlight } from './layout/camera-flight.ts'
 import { placeNear } from './layout/placement.ts'
 import { worldPointAt, type Camera, type WorldRect, type Point } from './layout/world.ts'
-import { addCard, cardAt, focus, geometry, inMode, patchTab, tabAt } from './model.ts'
+import { addCard, cardAt, focus, geometry, patchTab, tabAt } from './model.ts'
 import { overlays } from './overlays.ts'
 import { stageStyle } from './styles.ts'
 import { createViews } from './views.ts'
@@ -29,7 +29,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   const surface = element('div','oa-surface',stage)
   root.append(surface)
   const area = () => ({ width: Math.max(1,stage.clientWidth), height: Math.max(1,stage.clientHeight) })
-  let canvas = inMode(options.canvas,area())
+  let canvas = options.canvas
   let lockedTips = 0
   function canZoom() {
     if (canvas.mode === 'free') return true
@@ -168,6 +168,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     run.stop = motion.stop
     motion.animation.onfinish = finish
   }
+  /** Show a canvas changed here or in another window. It only draws: what arrives is never written back. */
   function sync(next: CanvasRecord) {
     if (signal.aborted || next === canvas) return
     const changed = next.id !== canvas.id
@@ -183,14 +184,14 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     const full = maximizedIn(canvas)
     const nextFull = maximizedIn(next)
     const resized = full && nextFull ? undefined : full ?? nextFull
-    canvas = inMode(next,area())
+    canvas = next
     if (changed || full === nextFull || !resized) draw()
     else resize(resized,!!nextFull)
-    if (canvas !== next) options.change(canvas)
+    // By now a card that is gone has left the page, so there is nothing to fly back.
+    drag.release()
   }
   function commit(next: CanvasRecord) {
     if (signal.aborted || next === canvas) return
-    // Only sync accepted changes: a copy can exceed the space available in the full layout.
     options.change(next)
   }
   function move(to: Camera, target?: WorldRect) {
@@ -321,7 +322,6 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   observer.observe(stage)
   draw()
   enter()
-  if (canvas !== options.canvas) options.change(canvas)
   function refreshExtensions() {
     if (signal.aborted) return
     links.close()

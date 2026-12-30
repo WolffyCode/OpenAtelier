@@ -25,17 +25,26 @@ The icons above were adapted from OpenIDEA, some of them its own, and the canvas
 Copyright 2026 OpenIDEA contributors.
 These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
 
+OpenAtelier drawings (MIT)
+--------------------------
+
+OpenAtelier drew the lightbulb (thinking) icon in icons.ts.
+
 Lucide (ISC)
 ------------
 
 The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
-app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, moon, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, sun, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+activity, app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, moon, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, sun, tag, terminal, triangle-alert, user, users, workflow, wrap-text, x, zap.
 They are adapted for JSX and a fixed line width.
+For activity (heartbeat) and wrap-text (line wrapping), OpenAtelier used the
+Lucide and Feather shapes as references and redrew the coordinates in icons.ts.
+The Lucide versions checked were lucide-react 0.469.0, 0.562.0, 1.7.0 and
+1.86.0, and lucide-react-native 1.50.0.
 Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License. See LICENSE-lucide-ISC.txt.
 
 Feather (MIT)
 -------------
 
-Of the Lucide icons above, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, share-2, square, terminal, x are derived from the Feather project
+Of the Lucide icons above, activity, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, share-2, square, terminal, wrap-text, x incorporate or reference artwork from the Feather project
 (https://github.com/feathericons/feather), Copyright (c) 2013-present Cole Bemis, licensed under the MIT License.
 See LICENSE-lucide-ISC.txt, which carries both licenses.

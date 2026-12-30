@@ -1,7 +1,7 @@
-import { BackendError, validTab, type TabRecord } from '@openatelier/contracts-backend'
-import { focus, placeTab, tabAt, withoutTab, type AreaSize, type CanvasRecord } from '@openatelier/frontend-canvas'
+import { BackendError } from '@openatelier/contracts-backend'
+import { focus, placeTab, tabAt, withoutTab, type AreaSize, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
 import type { OpenRequest } from '@openatelier/frontend-plugin-kernel'
-import { layoutOverflow, updateBoard, validateLayout, type Layout } from './layout.ts'
+import { openTabs, updateBoard, type Layout } from './layout.ts'
 
 function checkKind(tab: TabRecord, requested: string) {
   if (tab.kind !== requested) throw new BackendError('oa:error.forbidden')
@@ -35,10 +35,7 @@ function takeArchived(doc: Layout, id: string, kind: string) {
     const result = take(source, 'cards', id, kind) ?? take(source, 'closed', id, kind)
     if (!result) continue
     const { canvas, tab } = result
-    const deleted = doc.deleted.slice()
-    const index = deleted.indexOf(item)
-    if (!canvas.cards.length && !canvas.closed.length) deleted.splice(index, 1)
-    else deleted[index] = { ...item, board: { ...item.board, canvas } }
+    const deleted = doc.deleted.map(entry => entry === item ? { ...item, board: { ...item.board, canvas } } : entry)
     return { tab, layout: { ...doc, deleted } }
   }
 }
@@ -56,29 +53,40 @@ function showLive(doc: Layout, id: string, kind: string, destination?: string) {
   }
 }
 
-function opened(id: string, layout: Layout) {
-  const error = layoutOverflow(layout)
-  if (error) throw error
-  return { id, layout }
+/** A canvas or card with this id would swallow the new tab. */
+function isTaken(doc: Layout, id: string) {
+  return [...doc.boards, ...doc.deleted.map(item => item.board)].some(({ canvas }) =>
+    canvas.id === id || [...canvas.cards, ...canvas.closed].some(card => card.id === id))
 }
 
 type Request = OpenRequest & Pick<TabRecord, 'target'>
 
-/** Publish extraction and placement together so no saved revision loses or duplicates an id. */
+/** The one on the canvas of the referring tab comes first. */
+function shownConversation(doc: Layout, { kind, target, beside }: Request) {
+  if (!target || !beside) return
+  const isShown = (tab: TabRecord) => tab.kind === kind && tab.hostId === doc.hostId && tab.target?.agentId === target.agentId
+  const near = doc.boards.filter(board => tabAt(board.canvas, beside))
+  return openTabs({ ...doc, boards: [...near, ...doc.boards] }).find(isShown)?.id
+}
+
+/**
+ * Extraction and placement are one change, so no saved revision loses or duplicates an id.
+ * A conversation that another one refers to is shown where it is already open. Search can still open it twice.
+ */
 export function openTab(doc: Layout, request: Request, area: AreaSize, destination?: string) {
   const { beside, ...initial } = request
-  const requested = initial.id ?? (beside ? undefined : destination)
+  const requested = initial.id ?? shownConversation(doc, request) ?? (beside ? undefined : destination)
   const live = requested && showLive(doc, requested, initial.kind, destination)
-  if (requested && live) return opened(requested, live)
+  if (requested && live) return { id: requested, layout: live }
   const id = requested ?? crypto.randomUUID()
   const archived = requested ? takeArchived(doc, id, initial.kind) : undefined
-  const tab = archived?.tab ?? { ...initial, id }
-  if (!validTab(tab)) throw new BackendError('oa:error.invalid')
+  if (!archived && isTaken(doc, id)) throw new BackendError('oa:error.invalid')
+  // The kind and the rest of the request are checked with the edit it becomes.
+  const tab = archived?.tab ?? { hostId: doc.hostId, ...initial, id } as TabRecord
   const target = beside && doc.boards.find(board => tabAt(board.canvas, beside))
   const selected = target ? target.canvas.id : doc.selected
   const layout = updateBoard(archived?.layout ?? doc, selected, board => ({
     ...board, canvas: placeTab(board.canvas, area, structuredClone(tab), beside, destination),
   }))
-  // Only the complete layout knows which ids are already owned by cards and boards, including undo history.
-  return opened(id, validateLayout({ ...layout, selected }))
+  return { id, layout: { ...layout, selected } }
 }

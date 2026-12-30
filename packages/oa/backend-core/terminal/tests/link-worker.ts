@@ -96,18 +96,20 @@ export async function start({ root, guard, args, mode, previousExit, onOpen }: C
     process.on('SIGUSR2', () => host?.disconnect())
     return
   }
-  let isFirstLaunch = mode === 'fresh'
+  const isResumed = mode() === 'resume'
+  let isFirstLaunch = !isResumed
   onOpen(async () => {
     // The scenario waits for the test's own second launch.
     if (isFirstLaunch) {
       isFirstLaunch = false
       return
     }
-    const layout = fakeLayout(mode === 'resume' ? ['kept'] : ['kept', 'removed'])
+    const layout = fakeLayout(isResumed ? ['kept'] : ['kept', 'removed'])
     link = await openTerminalLink({
-      root, guard: guardClient(guard), version: 'one', program: program(root, 'one'), layout, palette, report: console.error,
+      root, guard: guardClient(guard), layout, palette, report: console.error,
+      prepare: () => ({ version: 'one', program: program(root, 'one') }),
     })
-    if (mode === 'resume') {
+    if (isResumed) {
       const pid = readFileSync(join(root, 'kept', 'children'), 'utf8').trim()
       let restored = false
       const view = await link.attach('kept', (frame) => {

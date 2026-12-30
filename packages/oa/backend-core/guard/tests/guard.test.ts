@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -61,7 +61,7 @@ test('三次崩溃停手，重新双击再试，登录接着用，环境不进�
   rmSync(fail)
   await app.launch()
   assert.deepEqual(app.events().filter(row => row.name === 'backend' && row.event === 'start').map(row => row.mode),
-    ['fresh', 'resume', 'resume', 'resume', 'resume'])
+    ['fresh', 'resume', 'resume', 'resume', 'fresh'])
   const afterFailure = readFileSync(join(config.root, 'logs', 'guard.log'), 'utf8')
   assert.match(afterFailure, /backend.*oa:error.denied/)
   assert.ok(!afterFailure.includes(app.key))
@@ -85,34 +85,30 @@ for (const name of ['SIGKILL', 'SIGINT', 'SIGHUP', 'SIGTERM'] as const) {
   })
 }
 
-test('更新取消、失败接回、成功接手', async (t) => {
+test('画布没存上原话返回，旧后台不动；存好后可以接手', async (t) => {
   const app = await suite(t)
   const next = { ...app.config, version: 'b' }
-  const cancel = join(next.root, 'cancel')
-  writeFileSync(cancel, '')
-  assert.equal((await app.launch(next)).state, 'cancelled')
+  const unsaved = join(next.root, 'unsaved')
+  writeFileSync(unsaved, '')
+  await assert.rejects(app.launch(next), { code: 'oa:launch.unsaved', message: '有一个浏览器窗口的改动没存上，先不换新版。到那个窗口存好，再试一次。' })
   assert.equal(app.events().filter(row => row.event === 'opened').length, 1)
   assert.deepEqual(await app.client.get('backend'), app.backend)
-  rmSync(cancel)
-  await assert.rejects(app.launch({ ...next, backend: { ...next.backend, program: join(next.root, 'missing') } }))
-  await until(() => app.client.get('backend'))
-  assert.ok(app.events().some(row => row.event === 'rollback'))
   assert.deepEqual(await app.client.get('host'), app.host)
-  const mute = join(next.root, 'mute')
-  writeFileSync(mute, '')
-  await assert.rejects(app.launch(next), /oa:error.mute/)
-  await until(() => app.events().filter(row => row.event === 'rollback').length === 2)
-  assert.deepEqual(await app.client.get('host'), app.host)
-  rmSync(mute)
+  rmSync(unsaved)
   const updated = await app.launch(next)
   try {
     assert.ok(updated.state === 'updated')
     assert.deepEqual(updated.reply, { backend: await updated.client.get('backend'), secret: 'reply-' + app.key })
-    const log = readFileSync(join(next.root, 'logs', 'guard.log'), 'utf8')
-    assert.ok(!log.includes(app.key))
     await until(() => !alive(app.guard))
     assert.deepEqual(await updated.client.get('host'), app.host)
     assert.deepEqual(await updated.client.get('service'), app.service)
+    // An undisturbed change logs nothing, so give the new guard something to report.
+    assert.ok(signal(app.service, 'SIGKILL'))
+    const file = join(next.root, 'logs', 'guard.log')
+    await until(() => existsSync(file))
+    const log = readFileSync(file, 'utf8')
+    assert.match(log, /service 意外退出/)
+    assert.ok(!log.includes(app.key) && !log.includes('bootstrap-'))
   } finally {
     await updated.client.quit()
   }

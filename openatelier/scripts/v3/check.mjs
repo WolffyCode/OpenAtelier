@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { browserEntries, checkWebOutput, fonts, webDir } from './web.mjs'
+import { checkWorks } from './works.mjs'
 
 const root = fileURLToPath(new URL('../../../packages/oa/', import.meta.url))
 const load = createRequire(join(root, 'package.json'))
@@ -14,6 +15,8 @@ const read = file => readFileSync(join(root, file), 'utf8')
 const workspace = yaml.parse(read('pnpm-workspace.yaml'))
 const lock = yaml.parse(read('pnpm-lock.yaml'))
 const legacy = /@deepseek-ai\/|(?:^|["/@\s])(?:dsh|cordis)(?:[-/:@."\s]|$)/i
+/** Variables, classes, attributes, storage keys and events of DeepSeek Harness. Its name may be told, as its licence asks. */
+const legacyNames = /--ds[hw]?-|\bdata-ds[hw]-|(?<![\w@/-])ds[hw][-.:_][a-z]|\bdataset\.ds[hw]/i
 const official = { '@getpaseo/client': '0.22.4', '@getpaseo/protocol': '0.22.4' }
 const clientTypes = '@getpaseo/client/internal/daemon-client'
 const providerConfig = '@getpaseo/protocol/provider-config'
@@ -35,8 +38,14 @@ const model = chat + '/model'
 const views = chat + '/views'
 const bridge = '@openatelier/backend-core-paseo-bridge'
 const gateway = '@openatelier/backend-service-gateway'
+const records = '@openatelier/backend-core-records'
 const layout = '@openatelier/backend-core-layout'
+const preferences = '@openatelier/backend-core-preferences'
 const ui = '@openatelier/frontend-ui-base'
+const uiReact = '@openatelier/frontend-ui-react'
+const react = { react: '19.3.1' }
+/** Stylesheets become modules after the compiler has run. */
+const styledBuild = 'tsc -p tsconfig.json && node ../../frontend/ui-react/styles.mjs'
 const card = '@openatelier/frontend-card'
 const canvas = '@openatelier/frontend-canvas'
 const shell = '@openatelier/frontend-shell'
@@ -47,6 +56,8 @@ const kernel = '@openatelier/frontend-plugin-kernel'
 const guard = '@openatelier/backend-core-guard'
 const terminal = '@openatelier/backend-core-terminal'
 const terminalPlugin = '@openatelier/plugin-terminal'
+const settingsPlugin = '@openatelier/plugin-settings'
+const managerPlugin = '@openatelier/plugin-manager'
 const cliDir = '../../openatelier/apps/cli'
 const cli = '@openatelier/cli'
 const pluginTests = [...nodeTests, ...files, 'node:os', 'node:net', 'node:url', 'node:events', 'node:timers/promises', contract, plugin]
@@ -62,6 +73,30 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
+/**
+ * A part of the window with nothing of its own in the backend. Its views are of React.
+ * @param later - The modules that bring React, by the one file that loads each when it is wanted.
+ */
+function interfacePlugin(name, scripts, later, devDependencies = {}) {
+  return {
+    name,
+    dependencies: { ...Object.fromEntries([contract, plugin, kernel, ui, uiReact].map(key => [key, 'workspace:*'])), ...react },
+    devDependencies: { ...devDependencies, '@types/react': '19.3.2' },
+    build: styledBuild,
+    imports: [contract, plugin, ui],
+    viewImports: [uiReact, 'react'],
+    later,
+    types: [kernel],
+    // Its page is made of what was built, as the stylesheets are modules only there.
+    tests: [name + '/plugin', name + '/manifest', ...nodeTests, contract, plugin, ui, uiReact, 'react', kernel, ...Object.keys(devDependencies)],
+    test: scripts,
+    exports: {
+      './manifest': { types: './lib/manifest.d.ts', default: './lib/manifest.js' },
+      './plugin': { types: './lib/client/plugin/index.d.ts', default: './lib/client/plugin/index.js' },
+    },
+  }
+}
+
 const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
@@ -70,7 +105,7 @@ const packages = {
     exports: { ...entry, './arguments': { types: './lib/arguments/index.d.ts', default: './lib/arguments/index.js' } },
     dependencies: { zod: '4.6.7', [plugin]: 'workspace:*', '@getpaseo/protocol': official['@getpaseo/protocol'] },
     devDependencies: { '@getpaseo/client': official['@getpaseo/client'] },
-    fileImports: { 'src/index.ts': ['@getpaseo/protocol/agent-labels'] },
+    fileImports: { 'src/index.ts': ['@getpaseo/protocol/agent-labels', '@getpaseo/protocol/timeline-turn'] },
     imports: ['zod',plugin],
     types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
     tests: [...nodeTests,plugin],
@@ -78,14 +113,16 @@ const packages = {
   },
   'paseo-service/runtime': {
     name: runtime,
+    devDependencies: { [guard]: 'workspace:*' },
     dependencies: { ...official, '@getpaseo/server': '0.22.4' },
-    imports: [...files, 'node:url', 'node:child_process', 'node:timers/promises', client, providerConfig, daemonControl],
-    types: [clientTypes],
-    tests: [...files, 'node:readline', 'vitest', clientTypes, daemonControl],
+    imports: [...files, 'node:url', 'node:timers/promises', client, providerConfig, daemonControl],
+    types: [clientTypes, '@getpaseo/server'],
+    tests: [...files, 'node:readline', 'vitest', clientTypes, daemonControl, guard],
     resolvers: [client, providerConfig, daemonControl],
     fixtures: ['tests/provider.mjs', 'tests/derived.mjs'],
     fileImports: {
-      'src/index.ts': [clientTypes],
+      'src/distribution.ts': ['node:child_process', 'node:fs/promises'],
+      'src/index.ts': [clientTypes, '@getpaseo/protocol/agent-state-bucket'],
       'src/providers.ts': ['@getpaseo/protocol/provider-manifest'],
       'src/worker.ts': ['@getpaseo/server', 'node:os'],
       'tests/derived.spec.ts': ['node:child_process'],
@@ -95,38 +132,53 @@ const packages = {
   },
   'backend-core/configuration': {
     fileImports: {
-      'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
+      'src/root.ts': ['node:os', 'node:crypto', records],
       'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
       'tests/login-output.test.ts': ['node:child_process'],
       'tests/root.test.ts': ['node:child_process', 'node:module'],
     },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
-    dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
+    dependencies: { [records]: 'workspace:*', [contract]: 'workspace:*', zod: '4.6.7' },
     imports: ['node:fs', 'node:path', contract, 'zod'],
     tests: [...nodeTests, 'node:fs', 'node:path', contract],
     test,
   },
-  'backend-core/layout': {
-    name: layout,
+  'backend-core/records': {
+    name: records,
     dependencies: { [contract]: 'workspace:*' },
     imports: [...files, contract],
     tests: [...nodeTests, ...files, contract],
     test,
   },
+  'backend-core/layout': {
+    name: layout,
+    dependencies: { [configuration]: 'workspace:*', [records]: 'workspace:*', [contract]: 'workspace:*' },
+    imports: [...files, records, configuration + '/root', contract],
+    tests: [...nodeTests, ...files, configuration + '/root', contract],
+    test,
+  },
+  'backend-core/preferences': {
+    name: preferences,
+    dependencies: { [records]: 'workspace:*', [contract]: 'workspace:*', zod: '4.6.7' },
+    imports: [...files, 'node:os', records, contract, 'zod'],
+    tests: [...nodeTests, ...files, 'node:module', contract],
+    test,
+  },
   'backend-core/paseo-bridge': {
     name: bridge,
-    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
+    dependencies: { [contract]: 'workspace:*', [guard]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
     devDependencies: { [layout]: 'workspace:*' },
-    imports: [contract, runtime, configuration],
-    tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout],
+    imports: [contract, runtime, configuration, guard],
+    fileImports: { 'src/readable.ts': ['node:fs/promises', 'node:path'] },
+    tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout, guard],
     fixtures: ['tests/provider.mjs'],
     test,
   },
   'backend-core/plugin-manager': {
     name: manager,
-    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*' },
-    imports: [...files, contract, plugin],
+    dependencies: { [records]: 'workspace:*', [contract]: 'workspace:*', [plugin]: 'workspace:*' },
+    imports: [...files, records, contract, plugin],
     tests: pluginTests,
     test,
   },
@@ -144,11 +196,11 @@ const packages = {
   'backend-service/gateway': {
     name: gateway,
     dependencies: {
-      [contract]: 'workspace:*', [plugin]: 'workspace:*', [manager]: 'workspace:*', [pluginRuntime]: 'workspace:*', ws: '8.23.2',
+      [records]: 'workspace:*', [contract]: 'workspace:*', [plugin]: 'workspace:*', [manager]: 'workspace:*', [pluginRuntime]: 'workspace:*', ws: '8.23.2',
     },
     devDependencies: { [backendClient]: 'workspace:*', '@types/ws': '8.18.1' },
-    imports: [...files, 'node:http', 'node:net', 'node:os', 'ws', contract, contract + '/arguments', plugin, manager, pluginRuntime],
-    tests: [...pluginTests, 'node:http', 'ws', backendClient],
+    imports: [...files, records, 'node:http', 'node:net', 'node:os', 'ws', contract, contract + '/arguments', plugin, manager, pluginRuntime],
+    tests: [...pluginTests, 'node:http', 'node:module', 'ws', backendClient],
     test,
   },
   'frontend/backend-client': {
@@ -166,9 +218,19 @@ const packages = {
     test,
   },
   'frontend/ui-base': {
-    ...frontend(ui, [plugin]),
-    devDependencies: browserTests,
-    tests: [plugin, ...nodeTests, 'esbuild', 'playwright-core'],
+    // Version 10, which the Paseo App parses replies with, needs a module of Node.
+    ...frontend(ui, [plugin], false, { 'markdown-it': '14.4.1', fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
+    devDependencies: { [browserHarness]: 'workspace:*', '@types/markdown-it': '14.1.2' },
+    tests: [plugin, ...nodeTests, browserHarness],
+  },
+  'frontend/ui-react': {
+    ...frontend(uiReact, [ui], false, { ...react, 'react-dom': '19.3.1' }),
+    exports: { ...entry, './styles': { types: './styles.d.ts' } },
+    devDependencies: { [browserHarness]: 'workspace:*', '@types/react': '19.3.2', '@types/react-dom': '19.3.0', esbuild: '0.25.12' },
+    fileImports: { 'src/mount.tsx': ['react-dom/client'] },
+    tests: [uiReact, ui, 'react', ...nodeTests, browserHarness],
+    build: 'tsc -p tsconfig.json && node styles.mjs',
+    test: 'node --test --test-concurrency=1 tests/*.test.ts',
   },
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': {
@@ -183,17 +245,22 @@ const packages = {
     types: [canvas],
   },
   'frontend/shell': {
-    ...frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
-    devDependencies: { [browserHarness]: 'workspace:*' },
-    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, browserHarness],
+    ...frontend(shell, [contract, plugin, ui, canvas, kernel, uiReact], false, react),
+    imports: [contract, plugin, ui, canvas, kernel],
+    viewImports: [uiReact, 'react'],
+    build: styledBuild,
+    later: { 'src/canvas-plugin.ts': './design/CanvasDesignPage.tsx' },
+    devDependencies: { [browserHarness]: 'workspace:*', '@types/react': '19.3.2' },
+    tests: [shell, contract, plugin, ui, canvas, kernel, ...nodeTests, browserHarness],
     test: test + ' && ' + viewTest,
   },
   'plugins/chat': {
     name: chat,
-    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*', [kernel]: 'workspace:*', [canvas]: 'workspace:*' },
-    imports: [contract,plugin],
+    dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*', [kernel]: 'workspace:*', [canvas]: 'workspace:*', [ui]: 'workspace:*' },
+    devDependencies: { [browserHarness]: 'workspace:*' },
+    imports: [contract, plugin, ui],
     types: [kernel,canvas],
-    tests: [...nodeTests, contract, plugin],
+    tests: [...nodeTests, contract, plugin, ui, browserHarness],
     testTypes: [kernel,canvas],
     test: 'node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts tests/plugin/*.test.ts',
     exports: {
@@ -220,7 +287,8 @@ const packages = {
   'backend-core/terminal': {
     name: terminal,
     dependencies: { [contract]: 'workspace:*', [guard]: 'workspace:*', '@xterm/headless': '6.0.0', '@xterm/addon-serialize': '0.14.0', 'node-pty': '1.2.0-beta.15' },
-    devDependencies: { [configuration]: 'workspace:*' },
+    devDependencies: { [configuration]: 'workspace:*', esbuild: '0.25.12' },
+    build: 'tsc -p tsconfig.json && node build.mjs',
     imports: [...files, 'node:child_process', 'node:events', 'node:fs/promises', 'node:net', 'node:timers/promises', 'node:util',
       'node:os', 'node:url', contract, guard, '@xterm/headless', '@xterm/addon-serialize', 'node-pty'],
     tests: [...nodeTests, ...files, 'node:child_process', 'node:events', 'node:module', 'node:net', 'node:os',
@@ -250,29 +318,41 @@ const packages = {
       './plugin': { types: './lib/client/plugin/index.d.ts', default: './lib/client/plugin/index.js' },
     },
   },
+  'plugins/settings': interfacePlugin(settingsPlugin,
+    'node --test --test-concurrency=1 tests/model/*.test.ts tests/views/*.test.ts',
+    {
+      'src/client/plugin/index.ts': '../views/panel/SettingsPanel.tsx', 'src/client/plugin/core.ts': '../views/about/AboutPages.tsx',
+    }, { [browserHarness]: 'workspace:*' }),
+  'plugins/manager': interfacePlugin(managerPlugin,
+    'node --test --test-concurrency=1 tests/model/*.test.ts tests/views/*.test.ts',
+    { 'src/client/plugin/index.ts': '../views/PluginsPage.tsx' }, { [browserHarness]: 'workspace:*' }),
   [webDir]: {
     name: '@openatelier/web',
-    dependencies: Object.fromEntries([bridge, layout, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat,
-      configuration, guard, terminal, terminalPlugin].map(name => [name, 'workspace:*'])),
-    devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
+    dependencies: Object.fromEntries([bridge, layout, preferences, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat,
+      configuration, guard, terminal, terminalPlugin, settingsPlugin, managerPlugin].map(name => [name, 'workspace:*'])),
+    devDependencies: { [browserHarness]: 'workspace:*', '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
     build: 'tsc -p tsconfig.json && node lib/build.js',
     test,
     imports: [],
-    tests: [...nodeTests, 'node:fs', 'node:path', 'node:child_process', 'node:timers/promises', contract, model, shell, canvas, ui, guard, backendClient],
+    tests: [browserHarness, ...nodeTests, 'node:events', 'node:fs', 'node:http', 'node:stream', 'node:module', 'node:path', 'node:child_process', 'node:timers/promises', contract, model, shell, canvas, ui, guard, backendClient],
     testTypes: [bridge, kernel],
     fileImports: {
+      'tests/capabilities.test.ts': [configuration, layout],
+      'tests/deployment.ts': ['node:url'],
+      'tests/windows/disk.ts': ['node:module'],
       'src/start.ts': ['node:child_process', contract, './application.ts'],
       'src/application.ts': ['node:url', configuration + '/root', guard, './version.ts'],
       'src/reports.ts': ['node:util', guard],
-      'src/backend.ts': [guard, './reports.ts', './server.ts'],
-      'src/version.ts': ['node:fs'],
+      'src/backend.ts': [guard, './reports.ts', './server.ts', './replace.ts'],
+      'src/replace.ts': [contract],
+      'src/version.ts': ['node:fs', 'node:url'],
       'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, plugin, './official/backend.ts', './capabilities.ts', './static.ts'],
-      'src/official/backend.ts': [chat + '/manifest', terminalPlugin + '/manifest'],
-      'src/capabilities.ts': [contract, plugin, bridge, layout, gateway, configuration, guard, terminal, './version.ts'],
+      'src/official/backend.ts': [chat, terminalPlugin, settingsPlugin, managerPlugin].map(name => name + '/manifest'),
+      'src/capabilities.ts': [contract, plugin, bridge, layout, preferences, gateway, configuration, guard, terminal, './version.ts', './replace.ts'],
       'src/static.ts': ['node:fs', './assets.ts'],
       'src/assets.ts': [],
       'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
-      'src/official/frontend.ts': [chat + '/plugin', terminalPlugin + '/plugin'],
+      'src/official/frontend.ts': [chat, terminalPlugin, settingsPlugin, managerPlugin].map(name => name + '/plugin'),
       ...Object.fromEntries(browserEntries.filter(name => name !== 'official/frontend').map(name => [
         'src/' + name + '.ts',
         [contract, backendClient, ...(name === 'connection' ? [kernel] : []), ...(name === 'navigation' ? [model] : []),
@@ -300,9 +380,12 @@ function checkImports(dir, file, policy) {
   const sourcePath = file.replace(/^lib\/(.*)\.js$/, 'src/$1.ts')
   const specific = policy.fileImports?.[sourcePath]
   if (webSource) assert(specific, 'Unknown web entry: ' + file)
-  const allowed = [...(test ? policy.tests : policy.imports), ...(specific ?? [])]
+  /** Views of React, and the hooks beside them. */
+  const isView = !!policy.later && (file.endsWith('.tsx') || /\/use-[\w-]+\.ts$/.test(file))
+  const allowed = [...(test ? policy.tests : policy.imports), ...(isView ? policy.viewImports ?? [] : []), ...(specific ?? [])]
   const types = test && policy.testTypes ? policy.testTypes : policy.types
   const resolvers = webSource && sourcePath === 'src/build.ts' ? [views] : policy.resolvers
+  if (!test) checkNames(file, source.text)
   assert(!source.referencedFiles.length && !source.typeReferenceDirectives.length, 'Unexpected reference in ' + file)
   function checkSpecifier(specifier, typeOnly) {
     if (specifier.startsWith('.')) {
@@ -314,19 +397,26 @@ function checkImports(dir, file, policy) {
       } else {
         assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
         if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.fail('Chat manifest can only import the shared plugin contract')
+        // The plugin itself would bring React with the page. It loads such a view when it is wanted.
+        if (policy.later && target.endsWith('.tsx')) assert(test || file.endsWith('.tsx'), 'View of React loaded with the page: ' + specifier)
         if (file.startsWith('src/client/model/')) assert(inside('src/client/model'), 'Model cannot import views')
       }
       return
     }
     if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.equal(specifier, plugin)
     const httpType = webSource && sourcePath === 'src/static.ts' && specifier === 'node:http'
-    assert(allowed.includes(specifier) || (typeOnly && (httpType || types?.includes(specifier))),
+    const guardType = webSource && sourcePath === 'src/server.ts' && specifier === guard
+    assert(allowed.includes(specifier) || (typeOnly && (httpType || guardType || types?.includes(specifier))),
       'Unexpected import: ' + specifier)
   }
   function checkDynamicImport(node) {
     const [target] = node.arguments
     const program = policy.programs?.[sourcePath]
     if (program) return assert.equal(target.getText(source), program, 'Unexpected program in ' + file)
+    if (policy.later?.[sourcePath]) {
+      assert(ts.isStringLiteral(target) && target.text === policy.later[sourcePath], 'Unexpected late module in ' + file)
+      return
+    }
     // A test can load a module late, after installing its hooks. The same import rules apply.
     if (test && ts.isStringLiteral(target)) return checkSpecifier(target.text)
     assert(policy.name === kernel && sourcePath === 'src/module.ts' && !test && node.arguments.length === 1,
@@ -360,6 +450,18 @@ function checkImports(dir, file, policy) {
   visit(source)
 }
 
+function checkNames(file, text) {
+  const [name] = legacyNames.exec(text) ?? []
+  assert(!name, 'Name of DeepSeek Harness in ' + file + ': ' + name)
+}
+
+/** A stylesheet takes nothing from another file. */
+function checkStylesheet(dir, file) {
+  const text = read(join(dir, file))
+  checkNames(file, text)
+  assert(!/@import\b|\bcomposes\s*:[^;]*\bfrom\b|\burl\(/.test(text), 'Unexpected reference in ' + file)
+}
+
 function checkSources(dir, policy) {
   const assets = new Set(policy.assets)
   for (const area of ['src', 'tests']) {
@@ -371,7 +473,12 @@ function checkSources(dir, policy) {
       const file = relative(join(root, dir), join(entry.parentPath, entry.name))
       if (policy.areas) assert(policy.areas.some(prefix => file.startsWith(prefix)), 'Unexpected package path: ' + file)
       if (assets.delete(file)) continue
-      assert(file.endsWith('.ts') || policy.fixtures?.includes(file), 'Unexpected source: ' + file)
+      if (policy.build?.endsWith('styles.mjs') && file.startsWith('src/') && file.endsWith('.module.css')) {
+        checkStylesheet(dir, file)
+        continue
+      }
+      const isCode = file.endsWith('.ts') || (policy.build?.endsWith('styles.mjs') && file.endsWith('.tsx'))
+      assert(isCode || policy.fixtures?.includes(file), 'Unexpected source: ' + file)
       checkImports(dir, file, policy)
     }
   }
@@ -457,7 +564,7 @@ function check() {
     allowBuilds: { esbuild: false, 'msgpackr-extract': false, 'node-pty': false },
   })
   assert.deepEqual(Object.keys(lock.importers).sort(), ['.', ...workspace.packages].sort())
-  for (const name of ['shell/NOTICE', 'ui-base/NOTICE', 'ui-base/LICENSE-Apache-2.0.txt', 'ui-base/LICENSE-lucide-ISC.txt', 'ui-base/LICENSE-one-dark-pro-MIT.txt']) {
+  for (const name of ['shell/NOTICE', 'ui-base/NOTICE', 'ui-base/LICENSE-Apache-2.0.txt', 'ui-base/LICENSE-lucide-ISC.txt', 'ui-base/LICENSE-one-dark-pro-MIT.txt', 'ui-react/NOTICE']) {
     const path = join(root, 'frontend', name)
     assert.equal(realpathSync(path), path)
     assert(readFileSync(path).length > 0, 'Missing UI attribution: ' + name)
@@ -475,7 +582,8 @@ check()
 if (process.argv[2] === '--web-output') {
   const policy = packages[webDir]
   for (const file of Object.keys(policy.fileImports)) {
+    if (file.startsWith('tests/')) continue
     checkImports(webDir, file.replace('src/', 'lib/').replace(/\.ts$/, '.js'), policy)
   }
-  checkWebOutput(root)
+  checkWebOutput(root, checkWorks)
 }

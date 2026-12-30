@@ -1,9 +1,5 @@
 # Shared canvas layout
 
-Call `openLayout(dataRoot)` once during application assembly with the canonical private data root. Register its `backend` alongside the conversation bridge. The private runtime holds the exclusive lease. All windows share the synchronous revision check and atomic replacement.
+Open one `openCanvas(dataRoot, hostId)` under the exclusive backend lease. The first load creates the primary canvas in `layout/canvas.json` only if the root has never recorded a canvas. Loading an existing valid file completes an interrupted marker update. If a previously marked file is missing, reads fail with `oa:error.invalid`, edits with `oa:error.unavailable`, and the live tab list remains unknown until the file is restored and loaded again. The full record list and recent page sequence numbers share an atomic replacement. `readLayout` exposes the latest committed revision with the local host ID. `editLayout` accepts one numbered edit batch and returns the stored revision. A retained receipt prevents replay. When the receipt is gone and the first transmission predates the maximum evicted revision, the store rejects the batch with `oa:error.receipt-expired` and preserves the committed file.
 
-The store writes `layout/layout.json` for the whole data root. A snapshot contains only `revision` and the serialized `layout`. Switching the conversation workspace does not select another file. A stale save fails; reload and reconcile pending changes before trying again.
-
-`openTabs()` returns a source of `{ revision, tabs }`. Before the first load or after a failed read its snapshot is `null`, not an empty list. Hidden boards count; closed cards and deleted boards do not. Only successful saves publish edits.
-
-The temporary file is flushed before rename. An abrupt process exit can leave an unused temporary file. Publishing a rename does not guarantee survival of physical disk failure. Conversation timelines and message delivery receipts stay with the native service.
+`openTabs()` is the source for the terminal owner. It includes tabs on live cards across all live canvases. Closed cards and deleted canvases retain their tabs for undo. An unreadable file gives the terminal owner an unknown list. The independent `layout/last-view.json` file is only read or replaced on request. No view change publishes a canvas revision.

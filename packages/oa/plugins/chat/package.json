@@ -31,6 +31,10 @@
     "@openatelier/contracts-backend": "workspace:*",
     "@openatelier/contracts-plugin": "workspace:*",
     "@openatelier/frontend-plugin-kernel": "workspace:*",
-    "@openatelier/frontend-canvas": "workspace:*"
+    "@openatelier/frontend-canvas": "workspace:*",
+    "@openatelier/frontend-ui-base": "workspace:*"
+  },
+  "devDependencies": {
+    "@openatelier/frontend-browser-test": "workspace:*"
   }
 }

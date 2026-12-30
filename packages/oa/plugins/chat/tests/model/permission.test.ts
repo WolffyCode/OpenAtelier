@@ -36,14 +36,15 @@ test('unsequenced requests deduplicate by ID and allow and deny return their nat
 test('questions, special actions and persistent changes forward intact, and stop stays available', async () => {
   const { model, feed, decisions, calls, state } = await opened()
   const cases: Partial<AgentPermissionRequest>[] = [
-    { kind: 'question' }, { kind: 'other' }, { kind: 'plan' }, { kind: 'mode' },
+    { kind: 'question', input: { questions: [{ header: 'key', question: 'value?', options: [] }] } },
+    { kind: 'other' }, { kind: 'plan' }, { kind: 'mode' },
     { actions: [{ id: 'action', label: 'accept', behavior: 'allow', intent: 'implement' }] },
     { input: { questions: [] } }, { name: 'read' }, { input: { command: '  ' } },
     { input: { command: 'echo one', cwd: false } }, { input: { command: 'echo one', extra: true } },
     { provider: 'claude', name: 'Bash' }, { input: { command: 'echo one', description: 'other' } },
   ]
   const pendingPermissions = cases.map((patch, index) => ({ ...request, ...patch, id: String(index) }))
-  feed.snapshot({ ...agent, pendingPermissions })
+  feed.snapshot({ ...agent, status: 'running', pendingPermissions })
   await flush()
   assert.equal(state().requests.pending.length, cases.length)
   assert.deepEqual(state().requests.pending, pendingPermissions)
@@ -362,7 +363,7 @@ for (const route of ['snapshot', 'refresh'] as const) {
   for (const same of [true, false]) {
     test('a request keeps its known turn through an unnumbered snapshot and ' + route + ', same turn ' + same, async (t) => {
       const reply = Promise.withResolvers<PermissionResult>()
-      const { model, state, feed, feeds, backend } = await opened({ [methods.respond]: () => reply.promise })
+      const { model, state, feed, feeds, handlers } = await opened({ [methods.respond]: () => reply.promise })
       t.after(model.dispose)
       feed.snapshot(activeA)
       feed.event({ type: 'permission_requested', provider: 'codex', request })
@@ -373,7 +374,7 @@ for (const route of ['snapshot', 'refresh'] as const) {
       const writing = model.commands.requests.respond(request.id, resolution)
       const next = same ? activeA : activeB
       if (route === 'refresh') {
-        Object.assign(backend, { [methods.get]: async () => ({ agent: next, project: null }) })
+        Object.assign(handlers, { [methods.get]: async () => ({ agent: next, project: null }) })
         await model.commands.session.refresh()
       }
       const current = feeds.at(-1)!

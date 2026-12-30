@@ -1,7 +1,7 @@
 import type { AgentSnapshotPayload, AgentTimelineItem, FetchAgentTimelinePayload as Page } from '@openatelier/contracts-backend'
 
 export const id = '04691f65-9d21-4230-b67e-9923e43a6234'
-export const target = { instanceId: 'local', workspaceId: 'workspace', agentId: id }
+export const target = { workspaceId: 'workspace', agentId: id }
 export const timestamp = '2026-01-01T00:00:00Z'
 export const agent: AgentSnapshotPayload = {
   id, provider: 'codex', cwd: '/workspace', workspaceId: target.workspaceId, model: null, status: 'idle',

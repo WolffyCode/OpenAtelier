@@ -1,0 +1,422 @@
+/* The settings: the tree of pages at the left, the page shown at the right. */
+
+:where(.panel, .panel *, .panel *::before, .panel *::after) {
+  corner-shape: superellipse(1.5);
+  /* As the parts of the pages were drawn. The window around them counts borders in. */
+  box-sizing: content-box;
+}
+
+/* It grows out of the gear at the top of the right bar, and shrinks back into it. */
+.panel {
+  --settings-nav-width: 236px;
+  --settings-page-inset: 32px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--settings-nav-width) minmax(0, 1fr);
+  box-sizing: border-box;
+  width: min(1132px, calc(100vw - 112px));
+  height: min(840px, calc(100vh - 108px));
+  /* 12 px above the middle. */
+  margin-bottom: 24px;
+  overflow: hidden;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--oa-alias-bg-layer-1);
+  box-shadow: var(--oa-shadow-popup);
+  outline: none;
+  transform-origin: calc(100% + 40px) 0;
+  animation: panel-in 320ms cubic-bezier(.16, 1, .3, 1);
+}
+
+/* The layer around the panel says when it leaves. */
+[data-leaving] .panel {
+  animation: panel-out 200ms ease-in forwards;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: scale(.5);
+  }
+}
+
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: scale(.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  [data-leaving] .panel {
+    animation: none;
+  }
+}
+
+/* Any class of a page's own goes before these two. */
+:where(.panel) button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+:where(.panel) [data-oa-automatic-focus] {
+  outline: none;
+}
+
+:where(.panel) :focus-visible:where(:not([data-oa-automatic-focus])) {
+  outline: 2px solid var(--oa-focus-ring);
+  outline-offset: -2px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 10px;
+  border-inline-end: 1px solid var(--oa-border);
+  background: var(--oa-bg-side);
+}
+
+.panel .back {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 6px 0 4px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  color: var(--oa-alias-label-tertiary);
+}
+
+.field:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oa-alias-label-primary);
+  font: inherit;
+}
+
+/* The field's own edge shows the focus. */
+.panel .field input:focus-visible {
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--oa-alias-label-tertiary);
+}
+
+.field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.tree {
+  min-height: 0;
+  overflow-y: auto;
+  /* The scrollbar lies in the panel's own margin, so rows keep their width. */
+  margin-inline-end: -10px;
+  padding: 0 0 8px;
+  scrollbar-gutter: stable;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 31px;
+  padding-inline: 14px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row[aria-level="1"] {
+  height: 28px;
+  margin-top: 10px;
+  padding-inline-start: 0;
+  font-weight: 600;
+}
+
+.row[aria-level="1"]:first-child {
+  margin-top: 6px;
+}
+
+.row[aria-level="3"] {
+  height: 28px;
+  padding-inline-start: 61px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.row[aria-selected="true"] {
+  background: var(--oa-alias-bg-overlay);
+  color: var(--oa-alias-label-primary);
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--oa-alias-label-tertiary);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  margin-inline: 2px 9px;
+  color: var(--oa-alias-label-secondary);
+}
+
+.row[aria-selected="true"] .icon {
+  color: inherit;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name mark {
+  border-radius: 3px;
+  background: var(--oa-bg-list-match);
+  color: var(--oa-fg-list-match);
+}
+
+.mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-focus-ring);
+  margin-inline-start: 8px;
+}
+
+.count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--oa-accent-fill);
+  color: var(--oa-fg-on-accent);
+  font-size: 11px;
+}
+
+.count[data-bad] {
+  background: var(--oa-danger-fill);
+}
+
+.none {
+  margin: 0;
+  padding: 18px 10px;
+  overflow-wrap: anywhere;
+  color: var(--oa-alias-label-secondary);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 54px;
+  /* The steps of the path have 8 px of their own, so the first word stands over the edge of the cards. */
+  padding-inline: calc(var(--settings-page-inset) - 8px);
+}
+
+.head:has(> .title) {
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: 88px;
+  padding: 24px var(--settings-page-inset) 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: calc(24px + var(--oa-shell-font-delta));
+  line-height: calc(32px + var(--oa-shell-font-delta));
+  letter-spacing: -.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--oa-alias-label-secondary);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.path li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.path li > svg {
+  flex: none;
+  color: var(--oa-alias-label-tertiary);
+}
+
+.path li > span,
+.path li > button {
+  height: 32px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  line-height: 32px;
+  text-overflow: ellipsis;
+}
+
+.path li[aria-current] {
+  color: var(--oa-alias-label-primary);
+  font-weight: 600;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* The cards grow to 896 px and then stay in the middle. The 2 px keep the ring of a first control. */
+  padding: 2px max(var(--settings-page-inset), calc((100% - 896px) / 2)) 40px;
+}
+
+@media (hover: hover) {
+  .panel .back:hover,
+  .path li > button:hover {
+    background: var(--oa-alias-bg-overlay);
+    color: var(--oa-alias-label-primary);
+  }
+
+  .field button:hover,
+  .row:hover:not([aria-selected="true"]),
+  .row[aria-expanded] .arrow:hover {
+    background: var(--oa-alias-interactive-bg-hover);
+  }
+}
+
+/* A narrow window keeps the icons of the pages; the page over the one shown stands for it. */
+@media (width < 900px) {
+  .panel {
+    --settings-nav-width: 52px;
+    --settings-page-inset: 16px;
+    width: calc(100vw - 24px);
+    height: calc(100vh - 70px);
+  }
+
+  .nav {
+    padding: 10px 8px;
+  }
+
+  .field,
+  .back span,
+  .arrow,
+  .name,
+  .row[aria-level="3"] {
+    display: none;
+  }
+
+  .panel .back,
+  .row[aria-level="2"] {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tree {
+    margin-inline-end: 0;
+    scrollbar-gutter: auto;
+  }
+
+  .row[aria-level="1"],
+  .row[aria-level="1"]:first-child {
+    height: 14px;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+  }
+
+  .icon {
+    margin: 0;
+  }
+
+  .row {
+    position: relative;
+  }
+
+  .mark {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    margin: 0;
+  }
+
+  /* No room for the number: a dot in its color. */
+  .count {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    min-width: 0;
+    width: 7px;
+    height: 7px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .row[data-holds-current]:not([aria-level="1"]) {
+    background: var(--oa-alias-bg-overlay);
+  }
+}

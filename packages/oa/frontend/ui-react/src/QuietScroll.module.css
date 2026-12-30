@@ -1,0 +1,43 @@
+/* A 4 px thumb, 6 px under the pointer, in a 10 px gutter that stays put. */
+.quiet,
+.quiet * {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.quiet::-webkit-scrollbar,
+.quiet ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.quiet::-webkit-scrollbar-track,
+.quiet ::-webkit-scrollbar-track,
+.quiet::-webkit-scrollbar-corner,
+.quiet ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.quiet::-webkit-scrollbar-thumb,
+.quiet ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent content-box;
+}
+
+.quiet::-webkit-scrollbar-thumb:hover,
+.quiet ::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+}
+
+/* The marks stand on the scroller itself, so showing its thumb restyles nothing under it. */
+.quiet:is([data-oa-scrolling], [data-oa-pointer-over])::-webkit-scrollbar-thumb,
+.quiet :is([data-oa-scrolling], [data-oa-pointer-over])::-webkit-scrollbar-thumb {
+  background-color: var(--oa-alias-scrollbar-bg-l2);
+}
+
+.quiet:is([data-oa-scrolling], [data-oa-pointer-over])::-webkit-scrollbar-thumb:hover,
+.quiet :is([data-oa-scrolling], [data-oa-pointer-over])::-webkit-scrollbar-thumb:hover {
+  background-color: var(--oa-alias-scrollbar-hover-l2);
+}

@@ -19,7 +19,11 @@ async function scenario(t: TestContext) {
     writeFileSync(path, '')
     return () => rmSync(path, { force: true })
   }
-  return { ...app, root, next, hold, eventsOf: events, seen }
+  const restarted = () => until(async () => {
+    const current = await app.client.get('backend')
+    return current && current.pid !== app.backend.pid
+  })
+  return { ...app, root, next, hold, eventsOf: events, seen, restarted }
 }
 
 function outcome<T>(promise: Promise<T>) {
@@ -41,6 +45,7 @@ test('A 两个更新只问一次，提交后旧看守不再拥有任何进程', 
   try {
     const result = await deadline(repeated, 1500)
     assert.ok(result instanceof Error && result.message.includes('正在更新'))
+    assert.equal((result as NodeJS.ErrnoException).code, 'oa:launch.busy')
   } finally { release() }
   const next = await update
   assert.ok(!(next instanceof Error))
@@ -50,14 +55,70 @@ test('A 两个更新只问一次，提交后旧看守不再拥有任何进程', 
   await next.client.quit()
 })
 
-test('新后台一直不答，十秒后退回旧的，正在跑的进程不断', async (t) => {
+const timeoutRefusal = {
+  code: 'oa:launch.unresponsive',
+  message: '后台没有回应，先不换新版。等一会儿再试一次；一直这样，可以仍然换新版，还没存的改动可能会丢，终端不受影响。',
+}
+
+const noAnswer = { code: 'oa:launch.unsaved', message: '后台没有回应，先不换新版。等一会儿再试一次。' }
+
+test('旧后台存画布时崩溃，原看守保留终端，等明确重试才交接', async (t) => {
+  const app = await scenario(t)
+  const release = app.hold('update')
+  const refused = assert.rejects(app.launch(app.next), noAnswer)
+  await app.seen('update')
+  assert.ok(signal(app.backend, 'SIGKILL'))
+  await refused
+  assert.ok(alive(app.guard))
+  assert.deepEqual(await app.client.get('host'), app.host)
+  release()
+  await app.restarted()
+  const next = await app.launch(app.next)
+  assert.equal(next.state, 'updated')
+  assert.deepEqual(await next.client.get('host'), app.host)
+})
+
+test('旧后台保存连接断开且收尾卡住，拒绝交接，原看守继续负责终端', async (t) => {
+  const app = await scenario(t)
+  const release = app.hold('backend-stop')
+  const disconnect = join(app.root, 'disconnect-replace')
+  writeFileSync(disconnect, '')
+  await assert.rejects(app.launch({ ...app.next, allowUnresponsive: true }), noAnswer)
+  assert.ok(alive(app.guard))
+  assert.deepEqual(await app.client.get('host'), app.host)
+  rmSync(disconnect)
+  release()
+  await app.restarted()
+  const next = await app.launch(app.next)
+  assert.equal(next.state, 'updated')
+  assert.deepEqual(await next.client.get('host'), app.host)
+})
+
+test('旧后台不回答换版请求，满十秒拒绝，迟到的成功不能代替下一次保存', async (t) => {
+  const app = await scenario(t)
+  const release = app.hold('update')
+  const start = now()
+  await assert.rejects(deadline(app.launch(app.next), 20_000), timeoutRefusal)
+  assert.ok(now() - start >= 10_000)
+  assert.ok(alive(app.guard))
+  assert.deepEqual(await app.client.get('backend'), app.backend)
+  assert.deepEqual(await app.client.get('host'), app.host)
+  release()
+  const opened = await app.launch(app.next)
+  assert.equal(app.events().filter(row => row.event === 'update').length, 2)
+  assert.equal(opened.state, 'updated')
+  assert.deepEqual(await opened.client.get('host'), app.host)
+})
+
+test('提交后新后台一直不答，十秒后报保留，双击仍由新看守回答', async (t) => {
   const app = await scenario(t)
   const release = app.hold('opened')
-  await assert.rejects(app.launch(app.next), /一直没有回答/)
+  await assert.rejects(app.launch(app.next), { code: 'oa:launch.kept', message: /新版没起来.*终端.*一直没有回答/ })
   release()
-  await until(() => app.events().some(row => row.event === 'rollback'))
-  assert.deepEqual(await app.client.get('host'), app.host)
-  assert.equal((await app.launch()).state, 'focused')
+  const opened = await app.launch(app.next)
+  assert.equal(opened.state, 'focused')
+  assert.ok(!alive(app.guard))
+  assert.deepEqual(await opened.client.get('host'), app.host)
 })
 
 for (const updating of [false, true]) {
@@ -109,9 +170,9 @@ test('D 正在退出时再次启动，等原看守退出', async (t) => {
 
 test('E 新看守接过进程时旧看守收到退出信号，只执行一次完整收尾', async (t) => {
   const app = await scenario(t)
-  const release = app.hold('backend-start')
+  const release = app.hold('before-commit')
   const next = outcome(app.launch(app.next))
-  await app.seen('backend-start')
+  await app.seen('before-commit')
   signal(app.guard, 'SIGTERM')
   await delay(100)
   release()
@@ -153,7 +214,10 @@ test('回滚接回途中收到退出信号，不再起后台', async (t) => {
   const app = await scenario(t)
   const event = `before-${app.guard.pid}-claim`
   const release = app.hold(event)
-  const opening = outcome(app.launch({ ...app.next, backend: { ...app.next.backend, program: join(app.root, 'missing') } }))
+  app.hold('before-commit')
+  const opening = outcome(app.launch(app.next))
+  const candidate = await app.seen('before-commit')
+  assert.ok(signal(candidate, 'SIGKILL'))
   await app.seen(event)
   signal(app.guard, 'SIGTERM')
   await delay(100)
@@ -176,6 +240,23 @@ test('停止期间占名，同名启动等原进程退出', async (t) => {
   await stopped
   const result = await other
   assert.ok(!(result instanceof Error) && alive(result) && !alive(app.service))
+})
+
+test('接手只等指定服务，查进程仍立即返回正在停的那个', async (t) => {
+  const app = await scenario(t)
+  const release = app.hold('service-stop')
+  const stopped = app.client.stop('service')
+  await app.seen('service-stop')
+  let answered = false
+  const takeover = app.client.settled('service').then((worker) => { answered = true; return worker })
+  try {
+    assert.deepEqual(await deadline(app.client.get('service'), 1000), app.service)
+    assert.deepEqual(await deadline(app.client.settled('host'), 1000), app.host)
+    await delay(100)
+    assert.equal(answered, false)
+  } finally { release() }
+  await stopped
+  assert.equal(await takeover, null)
 })
 
 test('重复停与整机退出共同等待原收尾，后台最后退出', async (t) => {
@@ -237,8 +318,40 @@ test('交接前候选崩溃，下一次启动清除它的临时地址', async (t
   signal(candidate, 'SIGKILL')
   assert.ok(await opening instanceof Error)
   release()
-  await until(() => app.eventsOf('after-update').length)
+  await until(() => app.eventsOf('after-replace').length)
   await app.launch()
   assert.ok(!existsSync(join(run, stale)) && !existsSync(join(run, stale.slice(0, -8))))
   assert.deepEqual(await app.client.get('host'), app.host)
+})
+
+test('仍然换新版只对这次后台满十秒没回答有效，保留原终端和里面的 shell', async (t) => {
+  const app = await scenario(t)
+  const shell = app.events().find(row => row.name === 'host')?.shell
+  assert.ok(shell && alive(shell))
+  assert.ok(signal(app.backend, 'SIGSTOP'))
+  try {
+    await assert.rejects(app.launch(app.next), timeoutRefusal)
+    assert.deepEqual(await app.client.get('backend'), app.backend)
+    assert.ok(alive(shell))
+    const start = now()
+    const next = await app.launch({ ...app.next, allowUnresponsive: true })
+    assert.ok(now() - start >= 10_000)
+    assert.equal(next.state, 'updated')
+    assert.ok(!alive(app.backend))
+    assert.deepEqual(await next.client.get('host'), app.host)
+    assert.ok(alive(shell))
+    assert.deepEqual(await next.client.get('service'), app.service)
+  } finally {
+    if (alive(app.backend)) signal(app.backend, 'SIGCONT')
+  }
+})
+
+test('仍然换新版不能越过窗口没保存或窗口没回应', async (t) => {
+  const app = await scenario(t)
+  for (const reason of ['有一个浏览器窗口的改动没存上', '有一个客户端窗口没有回应']) {
+    writeFileSync(join(app.root, 'refusal'), reason)
+    await assert.rejects(app.launch({ ...app.next, allowUnresponsive: true }), { code: 'oa:launch.unsaved', message: reason })
+    assert.deepEqual(await app.client.get('backend'), app.backend)
+    assert.deepEqual(await app.client.get('host'), app.host)
+  }
 })

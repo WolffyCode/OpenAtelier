@@ -1,8 +1,7 @@
-import { element as el, icon, menu, type Key } from '@openatelier/frontend-ui-base'
+import { element as el, icon, matchItems, menu, type Key, type SearchItem } from '@openatelier/frontend-ui-base'
 import type { AgentHistory, Args, methods } from '@openatelier/contracts-backend'
 import type { TabRecord } from '@openatelier/frontend-canvas'
 import { button, type Panels } from './panel.ts'
-import { matchItems, type SearchItem } from './matching.ts'
 import type { Board } from './layout.ts'
 
 export type Action = {
@@ -21,6 +20,7 @@ export type Candidate = SearchItem & {
 }
 export type SearchGroup = { label: string; items(): Candidate[] }
 type SearchHost = {
+  hostId?: () => string
   memory: { group: number; query: string }
   panels: Panels
   board(): Board
@@ -102,6 +102,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   let cursor = 0
   let rows: HTMLElement[] = []
   let loading = '正在读取对话…'
+  let truncated = false
   let failed = false
   function select(index: number) {
     if (!rows.length) return
@@ -130,10 +131,11 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
       return row
     })
     failure.hidden = !failed || group !== 0
-    if (!rows.length && failure.hidden) {
+    if (!rows.length && failure.hidden && !(group === 0 && truncated)) {
       results.append(el('div', 'oa-find-notice', host.history && group === 0 && loading || '没有找到匹配项'))
     }
     results.append(...rows)
+    if (group === 0 && truncated) results.append(el('div', 'oa-find-notice', '只显示了部分结果，请缩小搜索范围'))
     if (append) {
       results.scrollTop = top
       rows[cursor]?.toggleAttribute('data-selected', true)
@@ -169,6 +171,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     generation++
     next = null
     entries.length = 0
+    truncated = false
     reading = false
     failed = false
     loading = '正在读取对话…'
@@ -176,12 +179,15 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     void readPage()
   }
   function add(history: AgentHistory) {
-    for (const { agent } of history.entries) {
-      const places = host.board().canvas.cards.flatMap(card => card.tabs.filter(tab => tab.target?.agentId === agent.id)
+    truncated ||= !!history.searchTruncated
+    for (const { agent, project } of history.entries) {
+      const subtitle = [agent.provider, agent.cwd, project?.checkout.currentBranch].filter(Boolean).join(' · ')
+      const places = host.board().canvas.cards.flatMap(card => card.tabs.filter(tab =>
+        tab.target?.agentId === agent.id && (!host.hostId || tab.hostId === host.hostId()))
         .map(tab => ({ card, tab })))
       const open = (separate = false) => { panels.close(); host.open(agent, destination, separate) }
       entries.push({
-        keys: { title: agent.title || '新对话', subtitle: agent.provider, extra: [agent.id] }, glyph: host.glyph('oa:chat'),
+        keys: { title: agent.title || '新对话', subtitle, extra: [agent.id] }, glyph: host.glyph('oa:chat'),
         hint: places.length ? '已经开着' : undefined,
         choose(node) {
           if (!places.length || destination) return open()
@@ -200,12 +206,12 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   async function readPage() {
     if (!host.history || reading || signal.aborted) return
     const owner = generation
-    const search = input.value
+    const search = input.value.trim()
     const page = next ? { limit: 200, cursor: next } : { limit: 200 }
     reading = true
     retry.disabled = true
     try {
-      const result = await host.history({ ...(search && { search }), page })
+      const result = await host.history({ ...(search && { search }), sort: [{ key: 'updated_at', direction: 'desc' }], page })
       if (owner !== generation || signal.aborted) return
       failed = false
       next = result.pageInfo.hasMore ? result.pageInfo.nextCursor : null

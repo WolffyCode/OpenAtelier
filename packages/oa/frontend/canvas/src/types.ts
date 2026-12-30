@@ -1,12 +1,15 @@
 import type { CardRecord, TabRecord, Unavailable } from '@openatelier/frontend-card'
-import type { MenuItem } from '@openatelier/frontend-ui-base'
+import type { ChoiceList, MenuItem } from '@openatelier/frontend-ui-base'
 import type { CanvasBounds, CanvasMode } from './extent.ts'
 import type { AreaSize, WorldRect } from './layout/world.ts'
 
 export type ScreenRect = WorldRect
 export type StoredExtent = { mode: Exclude<CanvasMode, 'free'>; base: CanvasBounds }
 
-/** A single workspace canvas. No transcript or provider credentials belong in this document. */
+/**
+ * A canvas as one window draws it: the shared cards joined with its own camera, focus, stacking and tabs read.
+ * No transcript or provider credentials belong in it.
+ */
 export interface CanvasRecord {
   id: string
   name: string
@@ -39,9 +42,9 @@ export interface ComponentView {
   onHide?(): void
   /**
    * How large the canvas draws the tab, 1 at its own size. Comes before every onShow, then with every change while the tab
-   * shows, at most once a frame.
+   * shows, at most once a frame. A maximize or restore gives the final scale immediately, before the frame moves.
    */
-  onZoom?(zoom: number): void
+  onZoom?(zoom: number, reason?: 'resize'): void
   /** The tab, or the card showing it, is being moved. Its element may change parents before onDragEnd. */
   onDragStart?(): void
   /** Follows every onDragStart once, after the card has its final size. A cancelled move ends the same way. */
@@ -60,7 +63,8 @@ export interface LinkItem {
 
 export interface Tile {
   kind: Exclude<TabRecord['kind'], 'oa:grid'>
-  activate?(tab: TabRecord): void
+  choices?: ChoiceList
+  activate?(tab: TabRecord, input?: string): void
   label: string
   glyph: string
   color: string

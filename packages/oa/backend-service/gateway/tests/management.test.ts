@@ -8,7 +8,7 @@ import { WebSocket } from 'ws'
 import { managementWire as wire, type ManagementFrame } from '@openatelier/contracts-backend'
 import { apiIds, type PluginManifest } from '@openatelier/contracts-plugin'
 import { startGateway } from '../src/index.ts'
-import { endpoint, fake } from './fixture.ts'
+import { endpoint, fake, noFiles } from './fixture.ts'
 
 const navigation = { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'same-origin' }
 
@@ -27,7 +27,7 @@ async function setupSettings(t: TestContext, brokenRegistry = false) {
   if (brokenRegistry) writeFileSync(registry, '{invalid', { mode: 0o600 })
   const { backend } = fake()
   const gateway = await startGateway({
-    backend, dataRoot: root, official: [chat],
+    backend: () => backend, dataRoot: root, files: noFiles, official: [chat],
     serve(_req, res, grant) { res.end(grant ?? '') },
   })
   const origin = gateway.origin
@@ -145,9 +145,14 @@ test('management hides public providers, checks approved bytes and serializes re
   const result = await one.reply(5, apiIds.install, { id: demo.id, grants: [], digest }, 0)
   assert.equal(typeof result === 'object' && result.revision, 1)
   assert.equal((await two.read(wire.change)).value.plugins[1]?.state, 'disabled')
-  assert.equal(await two.reply(1, apiIds.disable, { id: chat.id }, 0), 'oa:error.conflict')
-  const disabled = await two.reply(2, apiIds.disable, { id: chat.id }, 1)
-  assert.equal(typeof disabled === 'object' && disabled.plugins[0]?.state, 'disabled')
+  assert.equal(await two.reply(1, apiIds.enable, { id: demo.id }, 0), 'oa:error.conflict')
+  const enabled = await two.reply(2, apiIds.enable, { id: demo.id }, 1)
+  assert.equal(typeof enabled === 'object' && enabled.plugins[1]?.state, 'active')
+  two.send({ type: wire.apply, key: 3, id: apiIds.disable, input: { id: chat.id }, revision: 2 })
+  const refused = await two.read(wire.reply)
+  assert('error' in refused)
+  assert.equal(refused.error.code, 'oa:error.forbidden')
+  assert.match(refused.error.message, /一直开着，不能停用/)
   await one.rejected({ type: wire.apply, id: apiIds.enable, input: { id: demo.id }, revision: 2, key: 6, isTrusted: true })
 })
 
@@ -195,7 +200,7 @@ test('a local selection is inspected and approved only by its reviewed host acti
 })
 
 test('failed discovery preserves installed records, notifications and committed settings receipts', async (t) => {
-  const { document, connect, login, staging, registry, demo, chat } = await setupSettings(t)
+  const { document, connect, login, staging, registry, demo } = await setupSettings(t)
   const cookie = await login()
   const client = await connect(cookie)
   client.send({ type: wire.open, ticket: (await document(cookie)).token })
@@ -222,9 +227,9 @@ test('failed discovery preserves installed records, notifications and committed 
   rmSync(staging)
   renameSync(staging + '-away', staging)
   chmodSync(staging, 0o777)
-  const disabled = await client.reply(4, apiIds.disable, { id: chat.id }, 2)
+  const disabled = await client.reply(4, apiIds.disable, { id: demo.id }, 2)
   assert(typeof disabled === 'object')
-  assert.equal(disabled.plugins[0]?.enabled, false)
+  assert.equal(disabled.plugins[1]?.enabled, false)
   assert.equal(disabled.settingsIssue, 'source')
   assert.deepEqual((await client.read(wire.change)).value, disabled)
   chmodSync(staging, 0o700)
@@ -247,4 +252,20 @@ test('an invalid registry remains read-only and reports a safe cause without sho
   assert.equal(JSON.stringify(initial).includes(registry), false)
   assert.equal(await client.reply(1, apiIds.disable, { id: chat.id }, 0), 'oa:error.unavailable')
   assert.equal(readFileSync(registry, 'utf8'), '{invalid')
+})
+
+test('the host stays connected beyond twelve hours without extending an unused document grant', async (t) => {
+  const { document, login, connect } = await setupSettings(t)
+  const cookie = await login()
+  const stale = await document(cookie)
+  const live = await connect(cookie)
+  live.send({ type: wire.open, ticket: (await document(cookie)).token })
+  await live.read(wire.ready)
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 12 * 60 * 60 * 1000 + 1)
+  live.send({ type: wire.list, key: 1 })
+  const reply = await live.read(wire.reply)
+  assert.equal(reply.key, 1)
+  assert.ok('value' in reply)
+  await (await connect(cookie)).rejected({ type: wire.open, ticket: stale.token })
 })

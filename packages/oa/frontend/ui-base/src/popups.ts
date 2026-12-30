@@ -177,7 +177,7 @@ export function menu(options: ({ x: number; y: number } | { button: HTMLElement;
   return close
 }
 
-/** A reversible operation may supply one undo action. */
+/** A reversible operation may supply one undo action. Zero keeps the notice until dismissed. */
 export function toast(message: string, action?: { label: string; run(): void }, ms = 4000) {
   const stack = document.querySelector('.oa-toasts') ?? element('section', 'oa-toasts')
   if (!stack.isConnected) document.body.append(stack)
@@ -188,7 +188,7 @@ export function toast(message: string, action?: { label: string; run(): void }, 
     box.remove()
     if (!stack.childElementCount) stack.remove()
   }
-  const timer = setTimeout(dismiss, ms)
+  const timer = ms ? setTimeout(dismiss, ms) : undefined
   if (action) {
     const button = element('button', '', action.label)
     button.onclick = () => { dismiss(); action.run() }

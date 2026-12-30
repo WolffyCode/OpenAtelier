@@ -2,6 +2,7 @@
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
@@ -9,9 +10,9 @@
     "declaration": true,
     "rootDir": "src",
     "outDir": "lib",
-    "types": [],
+    "types": ["@openatelier/frontend-ui-react/styles"],
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

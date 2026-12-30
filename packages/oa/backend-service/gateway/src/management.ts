@@ -2,10 +2,10 @@
 import { randomBytes } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { BackendError, managementWire as wire, publicError, type ManagementFrame } from '@openatelier/contracts-backend'
+import type { Session } from './sessions.ts'
 import type { PluginService } from './plugins.ts'
 
 type Grant = { session: string; expires: number; active: boolean }
-type Session = { key: string; expires: number }
 const windowMs = 30_000
 
 export function managementAccess() {
@@ -13,7 +13,7 @@ export function managementAccess() {
 
   function issue(session: Session, active = false) {
     const now = Date.now()
-    for (const [entry, value] of tickets) if (value.expires <= now) tickets.delete(entry)
+    for (const [entry, value] of tickets) if (!value.active && value.expires <= now) tickets.delete(entry)
     if (tickets.size >= 256) throw new BackendError('oa:error.unavailable')
     const ticket = randomBytes(32).toString('base64url')
     const expires = active ? session.expires : Math.min(session.expires, now + windowMs)
@@ -28,13 +28,13 @@ export function managementAccess() {
     let lastKey = 0
     let busy = false
     const timer = setTimeout(() => stop(1008), 5000)
-    const expiry = setTimeout(() => stop(1008), Math.max(0, session.expires - Date.now()))
+    let leave: (() => void) | undefined
 
     function stop(code = 1000) {
       if (closed) return
       closed = true
       clearTimeout(timer)
-      clearTimeout(expiry)
+      leave?.()
       void feed?.release()
       const next = resume && tickets.get(resume)
       if (resume && next) {
@@ -80,6 +80,8 @@ export function managementAccess() {
         if (!grant || grant.session !== session.key || grant.active || grant.expires <= Date.now()) return stop(1008)
         tickets.delete(message.ticket)
         clearTimeout(timer)
+        leave = session.connect()
+        if (!leave) return stop(1008)
         resume = issue(session, true)
         send({ type: wire.ready, resume })
         void follow()
@@ -118,7 +120,7 @@ export function managementAccess() {
 
     ws.on('message', (data, binary) => {
       if (closed) return
-      if (binary || data.toString().length > 4 * 1024 * 1024 || Date.now() >= session.expires) return stop(1008)
+      if (binary || data.toString().length > 4 * 1024 * 1024) return stop(1008)
       void handle(data.toString()).catch(() => stop(1002))
     })
     ws.on('error', () => stop(1006))

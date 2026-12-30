@@ -19,7 +19,8 @@ export function pluginPeer(service: PluginService | undefined, emit: (reply: Plu
     try {
       if (!service) throw new BackendError('oa:error.unsupported')
       if (frame.type === apiWire.list || frame.type === apiWire.invoke) {
-        const value = frame.type === apiWire.list ? await service.list() : await service.invoke(frame.id, frame.input, frame.pluginId)
+        const value = frame.type === apiWire.list ? await service.list()
+          : await service.invoke(signal, frame.id, frame.input, frame.pluginId)
         emit({ type: apiWire.result, key, value })
       } else {
         const stream = service.changes()

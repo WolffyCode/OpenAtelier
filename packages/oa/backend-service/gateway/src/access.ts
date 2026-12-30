@@ -1,14 +1,15 @@
 import {
-  BackendError, capabilities, type Backend, type DirectCapability, type Open, type PluginStream,
+  BackendError, capabilities, methods, type BackendHandlers, type DirectCapability, type Open, type PluginStream,
   type QueueSnapshot, type Source,
 } from '@openatelier/contracts-backend'
 import { directArguments, parseArguments, rules } from '@openatelier/contracts-backend/arguments'
 import {
   PluginContractError, validateValue, type ApiDeclaration, type DirectApi, type Json, type LocalApi, type Schema,
 } from '@openatelier/contracts-plugin'
-import { listen, store, type Subscription } from './streams.ts'
+import { listen, type Subscription } from './streams.ts'
 
 type Duplex = Open<Json, Json, Json>
+export type CoreHandlers = Omit<BackendHandlers, typeof methods.grantFile>
 type Outlet = Parameters<Duplex>[1] & { signal: AbortSignal }
 type Direct<Type extends DirectApi['type']> = Pick<DirectCapability, 'max' | 'options'> & {
   api: DirectApi & { type: Type; method: DirectCapability['method'] }
@@ -19,7 +20,7 @@ export type Binding =
   | { api: LocalApi & { type: 'duplex' }; kind: 'duplex'; handle: Duplex }
   | (Direct<'call'> & { kind: 'pass'; handle(...args: unknown[]): unknown })
   | (Direct<'subscribe'> & { kind: 'watch'; handle(...args: unknown[]): PluginStream<unknown> })
-  | (Direct<'subscribe'> & { kind: 'store'; handle(...args: unknown[]): Source<QueueSnapshot> })
+  | (Direct<'subscribe'> & { kind: 'store'; handle(...args: unknown[]): Source<QueueSnapshot | undefined> })
 
 type Registered = {
   id: string
@@ -28,7 +29,7 @@ type Registered = {
   noInput?: boolean
   output?(value: unknown): unknown
   parse(input: unknown): unknown[]
-  handle: (...args: never[]) => unknown
+  handler(owner: AbortSignal): (...args: never[]) => unknown
 }
 
 export function checked(schema: Schema, value: unknown) {
@@ -43,10 +44,10 @@ function bind(row: Binding): Registered {
   const id = api.id
   if (row.kind === 'pass' || row.kind === 'watch' || row.kind === 'store') {
     const direct = { ...row, id, method: row.api.method }
-    return { id, kind, api, handle, parse: input => directArguments(direct, input) }
+    return { id, kind, api, handler: () => handle, parse: input => directArguments(direct, input) }
   }
   const schema = row.api.input
-  return { id, kind, api, handle, parse(args) {
+  return { id, kind, api, handler: () => handle, parse(args) {
     if (!Array.isArray(args) || args.length > 1) throw new BackendError('oa:error.invalid')
     return [checked(schema, args.length ? args[0] : {})]
   } }
@@ -63,7 +64,17 @@ function output(schema: Schema, out: Outlet): Parameters<Duplex>[1] {
 export class Access {
   private readonly table = new Map<string, Registered>()
 
-  constructor(backend: Backend, domains: Binding[]) {
+  /** @param grantFile - Tickets are the gateway's own, not the backend core's. */
+  constructor(backend: (owner: AbortSignal) => CoreHandlers, domains: Binding[], grantFile: (owner: AbortSignal) => { ticket: string }) {
+    const callers = new WeakMap<AbortSignal, CoreHandlers>()
+    function forCaller(owner: AbortSignal) {
+      let bound = callers.get(owner)
+      if (!bound) {
+        bound = backend(owner)
+        callers.set(owner, bound)
+      }
+      return bound
+    }
     const core = Object.values(capabilities).map((row): Registered => {
       const id = row.id
       const rule = row.kind === 'own' ? rules[row.id] : undefined
@@ -71,7 +82,7 @@ export class Access {
         id, kind: row.kind, api: 'api' in row ? row.api : undefined,
         noInput: rule?.noInput, output: rule?.output,
         parse: args => parseArguments(id, args),
-        get handle() { return backend[id] },
+        handler: owner => id === methods.grantFile ? () => grantFile(owner) : forCaller(owner)[id],
       }
     })
     for (const row of [...core, ...domains.map(bind)]) {
@@ -94,10 +105,10 @@ export class Access {
 
   kind(id: string) { return this.table.get(id)?.kind }
 
-  dispatch(id: string, type: 'call', input: unknown): Promise<unknown>
-  dispatch(id: string, type: 'subscribe', input: unknown): Subscription
-  dispatch(id: string, type: 'duplex', input: unknown, out: Outlet): ReturnType<Duplex>
-  dispatch(id: string, type: ApiDeclaration['type'], input: unknown, out?: Outlet) {
+  dispatch(owner: AbortSignal, id: string, type: 'call', input: unknown): Promise<unknown>
+  dispatch(owner: AbortSignal, id: string, type: 'subscribe', input: unknown): Subscription
+  dispatch(owner: AbortSignal, id: string, type: 'duplex', input: unknown, out: Outlet): ReturnType<Duplex>
+  dispatch(owner: AbortSignal, id: string, type: ApiDeclaration['type'], input: unknown, out?: Outlet) {
     const row = this.table.get(id)
     if (!row) throw new BackendError('oa:error.not-found')
     const { kind, api } = row
@@ -106,7 +117,7 @@ export class Access {
     const args = row.parse(input)
     const schema = api && 'output' in api ? api.output : undefined
     if (out) args.push(schema ? output(schema, out) : out)
-    const result = Reflect.apply(row.handle, undefined, args)
+    const result = Reflect.apply(row.handler(owner), undefined, args)
     switch (kind) {
       case 'pass': return Promise.resolve(result)
       case 'own': return Promise.resolve(result).then((value) => {
@@ -116,7 +127,7 @@ export class Access {
       case 'duplex': return result as ReturnType<Duplex>
       case 'watch': return result as Subscription
       case 'feed': return listen(result as Source<Json>, value => schema ? checked(schema, value) : value)
-      case 'store': return listen(result as Source<QueueSnapshot>, store)
+      case 'store': return listen(result as Source<QueueSnapshot | undefined>) as unknown as Subscription
     }
   }
 }

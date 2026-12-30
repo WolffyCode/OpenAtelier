@@ -106,3 +106,52 @@ test('more than 64 in-flight calls still allow requests, opening, closing and in
   assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
   assert.ok(fixture.watches.every(watch => watch.count() === 1))
 })
+
+const megabyte = 1024 * 1024
+
+test('a frame of 101 MiB arrives, and a longer one ends only the connection that sent it', { timeout: 60_000 }, async (t) => {
+  const { fixture, backend } = await ready(t)
+  const other = await fixture.connect()
+  const lengths: number[] = []
+  fixture.backend[methods.send] = async (_agent, value) => {
+    lengths.push(value.length)
+    return { messageId: 'long', deliveryStatus: 'queued' }
+  }
+  const sent = t.mock.method(fixture.sockets[1]!, 'send')
+  const frame = () => String(sent.mock.calls.at(-1)!.arguments[0]).length
+  await other.backend[methods.send](a, '')
+  const room = 101 * megabyte - frame()
+  await other.backend[methods.send](a, 'x'.repeat(room))
+  assert.equal(frame(), 101 * megabyte)
+  await assert.rejects(other.backend[methods.send](a, 'x'.repeat(room + 1)), { outcome: 'unknown' })
+  assert.equal(frame(), 101 * megabyte + 1)
+  assert.equal(other.ended.aborted, true)
+  assert.deepEqual(lengths, [0, room])
+  assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
+})
+
+test('a window that stops reading is dropped before 64 MiB wait for it, and the others go on', { timeout: 60_000 }, async (t) => {
+  const { fixture, backend } = await ready(t)
+  const slow = await fixture.connect()
+  const socket = fixture.sockets[1]!
+  const large = 'x'.repeat(4 * megabyte)
+  let answered = 0
+  fixture.backend[methods.send] = async () => {
+    answered++
+    return { messageId: large, deliveryStatus: 'queued' }
+  }
+  socket.pause()
+  const calls = Array.from({ length: 40 }, () => slow.backend[methods.send](a, '').then(() => 'answered', (error: { outcome?: string }) => error.outcome))
+  await t.waitFor(() => assert.equal(answered, 40))
+  assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
+  socket.resume()
+  const outcomes = await Promise.all(calls)
+  assert.ok(slow.ended.aborted)
+  // The kernel can deliver a few frames before the connection ends.
+  const arrived = outcomes.filter(outcome => outcome === 'answered').length
+  assert.ok(arrived < 20, String(arrived))
+  assert.equal(outcomes.filter(outcome => outcome === 'unknown').length, 40 - arrived)
+  assert.deepEqual(await backend[methods.bootstrap](), fixture.summary)
+  const again = await fixture.connect()
+  assert.deepEqual(await again.backend[methods.bootstrap](), fixture.summary)
+})

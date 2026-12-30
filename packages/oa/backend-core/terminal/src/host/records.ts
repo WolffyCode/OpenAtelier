@@ -58,8 +58,29 @@ function endpointOf(file: string, record: RecordFile): (Identity & TerminalEndpo
 
 function files(root: string) {
   const directory = join(root, 'run', 'terminal')
-  if (!existsSync(directory)) return []
-  return readdirSync(directory).filter(name => /^[a-f0-9]{8}\.json(?:\.pending)?$/.test(name)).map(name => join(directory, name))
+  let entries: string[]
+  try { entries = readdirSync(directory) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+  return entries.filter(name => /^[a-f0-9]{8}\.json(?:\.pending)?$/.test(name)).map(name => join(directory, name))
+}
+
+/** A copy stays reserved until its registration is removed. An incomplete scan cannot authorize deletion. */
+export function registeredVersions(root: string) {
+  const versions = new Set<string>()
+  for (const file of files(root)) {
+    if (file.endsWith('.pending')) return null
+    try {
+      const endpoint = endpointOf(file, parse(file))
+      if (!endpoint) return null
+      versions.add(endpoint.version)
+    } catch {
+      log(root, '终端登记无法读取，本次保留所有终端程序副本')
+      return null
+    }
+  }
+  return versions
 }
 
 export async function readEndpoints(root: string) {

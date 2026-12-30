@@ -33,6 +33,7 @@ export function openManagement(grant: string | undefined) {
   const parse = JSON.parse
   const address = 'ws://' + location.host + '/oa:wire/' + location.port + '/management'
   const readers = new Set<PluginFeed<ManagementCatalog>>()
+  const interruptions = new Set<() => void>()
   const pending = new Map<number, Pending>()
   const used = new WeakSet<Event>()
   let socket: WebSocket | undefined
@@ -41,6 +42,7 @@ export function openManagement(grant: string | undefined) {
   let key = 0
   let retry = 0
   let ready = false
+  let resuming = false
   let stopped: BackendError | undefined
   let next: ReturnType<typeof setTimeout> | undefined
 
@@ -119,11 +121,15 @@ export function openManagement(grant: string | undefined) {
     listen.call(peer, 'close', (event) => {
       clearTimeout(timer)
       if (stopped || socket !== peer) return
-      if (event instanceof CloseEvent && event.code === 1008) return close(new BackendError('oa:error.unauthorized'))
+      if (event instanceof CloseEvent && event.code === 1008) {
+        return close(new BackendError(resuming && !ready ? 'oa:error.rejected' : 'oa:error.unauthorized'))
+      }
       if (event instanceof CloseEvent && event.code === 1011) return close(new BackendError('oa:error.unavailable'))
+      if (ready) resuming = true
       interrupted(new BackendError('oa:error.offline'))
+      for (const listener of interruptions) listener()
       const delay = [250, 500, 1000, 2000, 4000][retry++]
-      if (delay === undefined) return close()
+      if (delay === undefined) return close(new BackendError('oa:error.rejected'))
       next = setTimeout(connect, delay)
     })
   }
@@ -153,6 +159,10 @@ export function openManagement(grant: string | undefined) {
       readers.add(feed)
       if (last) feed.push(last)
       return feed
+    },
+    onInterrupted(listener) {
+      interruptions.add(listener)
+      return () => { interruptions.delete(listener) }
     },
     async apply(event, id, input, revision) {
       const confirm = id === apiIds.install || id === apiIds.uninstall

@@ -2,9 +2,10 @@
 import {
   closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, rmSync, writeFileSync, writeSync, type BigIntStats,
 } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
-import { PaseoRuntimeError } from './api.ts'
+import { PaseoRuntimeError, type CliLocations } from './api.ts'
 
 /** A path alone cannot distinguish a replacement, even when its contents match. */
 export interface FileClaim {
@@ -12,12 +13,26 @@ export interface FileClaim {
   contents: string
 }
 
+// Match Paseo 0.22.4 owner-ipc. The owner directory may be shared with other private services.
+export function ownerSocket(home: string, env: NodeJS.ProcessEnv) {
+  const uid = process.getuid!()
+  const xdg = env.XDG_RUNTIME_DIR?.trim()
+  const directory = xdg && isAbsolute(xdg) ? join(xdg, 'paseo')
+    : join(env.TMPDIR || env.TMP || env.TEMP || '/tmp', 'paseo-' + uid)
+  const name = 'owner-' + createHash('sha256').update(resolve(home)).digest('hex').slice(0, 16) + '.sock'
+  const path = join(directory, name)
+  return Buffer.byteLength(path) <= 103 ? path : join('/tmp', 'paseo-' + uid, name)
+}
+
 /** The lock and temporary tree are created before the daemon starts. */
 export interface Lease {
   root: string
   rootIdentity: string
   lock: string
-  stage?: { directory: string; identity: string; ownerEndpoint: string }
+  launchDigest?: string
+  login?: CliLocations & { HOME: string; source?: string; accounts?: CliLocations[] }
+  stage?: { directory: string; identity: string; ownerEndpoint: string; runtime?: string }
+  service?: { pid: number; started: string; version: string; serverId: string; record: FileClaim }
   listeners?: { main: string; owner: string; parent: string }
 }
 
@@ -182,7 +197,7 @@ export function verifyListeners(lease: Lease, closed: boolean) {
   const main = join(directory, 'daemon.sock')
   const needed = (path: string) => !closed || !!lstatSync(path, { throwIfNoEntry: false })
   if ((needed(main) && mainIdentity(main) !== expected?.main) ||
-      (needed(dirname(ownerEndpoint)) && secure(dirname(ownerEndpoint), 'directory') !== expected?.parent) ||
+      (expected && needed(dirname(ownerEndpoint)) && secure(dirname(ownerEndpoint), 'directory') !== expected?.parent) ||
       (needed(ownerEndpoint) && secure(ownerEndpoint, 'socket') !== expected?.owner)) {
     throw new PaseoRuntimeError('oa:runtime.identity')
   }
@@ -196,12 +211,20 @@ export function releaseLease(lease: Lease) {
   rmSync(lease.stage.directory, { recursive: true })
 }
 
-/** The worker inherits the open file description, not a path to reopen after a gap. */
-export const workerLockFd = 4
+/** Read a published lease without opening an untrusted link or a special file. */
+export function readLease(root: string): Lease {
+  const file = join(root, 'paseo.lock')
+  secure(file, 'file')
+  const lease: Lease = JSON.parse(readFileSync(file, 'utf8'))
+  if (lease.root !== root) throw new PaseoRuntimeError('oa:runtime.identity')
+  verifyLease(lease)
+  stageOf(lease)
+  return lease
+}
 
 export function publishLease(fd: number, lease: Lease) {
   if (identity(fstatSync(fd, { bigint: true }), 'file') !== lease.lock) throw new PaseoRuntimeError('oa:runtime.identity')
-  const line = Buffer.from(JSON.stringify({ pid: process.pid, startedAt, ...lease }) + '\n')
+  const line = Buffer.from(JSON.stringify({ ...lease, pid: process.pid, startedAt }) + '\n')
   if (writeSync(fd, line, 0, line.length, 0) !== line.length) throw new PaseoRuntimeError('oa:runtime.configuration')
   ftruncateSync(fd, line.length)
 }

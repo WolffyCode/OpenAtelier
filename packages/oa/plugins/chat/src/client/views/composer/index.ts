@@ -1,5 +1,10 @@
+import { filePicker } from './files.ts'
+import { attachmentStrip } from './attachments/index.ts'
+import { queueBar } from './queue/index.ts'
+import type { ChatTabCommands } from '@openatelier/frontend-plugin-kernel'
 import { chooser } from '../pickers/provider.ts'
-import { canSend, canStop, type ChatModel, type ChatState } from '../../model/index.ts'
+import { canSend, canStop, type ChatViewModel, type ChatState } from '../../model/index.ts'
+import { isBlank, working } from '../../model/composer/index.ts'
 import { button, element } from '../elements.ts'
 import { icon } from '../icons.ts'
 
@@ -31,7 +36,23 @@ export function submits(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isCompo
 }
 
 /** Keep the actual editor mounted across first delivery, streaming, and lost connections. */
-export function composer(model: ChatModel) {
+export function composer(model: ChatViewModel, chat?: ChatTabCommands, onSend?: () => void) {
+  const picker = chooser(model, chat)
+  const files = filePicker(model, picker, chat)
+  const attachments = attachmentStrip(model, chat)
+  const queue = queueBar(model, chat, onSend)
+  const commands = model.commands.composer
+  function submit(queue: boolean) {
+    if (composing || !canSend(model.getSnapshot())) return
+    model.commands.choices.dismissSettingNotice?.()
+    void commands.send(queue ? 'queue' : 'steer')
+    onSend?.()
+  }
+  function edit() {
+    commands.setText(input.value)
+    // This redraws at once, and the input would go back to a draft that does not have the new text yet.
+    model.commands.choices.dismissSettingNotice?.()
+  }
   const input = element('textarea', 'input')
   input.rows = 1
   input.setAttribute('aria-label', '输入消息')
@@ -40,25 +61,54 @@ export function composer(model: ChatModel) {
     input.style.height = 'auto'
     input.style.height = String(input.scrollHeight) + 'px'
   }
+  function show(text: string) {
+    if (composing || input.value === text) return
+    const { selectionStart, selectionEnd, selectionDirection } = input
+    input.value = text
+    input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+    resize()
+  }
+  input.onpaste = (event) => {
+    const items = event.clipboardData?.files
+    if (!items?.length || !chat) return
+    event.preventDefault()
+    files.drop(Array.from(items))
+  }
   input.oninput = () => {
-    model.commands.composer.setText(input.value)
+    // Unfinished pinyin is not a draft yet. Another window would show it.
+    if (!composing) edit()
     resize()
   }
   input.addEventListener('compositionstart', () => { composing = true })
-  input.addEventListener('compositionend', () => {
+  input.addEventListener('compositionend', ({ data }) => {
     composing = false
-    model.commands.composer.setText(input.value)
+    // Dropping the candidates writes nothing. Chromium does not bring back the selection they replaced, and another
+    // window may have changed the draft since. The draft shows both.
+    if (data) edit()
+    else show(model.getSnapshot().composer.text)
   })
   input.onkeydown = (event) => {
-    if (event.repeat && event.key === 'Enter' && !event.shiftKey && !composing && !event.isComposing) event.preventDefault()
+    if (event.defaultPrevented || composing || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Escape') {
+      if (event.repeat) return
+      const collapse = surface.classList.contains('expanded')
+      if (!collapse && !canStop(model.getSnapshot())) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (collapse) expanded.click()
+      else void model.commands.composer.stop()
+      return
+    }
+    if (event.repeat && event.key === 'Enter' && !event.shiftKey) event.preventDefault()
     if (!submits(event, composing)) return
     event.preventDefault()
-    if (canSend(model.getSnapshot())) void model.commands.composer.send()
+    const state = model.getSnapshot()
+    submit(event.ctrlKey && (working(state) || state.requests.pending.length > 0))
   }
   const primary = button('发送', 'send', () => {
     const state = model.getSnapshot()
     if (canStop(state)) void model.commands.composer.stop()
-    else if (canSend(state) && !composing) void model.commands.composer.send()
+    else submit(false)
   })
   const expanded = button('展开输入框', 'add', () => {
     const open = surface.classList.toggle('expanded')
@@ -68,49 +118,48 @@ export function composer(model: ChatModel) {
     input.focus()
     resize()
   }, 'max-arrows')
-  const picker = chooser(model)
-  const mode = button('权限模式', 'mode', undefined, 'shield')
-  const modeText = element('span', '')
-  mode.append(modeText, icon('chevron-down', 12))
   const ring = element('span', 'ring')
-  const toolbar = element('div', 'toolbar', button('附件', 'add', undefined, 'plus'), mode,
+  const toolbar = element('div', 'toolbar', files.root, picker.mode,
     element('span', 'space'), ring, picker.root, expanded, primary)
-  const surface = element('div', 'surface', input, toolbar)
-  const directory = element('div', 'location')
+  const surface = element('div', 'surface', attachments.root, input, toolbar)
   const below = element('div', 'below')
   const hint = element('span', 'hint')
   const heading = welcome()
-  const tray = element('div', 'tray', directory, surface)
-  const root = element('footer', 'composer', tray, below)
+  const tray = element('div', 'tray', picker.directory, surface)
+  const restore = button('恢复', '', () => { void model.commands.session.restore() })
+  const archived = element('div', 'notice', element('span', '', '对话已归档'), restore)
+  const editor = element('div', 'editor', queue.root, tray, below)
+  const root = element('footer', 'composer', editor)
   let previous: ChatState | undefined
   function update(state: ChatState) {
-    const initial = !state.session.target
-    const cwd = state.session.agent?.cwd ?? state.session.bootstrap?.workspace?.cwd ?? ''
+    const initial = isBlank(state)
+    const source = state.choices.source
+    const selected = source?.kind === 'managed_directory' ? '只聊天 · 不放项目' : source?.path
+    const cwd = state.session.agent?.cwd ?? selected ?? state.session.bootstrap?.workspace?.cwd ?? ''
     const folder = cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? cwd
     heading.hidden = !initial
-    directory.hidden = !initial
-    below.hidden = initial
+    root.classList.toggle('draft', initial)
+    const inactive = !!state.session.restoring || !!state.session.agent?.archivedAt
+    const content = inactive ? archived : editor
+    if (root.firstChild !== content) root.replaceChildren(content)
+    restore.disabled = !!state.session.restoring || state.session.connection !== 'oa:ready'
+    below.hidden = initial || inactive
+    attachments.update(state)
+    queue.update(state)
     ring.hidden = initial
-    if (!previous || previous.session !== state.session) {
-      directory.replaceChildren(icon('folder'), folder, icon('chevron-down', 12))
+    if (!previous || below.title !== cwd) {
       below.replaceChildren(element('span', 'fixed', icon('folder', 13), folder), hint)
-      below.title = directory.title = cwd
-      root.classList.toggle('draft', initial)
+      below.title = cwd
     }
     if (!previous || previous.session.agent !== state.session.agent || previous.session.bootstrap !== state.session.bootstrap ||
         previous.choices !== state.choices || previous.session.connection !== state.session.connection ||
-        previous.session.target !== state.session.target || previous.composer.sending !== state.composer.sending) {
+        previous.session.target !== state.session.target || previous.composer.sending !== state.composer.sending ||
+        isBlank(previous) !== initial) {
       picker.update(state)
-      const id = state.session.agent?.currentModeId
-      modeText.textContent = state.session.agent?.availableModes.find(m => m.id === id)?.label ?? id ?? ''
     }
     input.placeholder = initial ? '说说要做什么' : '接着聊'
-    if (!composing && input.value !== state.composer.text) {
-      const { selectionStart, selectionEnd, selectionDirection } = input
-      input.value = state.composer.text
-      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
-    }
-    const busy = state.timeline.running || state.composer.stopping || state.requests.pending.length > 0
+    show(state.composer.text)
+    const busy = working(state) || state.composer.stopping
     const action = busy ? '停止' : '发送'
     if (primary.dataset.action !== action) {
       primary.dataset.action = action
@@ -120,8 +169,14 @@ export function composer(model: ChatModel) {
     }
     primary.disabled = busy ? !canStop(state) : !canSend(state)
     hint.textContent = busy ? '停止' : ''
-    if (previous?.composer.text !== state.composer.text || previous.session.target !== state.session.target) resize()
+    if (!previous || previous.composer.text !== state.composer.text || isBlank(previous) !== initial) resize()
     previous = state
   }
-  return { root, input, heading, update, resize }
+  function dispose() {
+    picker.dispose()
+    files.dispose()
+    attachments.dispose()
+    queue.dispose()
+  }
+  return { root, input, heading, update, resize, drop: files.drop, dispose }
 }

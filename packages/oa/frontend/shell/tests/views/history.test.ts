@@ -40,10 +40,11 @@ test('history retries the failed page in place and ignores answers for a stale s
   await waitForCalls(6)
   await reply(5, 401, 51, null)
   assert.deepEqual(await rows.allTextContents(), Array.from({ length: 451 }, (_, i) => '对话 ' + (i + 1)))
-  const first = { page: { limit: 200 } }
-  const second = { search: '工作区', page: { limit: 200, cursor: 'cursor-2' } }
+  const sort = [{ key: 'updated_at', direction: 'desc' }]
+  const first = { sort, page: { limit: 200 } }
+  const second = { search: '工作区', sort, page: { limit: 200, cursor: 'cursor-2' } }
   assert.deepEqual(await calls(), [first, first, { ...first, search: '工作区' }, second, second,
-    { search: '工作区', page: { limit: 200, cursor: 'cursor-3' } }])
+    { search: '工作区', sort, page: { limit: 200, cursor: 'cursor-3' } }])
   await rows.last().click()
   assert.deepEqual(await page.evaluate(() => window.historyTest.chosen), ['451'])
 
@@ -70,5 +71,48 @@ test('the bell opens an empty panel with no badge and only a close button', asyn
   assert.equal(await bell.locator('.oa-bell-badge').count(), 0)
   assert.equal(await page.locator('[data-oa-notice-center] button').count(), 1)
   assert.equal(await page.locator('.oa-notice-empty').innerText(), '没有通知')
+  assert.deepEqual(errors, [])
+})
+
+test('历史按更新时间降序搜目录和分支，截断只提示，保留服务给出的结果', async (t) => {
+  const { page, errors } = await openShell()
+  t.after(() => page.close())
+  await page.evaluate(() => window.historyTest.open())
+  const input = page.locator('.oa-find-input')
+  await input.fill('  feature  ')
+  await page.evaluate(() => window.historyTest.reply(1, 42, 1, null, true))
+  assert.deepEqual(await page.evaluate(() => window.historyTest.calls.at(-1)), {
+    search: 'feature', sort: [{ key: 'updated_at', direction: 'desc' }], page: { limit: 200 },
+  })
+  assert.equal(await page.locator('.oa-find-rowTitle').innerText(), '对话 42')
+  assert.match(await page.locator('.oa-find-rowSubtitle').innerText(), /elsewhere.*feature/)
+  await page.getByText('只显示了部分结果，请缩小搜索范围').waitFor()
+  await input.fill('   ')
+  await page.evaluate(() => window.historyTest.reply(2, 0, 0, null))
+  assert.deepEqual(await page.evaluate(() => window.historyTest.calls.at(-1)), {
+    sort: [{ key: 'updated_at', direction: 'desc' }], page: { limit: 200 },
+  })
+  assert.equal(await page.getByText('只显示了部分结果，请缩小搜索范围').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('a press in a menu that was opened from a panel reaches the menu, and any other press outside closes the panel', async (t) => {
+  const { page, errors } = await openShell()
+  t.after(() => page.close())
+  await page.evaluate(() => {
+    window.historyTest.open()
+    const menu = document.createElement('div')
+    menu.dataset.oaMenu = ''
+    menu.style.cssText = 'position:fixed;left:0;top:0;z-index:11000'
+    menu.innerHTML = '<button type="button">选我</button>'
+    menu.onclick = () => { menu.dataset.pressed = '' }
+    document.body.append(menu)
+  })
+  const panel = page.locator('[data-oa-modal]')
+  await page.getByRole('button', { name: '选我' }).click()
+  assert.equal(await page.locator('[data-oa-menu][data-pressed]').count(), 1)
+  assert.equal(await panel.count(), 1)
+  await page.mouse.click(4, page.viewportSize()!.height - 4)
+  assert.equal(await panel.count(), 0)
   assert.deepEqual(errors, [])
 })

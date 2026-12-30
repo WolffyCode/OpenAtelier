@@ -144,7 +144,7 @@ test('oa reports a bad root without a stack trace and keeps CLI exit codes', t =
   t.after(() => rmSync(root, { recursive: true }))
   writeFileSync(join(root, 'other'), 'unmarked')
   for (const [path, code, reason] of [[root, 3, 'oa-root.json'], ['relative-data', 2, '绝对路径']] as const) {
-    const result = spawnSync(process.execPath, [new URL('../lib/main.js', import.meta.url).pathname, 'status'], {
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, '../lib/main.js'), 'status'], {
       encoding: 'utf8', env: { HOME: root, OA_DATA_ROOT: path },
     })
     assert.equal(result.status, code)

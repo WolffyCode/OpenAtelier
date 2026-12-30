@@ -70,7 +70,7 @@ export function bindings(stage: Stage, lifetime: AbortSignal) {
     const item = items(pair.tab).find(entry => entry.id === key)
     if (!item) return
     const rule = ruleFor(pair.tab,item)
-    const tab = newTab(initial)
+    const tab = newTab({ hostId: pair.tab.hostId, ...initial })
     if (!item.accepts(tab)) return
     const card = destination(current(),rule)
     if (card) {

@@ -12,16 +12,19 @@ export const BAR_BUTTON_IDS = {
 } as const
 
 export type BarLabel = [name: string, glyph: string, color?: string]
+/** In the order the canvas settings list them. */
 export const BUILTIN_BUTTONS = new Map<string, BarLabel>([
-  [BAR_BUTTON_IDS.canvas, ['画布', 'canvas-default']],
-  [BAR_BUTTON_IDS.settings, ['设置', 'general/settings']],
-  [BAR_BUTTON_IDS.notifications, ['通知中心', 'toolwindows/notifications']],
   [BAR_BUTTON_IDS.sessions, ['会话', 'oi/toolwindows/agents']],
-  [BAR_BUTTON_IDS.newSession, ['新会话', 'session-new']],
   [BAR_BUTTON_IDS.search, ['搜索', 'general/search']],
-  [BAR_BUTTON_IDS.zoom, ['缩放', 'image/fitContent']],
-  [BAR_BUTTON_IDS.minimap, ['小地图', 'general/layout']],
+  [BAR_BUTTON_IDS.minimap, ['小地图', 'minimap']],
+  [BAR_BUTTON_IDS.settings, ['设置', 'general/settings']],
+  [BAR_BUTTON_IDS.notifications, ['通知', 'toolwindows/notifications']],
+  [BAR_BUTTON_IDS.zoom, ['缩放', 'stack-cards']],
+  [BAR_BUTTON_IDS.canvas, ['画布', 'canvas-default']],
+  [BAR_BUTTON_IDS.newSession, ['新会话', 'session-new']],
 ])
+/** Whether a plugin of the user brings the button. Every other is the software's own. */
+export const isUserButton = (id: string) => id.startsWith('oa:user.')
 export const BAR_NAMES = { top: '顶栏', left: '左栏', right: '右栏', bottom: '底栏' }
 
 export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
@@ -30,6 +33,11 @@ export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
 export type BarLayout = Readonly<Record<BarEdge, BarRow>>
 
 export const isSide = (edge: BarEdge) => edge === 'left' || edge === 'right'
+/** @returns An end of a bar as the user reads it, such as 右栏靠上. */
+export function placeName(edge: BarEdge, segment: BarSegment) {
+  const [start, end] = isSide(edge) ? ['靠上', '靠下'] : ['靠左', '靠右']
+  return BAR_NAMES[edge] + (segment === 'start' ? start : end)
+}
 
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']

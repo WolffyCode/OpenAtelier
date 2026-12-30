@@ -6,10 +6,11 @@ import { contributedCommands } from '../src/extensions.ts'
 import { manifest, sample } from './sample.ts'
 
 test('the shipped plugin path opens a grid, registers a shortcut and owns warnings without a mounted view', () => {
-  const host = createPluginHost({ add() { throw new Error() }, reconnect() {} }, [sample])
+  const host = createPluginHost({ online: false, subscribe: () => () => {}, reconnect() {} }, [sample])
   const opened: string[] = []
   host.attach({
-    current: () => undefined, notify: assert.fail, dialog: assert.fail, close() {}, patch() {}, status() {},
+    current: () => undefined, notify: assert.fail, dialog: assert.fail, layer: assert.fail,
+    close() {}, patch() {}, async saved() {}, status() {},
     open(request, destination) {
       assert.equal(request.kind, manifest.id)
       const id = destination ?? 'shortcut'

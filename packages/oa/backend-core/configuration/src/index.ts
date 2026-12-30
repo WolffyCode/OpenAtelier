@@ -1,91 +1,85 @@
 /** Private deployment settings and their public, per-workspace projection. */
-import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
-import { delimiter, isAbsolute, join, sep } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { BackendError, parseBootstrap, type Bootstrap } from '@openatelier/contracts-backend'
-import { parseProviderSelections, type ProviderSelection } from './providers.ts'
 import { z } from 'zod'
-import { readOverrides } from './source.ts'
-import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
+import { parseProviderSelections, type ProviderSelection } from './providers.ts'
+import { readLaunchSource } from './source.ts'
+import { freshLoginEnvironment, getLoginEnvironment } from './environment.ts'
+import { readProtection } from './protection.ts'
 import { openDataRoot } from './root.ts'
-export { openDataRoot }
-export { verifyCodex } from './codex.ts'
+export { channel, openDataRoot, readHostId } from './root.ts'
 export { getLoginEnvironment } from './environment.ts'
 
-/** Trusted startup input. Only provider IDs and model names can be selected for publication. */
 export interface LocalConfiguration {
   workspacePath: string
-  executablePath: string
   providerSource?: string
-  providers: ProviderSelection[]
+  providers?: ProviderSelection[]
 }
 
 const directory = z.string().refine(value => isAbsolute(value) && !value.includes('\0'))
 const settings = z.strictObject({
-  workspacePath: directory,
-  executablePath: z.string().refine(value => value.split(delimiter).every(isAbsolute)),
-  providerSource: directory.optional(),
-  providers: z.unknown(),
+  workspacePath: directory, providerSource: directory.optional(), providers: z.unknown().optional(),
 })
 
-function resolveDirectory(path: string) {
-  const canonical = realpathSync(path)
-  if (canonical === sep || !lstatSync(canonical).isDirectory()) throw new BackendError('oa:error.invalid')
-  return canonical
+function builtins(ids: string[]) {
+  return { providers: Object.fromEntries(ids.map(id => [id, { enabled: true }])) }
 }
 
-function privateDirectory(path: string) {
-  const stat = lstatSync(path)
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
-    throw new BackendError('oa:error.forbidden')
-  }
-}
-
-/**
- * @param input Local application settings, never received over the gateway.
- * @returns Separate deployment settings and in-memory overrides for the runtime. Never log this result.
- */
+/** Validate deployment paths immediately. Resolve login and the provider source separately from opening the application. */
 export function readConfiguration(input: unknown) {
   const result = settings.safeParse(input)
   if (!result.success) throw new BackendError('oa:error.invalid')
-  try {
-    const options = result.data
-    const providers = parseProviderSelections(options.providers)
-    const workspacePath = resolveDirectory(options.workspacePath)
-    const guarded = requiresSnapshotGuard(providers)
-    const dataRoot = openDataRoot((root) => {
-      if (root === workspacePath || workspacePath.startsWith(root + sep)) throw new BackendError('oa:error.forbidden')
-      if (guarded) checkProfileSeparation(root)
-    })
-    const executablePath = options.executablePath.split(delimiter).map(resolveDirectory).join(delimiter)
-    const overrides = readOverrides(options.providerSource, providers, [workspacePath, dataRoot])
-    const home = join(dataRoot, 'home')
-    if (lstatSync(home, { throwIfNoEntry: false })) privateDirectory(home)
-    const config = { dataRoot, workspacePath, providers, environment: { HOME: home, PATH: executablePath } }
-    return { config, overrides }
-  } catch (error) {
-    if (error instanceof BackendError) throw error
-    throw new BackendError('oa:error.invalid')
+  const { providerSource } = result.data
+  const selected = parseProviderSelections(result.data.providers)
+  const workspacePath = resolve(result.data.workspacePath)
+  if (workspacePath === sep) throw new BackendError('oa:error.invalid')
+  const dataRoot = openDataRoot((root, configured) => {
+    if ([root, configured].some(path => workspacePath === path || workspacePath.startsWith(path + sep))) {
+      throw new BackendError('oa:error.forbidden')
+    }
+  })
+  async function launch(fresh = false, node?: string) {
+    const environment = fresh ? await freshLoginEnvironment(node).catch(() => {
+      throw new BackendError('oa:error.unavailable', '无法读取新的登录环境。')
+    }) : await getLoginEnvironment(node)
+    if (!environment.HOME) throw new BackendError('oa:error.invalid', '登录环境缺少 HOME。')
+    if (!providerSource && selected?.every(item => item.id === item.family)) {
+      return { environment, agents: builtins(selected.map(item => item.id)) }
+    }
+    const path = providerSource ?? join(environment.HOME, '.paseo/config.json')
+    try {
+      return { environment, ...readLaunchSource(path, selected, [workspacePath, dataRoot]) }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code
+      if (code === 'ENOENT') {
+        // A dangling config symlink also fails realpath with ENOENT. It is still a configured file.
+        if (!providerSource && !selected && !lstatSync(path, { throwIfNoEntry: false })) {
+          return { environment, agents: builtins(['claude', 'codex']) }
+        }
+        throw new BackendError('oa:error.invalid', '找不到提供方来源文件。')
+      }
+      if (code === 'oa:error.forbidden' || code === 'EACCES') throw new BackendError('oa:error.forbidden', '提供方来源文件权限不安全或无法读取。')
+      throw new BackendError('oa:error.invalid', '提供方来源文件格式错误或所选提供方不可用。')
+    }
   }
-}
-
-/** Provision the private home only after the backend holds the data-root lock. */
-export function prepareHome(config: Configuration) {
-  const home = join(config.dataRoot, 'home')
-  mkdirSync(home, { mode: 0o700, recursive: true })
-  privateDirectory(home)
+  return { config: {
+    dataRoot, workspacePath, launch,
+    readProtection: (cwd: string, node?: string) => readProtection(cwd, dataRoot, providerSource, node),
+  } }
 }
 
 /** Values kept by the backend core for a single application lifetime. */
 export type Configuration = ReturnType<typeof readConfiguration>['config']
 
 /**
- * @param config Validated local deployment.
  * @param instanceId Verified identity of the private server.
- * @param workspaceId Native workspace for the configured directory.
+ * @param workspace Native workspace or the configured path when it cannot be opened.
  * @returns Only the fields allowed in the bootstrap response.
  */
-export function summarize(config: Configuration, instanceId: string, workspaceId: string): Bootstrap {
-  return parseBootstrap({
-    instanceId, status: 'oa:ready', workspace: { id: workspaceId, cwd: config.workspacePath },
-  })
+export function summarize(instanceId: string, workspace: NonNullable<Bootstrap['workspace']> | { defaultDirectory: string }): Bootstrap {
+  if ('defaultDirectory' in workspace) {
+    return parseBootstrap({ instanceId, status: 'oa:ready', workspace: null, defaultDirectory: workspace.defaultDirectory })
+  }
+  return parseBootstrap({ instanceId, status: 'oa:ready', workspace })
 }
