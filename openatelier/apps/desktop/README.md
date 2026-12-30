@@ -47,17 +47,21 @@ The desktop uses a separate frozen pnpm project. Run `pnpm install --frozen-lock
 
 Signed beta builds read `stable-mac.yml` from the `oa-v3-beta-feed` branch on raw.githubusercontent.com with a cache-busting query. Each entry names the absolute GitHub release URL for the matching version tag. Download and installation are separate actions. The shell never requests a server shutdown. A test certificate has no update source unless the builder receives `OA_TEST_FEED`, an HTTP directory on 127.0.0.1 ending in a slash. Release builds reject this override. Feed selection happens at packaging time.
 
-## Tagged beta builds
+## Publish a Beta
 
-Only a push of a reviewed, protected `oa-v3-beta-X.Y.Z` tag starts the macOS workflow. Do not move or reuse a tag. The package job uses the `publish` environment and read-only repository access. It checks pinned tool archives, installs both frozen projects, builds and checks the v3 workspace and desktop, and runs the signing tool in a separate step. Only that step receives the two certificate inputs. A missing or wrong identity fails the build. Both the app and the copy extracted from the ZIP must satisfy the fixed requirement in `product.json`.
+Commit a new three-part `betaVersion` in `product.json` with `release-notes/X.Y.Z.md`. Each line of the UTF-8 notes is a Markdown bullet starting with `- `. The updater and the public prerelease page share the same notes. From a clean checkout of that commit, the authorized maintainer runs this command at the repository root.
 
-Write the release notes in `openatelier/apps/desktop/release-notes/X.Y.Z.md`, one UTF-8 Markdown bullet per line starting with `- `. No heading or blank lines. The updater and the prerelease page share this text. Missing notes stop packaging.
+```sh
+node openatelier/apps/desktop/scripts/push-beta.mjs
+```
 
-The Actions artifact contains `OpenAtelier-v3-beta-X.Y.Z-mac-arm64.zip`, `stable-mac.yml` and `SHA256SUMS`. The artifact is downloadable by signed-in GitHub users of this public repository for up to seven days. Download and unpack the outer artifact. Compare the ZIP digest to the package job summary, run `shasum -a 256 -c SHA256SUMS`, then validate the inner ZIP before approving. The updater consumes the inner ZIP directly.
+This command sends one atomic push to the protected `beta` branch and the matching immutable `oa-v3-beta-X.Y.Z` tag. The branch must fast-forward. Only a push to `beta` starts the release workflow. A branch push without a matching version tag fails before signing a new version. A push for the already active version skips publication. Only maintainers may create these tags.
 
-Publication is off unless the repository variable `OA_V3_PUBLISH_ENABLED` is exactly `true` when the run starts. Before enabling it, restrict both environments to the protected tag pattern. Require the designated reviewer for `oa-v3-release`, disallow administrator bypass and set its `OA_V3_REVIEWER_ID` variable to that reviewer's numeric GitHub account ID. Do not store signing keys in this environment. If the reviewer also pushes the tag, the environment must permit their review.
+The signing job checks the pinned tools, frozen dependencies, builds and desktop tests. Only the signing step receives the fixed certificate inputs from the `publish` environment. It verifies the signed bundle and an extracted copy. Signed-in GitHub users can download the ZIP, manifest and SHA256SUMS from the workflow for seven days.
 
-The release job requires an approval for that environment and user in this run's review history. When re-running, enter `RUN_ID.RUN_ATTEMPT` as the entire approval comment for the new attempt. Missing review evidence stops publication. The job rechecks the version, ZIP SHA-256 from the package job, the updater's SHA-512 and the checksums file. It never builds or signs. The job uploads the ZIP, manifest and checksums to a draft on the protected version tag, verifies every digest and publishes it as an immutable prerelease without changing Latest. The one-file feed branch advances by a fast-forward only after all attachments match. On a failed feed update, repeat the approved job with the same artifact. A conflicting or newer release stops publication. Ship corrections as a higher version.
+After a successful build, the publish job verifies the exact artifact by ID, SHA-256 and SHA-512. It checks the branch and tag against the run commit, fills a draft and publishes an immutable prerelease without changing Latest. The single-file update branch advances by fast-forward only after all three attachments match. To resume a failed publish step, rerun that job with its existing artifact. Release corrections with a higher version.
+
+For 0.1.1, a separate GitHub-hosted Mac must first open the public 0.1.0 build, validate its signature and confirm that About reports it as current. After publication a fresh Mac opens the same 0.1.0 ZIP and installs 0.1.1 through About. It checks the native installer log, process replacement, signed installed code, running terminal and continued conversation with an isolated CLI fixture.
 
 ## Update drill
 

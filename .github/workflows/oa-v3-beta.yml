@@ -2,13 +2,82 @@ name: OpenAtelier v3 Beta · macOS arm64
 
 on:
   push:
-    tags: ['oa-v3-beta-*']
+    branches: [beta]
 
 permissions: {}
 
+concurrency:
+  group: oa-v3-beta-mac-arm64
+  cancel-in-progress: false
+
 jobs:
+  plan:
+    if: github.repository == 'WolffyCode/OpenAtelier' && github.ref == 'refs/heads/beta' && github.ref_protected && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: openatelier/apps/desktop
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Check the protected revision, release notes and active version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node openatelier/apps/desktop/scripts/release.mjs --plan
+
+  baseline:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.version == '0.1.1'
+    runs-on: macos-15
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Check the disposable login and install the verification dependencies
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = "Darwin arm64"
+          mkdir -m 700 "$RUNNER_TEMP/proof"
+          swift openatelier/scripts/v3/update-drill/session.swift "$RUNNER_TEMP/proof/session.log"
+          cd packages/oa
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify the current public 0.1.0 application and live channel before release
+        env:
+          OA_RUNNER_CLASS: ${{ runner.environment }}
+        run: node openatelier/scripts/v3/update-drill/public.mjs --baseline
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: beta-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/proof/session.log
+            ${{ runner.temp }}/proof/events.jsonl
+            ${{ runner.temp }}/proof/installed.png
+
   package:
-    if: github.repository == 'WolffyCode/OpenAtelier' && github.ref_type == 'tag' && !github.event.deleted
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    env:
+      OA_VERSION: ${{ needs.plan.outputs.version }}
     runs-on: macos-15
     timeout-minutes: 60
     environment: publish
@@ -22,19 +91,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate tag and fetch pinned arm64 tools
+      - name: Validate the protected branch and fetch pinned arm64 tools
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^oa-v3-beta-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$GITHUB_REF" = refs/heads/beta
+          test "$GITHUB_REF_PROTECTED" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test -s "openatelier/apps/desktop/release-notes/${GITHUB_REF_NAME#oa-v3-beta-}.md"
+          test -s "openatelier/apps/desktop/release-notes/$OA_VERSION.md"
           bash openatelier/apps/desktop/scripts/mac-tools.sh
           mkdir -m 700 "$RUNNER_TEMP/identity"
       - name: Install frozen dependencies, compile, check and assemble
         shell: bash
         run: |
-          node openatelier/apps/desktop/scripts/pack.mjs --prepare "$GITHUB_SHA" "${GITHUB_REF_NAME#oa-v3-beta-}" "$RUNNER_TEMP/build"
+          node openatelier/apps/desktop/scripts/pack.mjs --prepare "$GITHUB_SHA" "$OA_VERSION" "$RUNNER_TEMP/build"
           cd "$RUNNER_TEMP/build/prepared/packages/oa"
           node --test --test-timeout=60000 "$GITHUB_WORKSPACE/openatelier/scripts/v3/beta.test.mjs"
       - name: Sign with the fixed identity
@@ -59,7 +129,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
-          name: ${{ github.ref_name }}-mac-arm64-${{ github.run_attempt }}
+          name: oa-v3-beta-${{ needs.plan.outputs.version }}-mac-arm64-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/signed/*.zip
             ${{ runner.temp }}/signed/stable-mac.yml
@@ -69,17 +139,14 @@ jobs:
           compression-level: 0
 
   release:
-    needs: package
-    if: vars.OA_V3_PUBLISH_ENABLED == 'true'
-    environment: oa-v3-release
-    concurrency:
-      group: oa-v3-beta-mac-arm64
-      cancel-in-progress: false
+    needs: [plan, baseline, package]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.package.result == 'success' &&
+      (needs.baseline.result == 'success' || (needs.plan.outputs.version != '0.1.1' && needs.baseline.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
-      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,17 +161,16 @@ jobs:
           artifact-ids: ${{ needs.package.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/signed
-      - name: Require owner approval and publish only the verified artifact
+      - name: Publish the verified artifact for the protected branch
         env:
           GH_TOKEN: ${{ github.token }}
-          OA_V3_PUBLISH_ENABLED: ${{ vars.OA_V3_PUBLISH_ENABLED }}
-          OA_V3_REVIEWER_ID: ${{ vars.OA_V3_REVIEWER_ID }}
           OA_ZIP_SHA256: ${{ needs.package.outputs.sha256 }}
           OA_VERSION: ${{ needs.package.outputs.version }}
         run: node openatelier/apps/desktop/scripts/release.mjs "$RUNNER_TEMP/signed"
 
   verify:
     needs: [package, release]
+    if: "!cancelled() && needs.release.result == 'success' && needs.package.result == 'success'"
     runs-on: macos-15
     timeout-minutes: 35
     permissions:

@@ -8,19 +8,29 @@ import test from 'node:test'
 const yaml = createRequire(resolve('package.json'))('yaml')
 const text = readFileSync(new URL('../../../.github/workflows/oa-v3-beta.yml', import.meta.url), 'utf8')
 const workflow = yaml.parse(text)
-const { package: build, release } = workflow.jobs
+const { plan, baseline, package: build, release } = workflow.jobs
 
-test('the tag signs, only the reviewed job may write releases', () => {
-  assert.deepEqual(workflow.on, { push: { tags: ['oa-v3-beta-*'] } })
+test('only a protected beta push may sign and publish', () => {
+  assert.deepEqual(workflow.on, { push: { branches: ['beta'] } })
   assert.deepEqual(workflow.permissions, {})
-  assert.deepEqual(Object.keys(workflow.jobs), ['package', 'release', 'verify'])
+  assert.deepEqual(Object.keys(workflow.jobs), ['plan', 'baseline', 'package', 'release', 'verify'])
   assert.equal(build.environment, 'publish')
   assert.equal(build.steps.find(step => step.id === 'upload').with['retention-days'], 7)
   assert.deepEqual(build.permissions, { contents: 'read' })
-  assert.equal(release.needs, 'package')
-  assert.equal(release.environment, 'oa-v3-release')
-  assert.equal(release.if, "vars.OA_V3_PUBLISH_ENABLED == 'true'")
-  assert.deepEqual(release.permissions, { contents: 'write', actions: 'read' })
+  assert.match(plan.if, /github.ref_protected/)
+  assert.match(plan.if, /github.repository == 'WolffyCode\/OpenAtelier'/)
+  assert.deepEqual(plan.permissions, { contents: 'read' })
+  assert.deepEqual(release.needs, ['plan', 'baseline', 'package'])
+  assert.equal(release.environment, undefined)
+  assert.equal(build.needs, 'plan')
+  assert.match(build.if, /needs.plan.outputs.publish == 'true'/)
+  assert.equal(baseline.environment, undefined)
+  assert.deepEqual(baseline.permissions, { contents: 'read' })
+  assert.ok(baseline.steps.some(step => step.run?.endsWith('public.mjs --baseline')))
+  assert.match(release.if, /needs.baseline.result == 'success'/)
+  assert.match(release.if, /needs.package.result == 'success'/)
+  assert.deepEqual(release.permissions, { contents: 'write' })
+  assert.equal(workflow.concurrency['cancel-in-progress'], false)
   assert.doesNotMatch(text, /\bOA_PUBLISH_ENABLED\b/)
   const product = JSON.parse(readFileSync(new URL('../../apps/desktop/product.json', import.meta.url), 'utf8'))
   assert.equal(product.identifier, 'com.wolffycode.openatelier.v3.beta')
@@ -35,7 +45,7 @@ test('only signing sees the two certificate inputs, every action is immutable', 
   assert.equal(sign.env.OA_MAC_SIGNING_P12_PASSWORD, '${{ secrets.OA_MAC_SIGNING_P12_PASSWORD }}')
   assert.equal(text.match(/secrets\./g)?.length, 2)
   assert.doesNotMatch(JSON.stringify(build), /actions\/cache|--test-certificate|GH_TOKEN/)
-  for (const step of [...build.steps, ...release.steps, ...workflow.jobs.verify.steps]) {
+  for (const step of Object.values(workflow.jobs).flatMap(job => job.steps)) {
     if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/)
     if (step.uses?.startsWith('actions/checkout@')) assert.equal(step.with['persist-credentials'], false)
   }

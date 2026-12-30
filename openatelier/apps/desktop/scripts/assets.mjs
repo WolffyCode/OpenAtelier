@@ -6,17 +6,25 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { verifyApp } from './sign.mjs'
 import { macUpdateConfig, packagedUpdateFeed } from './packaged-update-feed.mjs'
-
-import { archiveName, archiveUrl, manifest } from '../src/updates/electron-updater/address.mjs'
+import { archiveName, archiveUrl, manifest, repository } from '../src/updates/electron-updater/address.mjs'
 
 export { archiveName, manifest }
 const sums = 'SHA256SUMS'
-const tag = /^refs\/tags\/oa-v3-beta-((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/
-
-export function versionOf(ref) {
-  const version = tag.exec(ref)?.[1]
-  if (!version || !version.split('.').every(part => Number.isSafeInteger(Number(part)))) throw new Error('Expected oa-v3-beta-X.Y.Z')
+export function versionOf(version) {
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) ||
+      !version.split('.').every(part => Number.isSafeInteger(Number(part)))) throw new Error('Expected a three-part version')
   return version
+}
+
+export function betaVersion() {
+  return versionOf(JSON.parse(readFileSync(new URL('../product.json', import.meta.url), 'utf8')).betaVersion)
+}
+
+export function requireBetaPush(env) {
+  if (env.GITHUB_REPOSITORY !== repository || env.GITHUB_EVENT_NAME !== 'push' ||
+      env.GITHUB_REF !== 'refs/heads/beta' || env.GITHUB_REF_PROTECTED !== 'true' || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA)) {
+    throw new Error('Expected a protected Beta branch push')
+  }
 }
 
 export function readNotes(version, directory = new URL('../release-notes/', import.meta.url)) {
@@ -91,7 +99,8 @@ if (import.meta.main) {
   const [prepared, destination, option, testFingerprint, ...extra] = process.argv.slice(2)
   const testing = option === '--test-certificate' && testFingerprint && !process.env.GITHUB_ACTIONS
   if (!destination || (option && !testing) || extra.length) throw new Error('Expected prepared and output directories')
-  const version = versionOf(process.env.GITHUB_REF)
+  if (!testing) requireBetaPush(process.env)
+  const version = betaVersion()
   const notes = readNotes(version)
   const product = JSON.parse(readFileSync(new URL('../product.json', import.meta.url), 'utf8'))
   const fingerprint = testing ? testFingerprint : product.certificateSha1

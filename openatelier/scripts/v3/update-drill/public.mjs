@@ -11,10 +11,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { deployment } from '../../../apps/web/tests/deployment.ts'
-import { readNotes, verifyAssets, versionOf } from '../../../apps/desktop/scripts/assets.mjs'
+import { betaVersion, readNotes, requireBetaPush, verifyAssets } from '../../../apps/desktop/scripts/assets.mjs'
 import { verifyApp } from '../../../apps/desktop/scripts/sign.mjs'
 import { macUpdateConfig } from '../../../apps/desktop/scripts/packaged-update-feed.mjs'
-import { archiveName, feed, manifest, releaseUrl, repository } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
+import { archiveName, feed, manifest, releaseUrl } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
 import { about, checkTerminal, connect, startTerminal } from './window.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
@@ -30,8 +30,7 @@ function requireHosted(env) {
   assert.equal(process.arch, 'arm64')
   assert.equal(env.GITHUB_ACTIONS, 'true')
   assert.equal(env.OA_RUNNER_CLASS, 'github-hosted')
-  assert.equal(env.GITHUB_REPOSITORY, repository)
-  assert.equal(env.GITHUB_EVENT_NAME, 'push')
+  requireBetaPush(env)
   assert.ok(!env.OA_MAC_SIGNING_P12 && !env.OA_MAC_SIGNING_P12_PASSWORD && !env.PASEO_HOME && !env.OA_DATA_ROOT)
   assert.equal(execFileSync('/usr/bin/git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), env.GITHUB_SHA)
 }
@@ -116,8 +115,7 @@ function desktopProcess(installed) {
 
 async function upgrade({ root, installed, first, current, version, build, proof, step, conversation }) {
   const { page, browser } = first
-  const initial = desktopProcess(installed)
-  assert.ok(initial)
+  const initial = await until(() => desktopProcess(installed))
   const installer = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
   assert.ok(!existsSync(installer))
   const log = () => existsSync(installer) ? readFileSync(installer, 'utf8') : ''
@@ -134,7 +132,15 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   await page.getByRole('treeitem', { name: '关于', exact: true }).click()
   const card = page.locator('[data-oa-update]')
   await card.getByText(firstRelease.version + ' · Beta', { exact: true }).waitFor()
-  await card.getByText('新版本 ' + version, { exact: true }).waitFor({ timeout: 90_000 })
+  const offer = card.getByText('新版本 ' + version, { exact: true })
+  await until(async () => {
+    if (await offer.isVisible()) return true
+    const check = card.getByRole('button', { name: /^(检查更新|再试)$/ })
+    if (await check.isVisible()) {
+      await check.click()
+      await delay(5000)
+    }
+  }, 120_000)
   await card.getByText(readNotes(version).slice(2), { exact: true }).waitFor()
   await card.screenshot({ path: join(proof, 'offer.png') })
   step('desktop-download')
@@ -154,7 +160,9 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   step('automatic-relaunch')
   const reopened = await until(() => desktopProcess(installed))
   assert.notEqual(reopened.pid, initial.pid)
+  step('guard-handover')
   const after = await handedOver(root, before)
+  step('verify-installed-code')
   verifyInstalled(installed, version, build)
   const reference = join(root, 'reference')
   mkdirSync(reference)
@@ -193,8 +201,12 @@ async function upgrade({ root, installed, first, current, version, build, proof,
 async function run() {
   requireHosted(process.env)
   process.umask(0o077)
-  const { GITHUB_REF, GITHUB_SHA, RUNNER_TEMP, OA_ZIP_SHA256 } = process.env
-  const version = versionOf(GITHUB_REF)
+  const { GITHUB_SHA, RUNNER_TEMP, OA_ZIP_SHA256 } = process.env
+  const baseline = process.argv[2] === '--baseline'
+  if (baseline) assert.equal(betaVersion(), '0.1.1')
+  const version = baseline ? firstRelease.version : betaVersion()
+  const digest = baseline ? firstRelease.digest : OA_ZIP_SHA256
+  assert.match(digest, /^[a-f0-9]{64}$/)
   const proof = join(RUNNER_TEMP, 'proof')
   assert.match(readFileSync(join(proof, 'session.log'), 'utf8'), /^console=true gui=true display=true /)
   const record = recorder(join(proof, 'events.jsonl'), GITHUB_SHA)
@@ -207,7 +219,7 @@ async function run() {
   }
   try {
     const root = mkdtempSync('/private/tmp/oa-public-')
-    const current = await fetchPublished(root, version, OA_ZIP_SHA256)
+    const current = await fetchPublished(root, version, digest)
     step('public-feed')
     await confirmFeed(current.yaml)
     step('signed-installation')
@@ -220,7 +232,7 @@ async function run() {
     const installed = join(apps, product.productName + '.app')
     assert.ok(!existsSync(installed))
     execFileSync('/usr/bin/ditto', ['-xk', firstBeta.zip, apps])
-    verifyInstalled(installed, updating ? firstRelease.version : version, updating ? firstRelease.build : GITHUB_SHA.slice(0, 10))
+    verifyInstalled(installed, updating ? firstRelease.version : version, updating || baseline ? firstRelease.build : GITHUB_SHA.slice(0, 10))
     const { data, dataRoot, home } = configure(root, installed)
     let conversation
     if (updating) {
@@ -230,11 +242,11 @@ async function run() {
       conversation = standIn(root, home, { total: 480, ms: 500 })
     }
     step('launch')
-    const profile = join(homedir(), 'Library/Application Support', product.productName)
-    assert.ok(!existsSync(profile))
-    symlinkSync(profile, join(root, 'profile'))
-    execFileSync('/usr/bin/open', ['-g', '-n', installed, '--args', '--use-mock-keychain',
+    const profile = join(root, 'profile')
+    mkdirSync(profile)
+    execFileSync('/usr/bin/open', ['-g', '-n', '--env', 'OA_CLIENT_USER_DATA=' + profile, installed, '--args', '--use-mock-keychain', '--user-data-dir=' + profile,
       '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', timeout: 30_000 })
+    step('desktop-connection')
     const { page, browser } = await connect(process.cwd(), root)
     if (updating) {
       await upgrade({ root, installed, first: { page, browser }, current, version, build: GITHUB_SHA.slice(0, 10), proof, step, conversation })
