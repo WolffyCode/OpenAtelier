@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { alive, identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
-import { background, handedOver } from './background.mjs'
+import { assertRunning, background, handedOver, serviceReady } from './background.mjs'
 import { standIn } from './answer.mjs'
 import { seal } from './prepare.mjs'
 import { homedir } from 'node:os'
@@ -16,6 +16,7 @@ import { verifyApp } from '../../../apps/desktop/scripts/sign.mjs'
 import { macUpdateConfig } from '../../../apps/desktop/scripts/packaged-update-feed.mjs'
 import { archiveName, feed, manifest, releaseUrl } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
 import { about, checkTerminal, connect, startTerminal } from './window.mjs'
+import { verifyOffer } from './offer.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
 const firstRelease = {
@@ -113,7 +114,7 @@ function desktopProcess(installed) {
   return matching.length ? identity(Number(matching[0][1])) : undefined
 }
 
-async function upgrade({ root, installed, first, current, version, build, proof, step, conversation }) {
+async function upgrade({ root, installed, first, current, version, build, proof, step, record, conversation }) {
   const { page, browser } = first
   const initial = await until(() => desktopProcess(installed))
   const installer = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
@@ -132,7 +133,7 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   await page.getByRole('treeitem', { name: '关于', exact: true }).click()
   const card = page.locator('[data-oa-update]')
   await card.getByText(firstRelease.version + ' · Beta', { exact: true }).waitFor()
-  const offer = card.getByText('新版本 ' + version, { exact: true })
+  const offer = page.locator('[data-oa-update="available"]')
   await until(async () => {
     if (await offer.isVisible()) return true
     const check = card.getByRole('button', { name: /^(检查更新|再试)$/ })
@@ -141,27 +142,34 @@ async function upgrade({ root, installed, first, current, version, build, proof,
       await delay(5000)
     }
   }, 120_000)
-  await card.getByText(readNotes(version).slice(2), { exact: true }).waitFor()
   await card.screenshot({ path: join(proof, 'offer.png') })
+  await verifyOffer(card, version, current.size, readNotes(version))
   step('desktop-download')
   await button(card, '下载').click()
   const ready = button(card, '重启并安装…')
   await ready.waitFor({ timeout: 450_000 })
   await ready.click()
   const dialog = page.getByRole('alertdialog')
-  await dialog.getByText('重启并安装 ' + version + '？', { exact: true }).waitFor()
+  await dialog.getByRole('heading', { name: '重启并安装 ' + version + '？', exact: true }).waitFor()
   await dialog.screenshot({ path: join(proof, 'confirmation.png') })
   const sent = conversation.unfinished()
   step('native-installation')
   await button(dialog, '重启并安装').click().catch(() => assert.ok(page.isClosed() || !browser.isConnected()))
   await until(() => !alive(initial) && !browser.isConnected(), 180_000)
+  step('installer-log')
   await until(() => installerSteps(log()).includes('launched'), 420_000)
   assertInstaller(log(), installed)
-  step('automatic-relaunch')
+  step('automatic-relaunch', installerSteps(log()))
   const reopened = await until(() => desktopProcess(installed))
   assert.notEqual(reopened.pid, initial.pid)
   step('guard-handover')
-  const after = await handedOver(root, before)
+  const after = await handedOver(root, before, {
+    checkOriginal() {
+      assertRunning(reopened, shell, cli)
+      conversation.unfinished()
+    },
+    observe: stage => record(stage, 'passed'),
+  })
   step('verify-installed-code')
   verifyInstalled(installed, version, build)
   const reference = join(root, 'reference')
@@ -177,8 +185,16 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   assert.ok(alive(shell))
   step('answer-continuity')
   await conversation.finish(next.page, sent)
-  await until(() => !alive(before.service) && !alive(cli))
-  const readyHost = await background(root)
+  step('service-handover')
+  await until(() => {
+    assertRunning(reopened, shell, after.guard, after.backend)
+    return !alive(before.service) && !alive(cli)
+  })
+  record('old-service-and-cli-exited', 'passed')
+  const readyHost = await serviceReady(root, after, () => {
+    assertRunning(reopened, shell, after.guard, after.backend)
+    assert.ok(!alive(before.service) && !alive(cli))
+  }, stage => record(stage, 'passed'))
   assert.deepEqual(readyHost.guard, after.guard)
   assert.deepEqual(readyHost.backend, after.backend)
   assert.notEqual(readyHost.service.pid, before.service.pid)
@@ -212,11 +228,12 @@ async function run() {
   const record = recorder(join(proof, 'events.jsonl'), GITHUB_SHA)
   let phase = 'public-download'
   record(phase, 'started')
-  function step(name) {
-    record(phase, 'passed')
+  function step(name, details = []) {
+    record(phase, 'passed', details)
     phase = name
     record(phase, 'started')
   }
+  let desktop
   try {
     const root = mkdtempSync('/private/tmp/oa-public-')
     const current = await fetchPublished(root, version, digest)
@@ -248,8 +265,10 @@ async function run() {
       '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', timeout: 30_000 })
     step('desktop-connection')
     const { page, browser } = await connect(process.cwd(), root)
+    desktop = page
     if (updating) {
-      await upgrade({ root, installed, first: { page, browser }, current, version, build: GITHUB_SHA.slice(0, 10), proof, step, conversation })
+      const build = GITHUB_SHA.slice(0, 10)
+      await upgrade({ root, installed, first: { page, browser }, current, version, build, proof, step, record, conversation })
       record(phase, 'passed')
       return
     }
@@ -261,7 +280,30 @@ async function run() {
     await until(() => !browser.isConnected())
     record(phase, 'passed')
   } catch (error) {
-    record(phase, 'failed', failedAt(error))
+    const details = failedAt(error)
+    if (error?.name === 'TimeoutError' || error?.message === 'Deadline exceeded') details.push('timeout')
+    if (error?.code === 'ERR_ASSERTION') details.push('assertion')
+    if (error?.message === 'Service failed during handover') details.push('service-failure')
+    if (error?.message === 'Backend failed during handover') details.push('backend-failure')
+    if (['guard-handover', 'installer-log'].includes(phase)) {
+      try {
+        verifyInstalled(join(homedir(), 'Applications', product.productName + '.app'), version, GITHUB_SHA.slice(0, 10))
+        details.push('installed-signature-and-version-match')
+      } catch { details.push('installed-code-unverified') }
+    }
+    if (desktop && !desktop.isClosed()) {
+      try {
+        const card = desktop.locator('[data-oa-update]')
+        if (await card.isVisible()) {
+          const state = await card.getAttribute('data-oa-update')
+          if (/^[a-z-]+$/.test(state)) details.push('state-' + state)
+          await card.screenshot({ path: join(proof, 'failure.png'), animations: 'disabled', timeout: 5000 })
+        }
+      } catch { details.push('capture-unavailable') }
+    }
+    const log = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
+    if (existsSync(log)) details.push(...installerSteps(readFileSync(log, 'utf8')))
+    record(phase, 'failed', details)
     process.exitCode = 1
   }
 }
