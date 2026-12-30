@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { alive, identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
-import { background, handedOver } from './background.mjs'
+import { assertRunning, background, handedOver } from './background.mjs'
 import { standIn } from './answer.mjs'
 import { seal } from './prepare.mjs'
 import { homedir } from 'node:os'
@@ -125,7 +125,7 @@ function desktopProcess(installed) {
   return matching.length ? identity(Number(matching[0][1])) : undefined
 }
 
-async function upgrade({ root, installed, first, current, version, build, proof, step, conversation }) {
+async function upgrade({ root, installed, first, current, version, build, proof, step, record, conversation }) {
   const { page, browser } = first
   const initial = await until(() => desktopProcess(installed))
   const installer = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
@@ -170,11 +170,17 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   step('installer-log')
   await until(() => installerSteps(log()).includes('launched'), 420_000)
   assertInstaller(log(), installed)
-  step('automatic-relaunch')
+  step('automatic-relaunch', installerSteps(log()))
   const reopened = await until(() => desktopProcess(installed))
   assert.notEqual(reopened.pid, initial.pid)
   step('guard-handover')
-  const after = await handedOver(root, before)
+  const after = await handedOver(root, before, {
+    checkOriginal() {
+      assertRunning(reopened, shell, cli)
+      conversation.unfinished()
+    },
+    observe: stage => record(stage, 'passed'),
+  })
   step('verify-installed-code')
   verifyInstalled(installed, version, build)
   const reference = join(root, 'reference')
@@ -225,8 +231,8 @@ async function run() {
   const record = recorder(join(proof, 'events.jsonl'), GITHUB_SHA)
   let phase = 'public-download'
   record(phase, 'started')
-  function step(name) {
-    record(phase, 'passed')
+  function step(name, details = []) {
+    record(phase, 'passed', details)
     phase = name
     record(phase, 'started')
   }
@@ -265,7 +271,7 @@ async function run() {
     desktop = page
     if (updating) {
       const build = released ? publishedUpdate.build : GITHUB_SHA.slice(0, 10)
-      await upgrade({ root, installed, first: { page, browser }, current, version, build, proof, step, conversation })
+      await upgrade({ root, installed, first: { page, browser }, current, version, build, proof, step, record, conversation })
       record(phase, 'passed')
       return
     }
@@ -280,6 +286,13 @@ async function run() {
     const details = failedAt(error)
     if (error?.name === 'TimeoutError' || error?.message === 'Deadline exceeded') details.push('timeout')
     if (error?.code === 'ERR_ASSERTION') details.push('assertion')
+    if (error?.message === 'Backend failed during handover') details.push('backend-failure')
+    if (released && ['guard-handover', 'installer-log'].includes(phase)) {
+      try {
+        verifyInstalled(join(homedir(), 'Applications', product.productName + '.app'), publishedUpdate.version, publishedUpdate.build)
+        details.push('installed-signature-and-version-match')
+      } catch { details.push('installed-code-unverified') }
+    }
     if (desktop && !desktop.isClosed()) {
       try {
         const card = desktop.locator('[data-oa-update]')
