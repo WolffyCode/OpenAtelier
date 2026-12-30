@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
-import { assertRunning, assertNoBackendFailure, waitForBackend } from './background.mjs'
+import { assertRunning, assertNoBackendFailure, waitForBackend, waitForService } from './background.mjs'
 
 const old = { guard: { pid: 2, started: 'first' }, backend: { pid: 3 }, service: { pid: 4, started: 'original' } }
 const next = { guard: { pid: 5, started: 'second' }, backend: { pid: 6 }, service: old.service }
@@ -59,3 +59,29 @@ test('a lost guard, exited backend or stopped CLI fails on the first non-live id
     assert.equal(count, 2)
   }
 })
+
+const betweenServices = { ...next, service: null }
+const replaced = { ...next, service: { pid: 8, started: 'after completion' } }
+
+test('only the service may be absent while the terminal and host stay with the same guard', async () => {
+  const samples = [betweenServices, replaced]
+  assert.deepEqual(await waitForService(next, () => samples.shift()), replaced)
+  assert.equal(samples.length, 0)
+  await assert.rejects(waitForService(next, () => betweenServices, 1), /Deadline exceeded/)
+  for (const message of ['paseo 启动失败', 'paseo 意外退出']) {
+    assert.throws(() => assertNoBackendFailure(message), /Service failed/)
+  }
+})
+
+for (const [reason, invalid] of Object.entries({
+  'new guard': { guard: { ...next.guard, started: 'changed' } },
+  'restarted backend': { backend: { ...next.backend, started: 'changed' } },
+  'missing backend': { backend: null },
+  'old service': { service: old.service },
+})) {
+  test('a ' + reason + ' during service startup fails immediately', async () => {
+    const samples = [betweenServices, { ...replaced, ...invalid }, replaced]
+    await assert.rejects(waitForService(next, () => samples.shift()), { code: 'ERR_ASSERTION' })
+    assert.equal(samples.length, 1)
+  })
+}

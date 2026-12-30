@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { alive, identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
-import { assertRunning, background, handedOver } from './background.mjs'
+import { assertRunning, background, handedOver, serviceReady } from './background.mjs'
 import { standIn } from './answer.mjs'
 import { seal } from './prepare.mjs'
 import { homedir } from 'node:os'
@@ -196,8 +196,16 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   assert.ok(alive(shell))
   step('answer-continuity')
   await conversation.finish(next.page, sent)
-  await until(() => !alive(before.service) && !alive(cli))
-  const readyHost = await background(root)
+  step('service-handover')
+  await until(() => {
+    assertRunning(reopened, shell, after.guard, after.backend)
+    return !alive(before.service) && !alive(cli)
+  })
+  record('old-service-and-cli-exited', 'passed')
+  const readyHost = await serviceReady(root, after, () => {
+    assertRunning(reopened, shell, after.guard, after.backend)
+    assert.ok(!alive(before.service) && !alive(cli))
+  }, stage => record(stage, 'passed'))
   assert.deepEqual(readyHost.guard, after.guard)
   assert.deepEqual(readyHost.backend, after.backend)
   assert.notEqual(readyHost.service.pid, before.service.pid)
@@ -286,6 +294,7 @@ async function run() {
     const details = failedAt(error)
     if (error?.name === 'TimeoutError' || error?.message === 'Deadline exceeded') details.push('timeout')
     if (error?.code === 'ERR_ASSERTION') details.push('assertion')
+    if (error?.message === 'Service failed during handover') details.push('service-failure')
     if (error?.message === 'Backend failed during handover') details.push('backend-failure')
     if (released && ['guard-handover', 'installer-log'].includes(phase)) {
       try {

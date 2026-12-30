@@ -25,14 +25,14 @@ async function snapshot(root) {
   assertRunning(guard)
   const client = guardClient(path)
   const [backend, service] = [await client.get('backend'), await client.get('paseo')]
-  assertRunning(service)
+  if (service !== null) assertRunning(service)
   if (backend !== null) assertRunning(backend)
   return { guard, backend, service }
 }
 
 export async function background(root) {
   const current = await snapshot(root)
-  assert.ok(current.backend)
+  assert.ok(current.backend && current.service)
   return current
 }
 
@@ -56,7 +56,20 @@ export async function waitForBackend(old, read, timeout = 60_000) {
   }, timeout)
 }
 
+// The replacement starts only after the old service has stopped and released its lock.
+export async function waitForService(after, read, timeout = 60_000) {
+  return until(async () => {
+    const current = await read()
+    assert.deepEqual(current.guard, after.guard)
+    assert.deepEqual(current.backend, after.backend)
+    if (current.service === null) return
+    assert.notEqual(current.service.pid, after.service.pid)
+    return current
+  }, timeout)
+}
+
 export function assertNoBackendFailure(text) {
+  if (/paseo (?:启动失败|意外退出)/.test(text)) throw new Error('Service failed during handover')
   if (/backend (?:启动失败|意外退出)|后台重启失败|后台一分钟内意外退出/.test(text)) {
     throw new Error('Backend failed during handover')
   }
@@ -85,6 +98,25 @@ export async function handedOver(root, old, { checkOriginal = () => {}, observe 
   })
   observe('backend-first-ready')
   checkOriginal()
+  assert.deepEqual(await background(root), next)
+  return next
+}
+
+export async function serviceReady(root, after, checkRemaining, observe) {
+  const log = join(root, 'data/logs/guard.log')
+  let waiting = false
+  const next = await waitForService(after, async () => {
+    checkRemaining()
+    const current = await snapshot(root)
+    if (existsSync(log)) assertNoBackendFailure(readFileSync(log, 'utf8'))
+    if (current.service === null && !waiting) {
+      waiting = true
+      observe('service-pending')
+    }
+    return current
+  })
+  observe('service-first-ready')
+  checkRemaining()
   assert.deepEqual(await background(root), next)
   return next
 }
