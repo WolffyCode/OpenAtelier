@@ -1,0 +1,8 @@
+version: 0.1.0
+releaseNotes: "- OpenAtelier v3 首个公开 Beta，适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。Beta 与 Alpha 分开安装，各自保存数据。可在『设置 → 关于』检查并安装更新。"
+files:
+  - url: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.0/OpenAtelier-v3-beta-0.1.0-mac-arm64.zip
+    sha512: Px1RGl7S8ree8j1LkhC0Endeoe539DbQSpfu9BSvRGoJrD65Qhgzvsoomzy3BlZJt4qECpj92DRNSNlbfW/YEw==
+    size: 430861471
+path: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.0/OpenAtelier-v3-beta-0.1.0-mac-arm64.zip
+sha512: Px1RGl7S8ree8j1LkhC0Endeoe539DbQSpfu9BSvRGoJrD65Qhgzvsoomzy3BlZJt4qECpj92DRNSNlbfW/YEw==
