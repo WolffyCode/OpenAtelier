@@ -62,7 +62,7 @@ function exercise({ native = '', identifier = 'example.test', expired = false, r
   const job = { attempt, uid: 501, identifier: 'example.test', bundle: '/Sample.app', expires: expired ? 0 : 900000,
     offset: 0, cursor: { inode: 1, offset: 0 } }
   runInNewContext(panelScript + '\nrun(argv)', { $, ObjC: { import: empty, unwrap: v => v, deepUnwrap: v => v },
-    Date: { now: () => clock }, argv: [JSON.stringify(job)] }, { timeout: 2000 })
+    Date: { now: () => clock, parse: Date.parse }, argv: [JSON.stringify(job)] }, { timeout: 2000 })
   return { events, opens, ticks }
 }
 
