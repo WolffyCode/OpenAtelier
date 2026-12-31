@@ -7,7 +7,7 @@ import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, t
 import { CancellationToken } from 'electron-updater/out/types.js'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
-import { restoreCachedUpdate } from './updates/electron-updater/cache.ts'
+import { cachedArchive, restoreCachedUpdate } from './updates/electron-updater/cache.ts'
 import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
 import { installDesktopUpdateProvider } from './updates/electron-updater/provider.ts'
 import { downloadFailureDetails } from './update-error.ts'
@@ -32,7 +32,7 @@ function releaseDetails(info: UpdateInfo): ReleaseDetails {
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
-  private downloadUrl?: string
+  private archive?: UpdateInfo['files'][number]
   private details: ReleaseDetails = {}
   private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
   private readonly lifetime = new AbortController()
@@ -118,7 +118,10 @@ export class DesktopUpdateCoordinator {
       this.isCancelled = false
       this.setState({ phase: 'downloading', ...this.target(), percent: 0 })
       try {
-        if (this.route && this.downloadUrl) await this.route(this.downloadUrl)
+        if (this.archive) {
+          if (this.route) await this.route(this.archive.url)
+          await cachedArchive(this.updater, this.archive)
+        }
         this.assertLive()
         await this.updater.downloadUpdate(this.cancellation)
         if (this.disposed) return this.current
@@ -242,7 +245,7 @@ export class DesktopUpdateCoordinator {
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
-      this.downloadUrl = result.updateInfo.files?.find(file => file.url.endsWith('.zip'))?.url
+      this.archive = result.updateInfo.files?.find(file => file.url.endsWith('.zip'))
       this.details = releaseDetails(result.updateInfo)
       if (this.candidate === undefined) return this.setState({ phase: 'idle' })
       const restored = await restoreCachedUpdate(this.updater, result.updateInfo, () => {

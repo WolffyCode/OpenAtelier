@@ -164,3 +164,55 @@ it('uses the previous download on an explicit 0.1.0 download action in a new pro
   `, join(f.pending, '../..'), JSON.stringify(info)], { env: { HOME: tmpdir() }, encoding: 'utf8', timeout: 5000 })
   expect(result).toBe(f.zip)
 })
+
+it.each(['pending', 'archive', 'metadata', 'other path'])('blocks a manual retry through a replaced %s', async reason => {
+  const f = await fixture()
+  await writeFile(f.zip, 'broken')
+  expect((await f.updates.check()).phase).toBe('available')
+  if (reason === 'other path') {
+    await writeFile(f.metadata, JSON.stringify({ fileName: '../outside.zip', sha512: file.sha512 }))
+  } else {
+    const paths = { pending: f.pending, archive: f.zip, metadata: f.metadata }
+    const path = paths[reason as keyof typeof paths]
+    await rename(path, path + '.original')
+    await symlink(path + '.original', path)
+  }
+  expect(await f.updates.download(version)).toMatchObject({ phase: 'error', failedOperation: 'download', downloadFailure: 'permission' })
+  expect(f.downloadUpdate).not.toHaveBeenCalled()
+})
+
+it.each(['absent', 'damaged'])('allows an authorized transfer with an %s cache', async reason => {
+  const f = await fixture()
+  if (reason === 'absent') await rm(join(f.pending, '..'), { recursive: true })
+  else await writeFile(f.zip, Buffer.alloc(bytes.length))
+  expect((await f.updates.check()).phase).toBe('available')
+  expect(f.downloadUpdate).not.toHaveBeenCalled()
+  await f.updates.download(version)
+  expect(f.downloadUpdate).toHaveBeenCalledOnce()
+})
+
+it('stops cache preparation when disposed and never publishes a late result', async () => {
+  const f = await fixture()
+  const start = once(f.updater, 'update-downloaded')
+  const finish = Promise.withResolvers<void>()
+  Object.assign(f.updater, { updateDownloaded: async () => {
+    f.updater.emit('update-downloaded', { ...info, downloadedFile: f.zip })
+    await finish.promise
+  } })
+  const check = f.updates.check()
+  await start
+  f.updates.dispose()
+  finish.resolve()
+  await check
+  expect(f.states.map(item => item.phase)).toEqual(['verifying'])
+  expect(f.updater.listenerCount('update-downloaded')).toBe(0)
+})
+
+it('keeps the last manual check failure visible when background checks also fail', async () => {
+  const f = await fixture()
+  f.checkForUpdates.mockRejectedValue(new Error('offline'))
+  const first = await f.updates.check(true)
+  await f.updates.check()
+  expect(f.states).toEqual([first])
+  expect(f.updates.state).toBe(first)
+})
