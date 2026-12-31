@@ -35,9 +35,11 @@ struct Window: Encodable {
 }
 struct Sample: Encodable {
     let at: Int64
+    let desktops: [pid_t]
     let windows: [Window]
 }
 
+var desktops = Set<pid_t>()
 func sample() throws {
     guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                kCGNullWindowID) as? [[String: Any]] else { exit(3) }
@@ -55,7 +57,9 @@ func sample() throws {
         return Window(pid: pid, id: id, width: Int(visible.width), height: Int(visible.height),
                       layer: layer, panel: path != executable, front: front == pid)
     }
-    let sample = Sample(at: Int64(Date().timeIntervalSince1970 * 1000), windows: windows)
+    for window in windows where !window.panel { desktops.insert(window.pid) }
+    desktops = desktops.filter { pathOf($0) == executable }
+    let sample = Sample(at: Int64(Date().timeIntervalSince1970 * 1000), desktops: desktops.sorted(), windows: windows)
     var data = try JSONEncoder().encode(sample)
     data.append(10)
     try FileHandle.standardOutput.write(contentsOf: data)

@@ -1,4 +1,4 @@
-name: Check the OpenAtelier Beta 0.1.4 main window
+name: Verify the public OpenAtelier Beta upgrade
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [window]
+        scenario: [normal]
     runs-on: macos-15
     timeout-minutes: 35
     permissions:
@@ -26,6 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Read release notes and the protected Beta revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/heads/beta
+          path: published
+          sparse-checkout: openatelier/apps/desktop
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.23.0'
@@ -43,7 +50,7 @@ jobs:
         env:
           OA_SCENARIO: ${{ matrix.scenario }}
           OA_RUNNER_CLASS: ${{ runner.environment }}
-        run: node openatelier/scripts/v3/update-drill/public.mjs --window
+        run: node openatelier/scripts/v3/update-drill/public.mjs --released
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -53,6 +60,7 @@ jobs:
           path: |
             ${{ runner.temp }}/proof/session.log
             ${{ runner.temp }}/proof/events.jsonl
+            ${{ runner.temp }}/proof/windows.json
             ${{ runner.temp }}/proof/installed.png
             ${{ runner.temp }}/proof/offer.png
             ${{ runner.temp }}/proof/confirmation.png
