@@ -1,8 +1,8 @@
-version: 0.1.6
-releaseNotes: "- 更新完成后自动把主窗口带到前台。隐藏、最小化或关闭主窗口后，点 Dock 图标可重新打开。\n- 从 0.1.6 升级到后续版本时，独立小窗会显示安装和启动进度。收起小窗不影响更新。"
+version: 0.1.7
+releaseNotes: "- 本次更新用于验证从 0.1.6 升级时的安装进度提示和主窗口自动重开，未新增功能。"
 files:
-  - url: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.6/OpenAtelier-v3-beta-0.1.6-mac-arm64.zip
-    sha512: WP3TUWgin3nD4sqrXUIY47J56NdOiRcrnrowXdPTHBIHOIdQEKd3nyU/QFb6pI32VRDfkgJvKCLN4R13DRZInw==
-    size: 430870219
-path: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.6/OpenAtelier-v3-beta-0.1.6-mac-arm64.zip
-sha512: WP3TUWgin3nD4sqrXUIY47J56NdOiRcrnrowXdPTHBIHOIdQEKd3nyU/QFb6pI32VRDfkgJvKCLN4R13DRZInw==
+  - url: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.7/OpenAtelier-v3-beta-0.1.7-mac-arm64.zip
+    sha512: kcCqN8ezr5Jt9e8C7sEvPnpyLRNIotT0n8f2hrkB7oXX5HiW6ElJc+9UyF8YdLZUIhAmJNydokQVU92igqbpdQ==
+    size: 430870211
+path: https://github.com/WolffyCode/OpenAtelier/releases/download/oa-v3-beta-0.1.7/OpenAtelier-v3-beta-0.1.7-mac-arm64.zip
+sha512: kcCqN8ezr5Jt9e8C7sEvPnpyLRNIotT0n8f2hrkB7oXX5HiW6ElJc+9UyF8YdLZUIhAmJNydokQVU92igqbpdQ==
