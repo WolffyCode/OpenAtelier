@@ -16,7 +16,7 @@ let gui = probe.terminationStatus == 0
 let display = !NSScreen.screens.isEmpty
 // No TCC changes or prompts. The drill captures only application elements over CDP.
 let recording = CGPreflightScreenCaptureAccess()
-let report = "console=\(active) gui=\(gui) display=\(display) screenCaptureForProbe=\(recording)\n"
+let report = "console=\(active) gui=\(gui) display=\(display) screenCaptureForProbe=\(recording) accessibility=\(AXIsProcessTrusted()) postEvents=\(CGPreflightPostEventAccess())\n"
 try report.write(toFile: CommandLine.arguments[1], atomically: true, encoding: .utf8)
 print(report)
 if !active || !gui || !display { exit(1) }

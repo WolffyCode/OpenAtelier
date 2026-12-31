@@ -15,7 +15,8 @@ import { betaVersion, readNotes, verifyAssets } from '../../../apps/desktop/scri
 import { verifyApp } from '../../../apps/desktop/scripts/sign.mjs'
 import { macUpdateConfig } from '../../../apps/desktop/scripts/packaged-update-feed.mjs'
 import { archiveName, feed, manifest, releaseUrl } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
-import { checkTerminal, connect, startTerminal } from './window.mjs'
+import { about, checkTerminal, connect, startTerminal } from './window.mjs'
+import { monitor } from './windows.mjs'
 import { verifyOffer } from './offer.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
@@ -37,11 +38,11 @@ function requireHosted(env) {
   assert.equal(process.arch, 'arm64')
   assert.equal(env.GITHUB_ACTIONS, 'true')
   assert.equal(env.OA_RUNNER_CLASS, 'github-hosted')
-  assert.equal(process.argv[2], '--released')
-  assert.ok(['normal', 'cached', 'during', 'retry'].includes(scenario))
+  assert.equal(process.argv[2], '--window')
+  assert.equal(scenario, 'window')
   assert.equal(env.GITHUB_REPOSITORY, 'WolffyCode/OpenAtelier')
   assert.equal(env.GITHUB_EVENT_NAME, 'push')
-  assert.equal(env.GITHUB_REF, 'refs/heads/oa-verify-beta-0.1.4')
+  assert.equal(env.GITHUB_REF, 'refs/heads/oa-verify-beta-window')
   assert.equal(betaVersion(), publishedUpdate.version)
   assert.ok(!env.OA_MAC_SIGNING_P12 && !env.OA_MAC_SIGNING_P12_PASSWORD && !env.PASEO_HOME && !env.OA_DATA_ROOT)
   assert.equal(execFileSync('/usr/bin/git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), env.GITHUB_SHA)
@@ -330,34 +331,45 @@ async function run() {
     phase = name
     record(phase, 'started')
   }
-  let desktop
+  let desktop, windows
   try {
     const root = mkdtempSync('/private/tmp/oa-public-')
     const current = await fetchPublished(root, version, digest)
     step('public-feed')
     await confirmFeed(current.yaml)
     step('signed-installation')
-    const firstBeta = await fetchPublished(root, firstRelease.version, firstRelease.digest)
     const apps = join(homedir(), 'Applications')
     mkdirSync(apps, { recursive: true })
     const installed = join(apps, product.productName + '.app')
     assert.ok(!existsSync(installed))
-    execFileSync('/usr/bin/ditto', ['-xk', firstBeta.zip, apps])
-    verifyInstalled(installed, firstRelease.version, firstRelease.build)
+    execFileSync('/usr/bin/ditto', ['-xk', current.zip, apps])
+    verifyInstalled(installed, version, build)
     const { data, dataRoot, home } = configure(root, installed)
     rmdirSync(dataRoot)
     symlinkSync(data, dataRoot)
     for (const file of ['received', 'sent', 'reply']) assert.ok(!existsSync(join(home, file)))
-    const conversation = standIn(root, home, { total: 480, ms: 500 })
+    standIn(root, home, { total: 480, ms: 500 })
     step('launch')
     assert.ok(!existsSync(profile))
     mkdirSync(profile, { recursive: true })
     symlinkSync(profile, join(root, 'profile'))
+    windows = monitor(root, join(installed, 'Contents/MacOS', product.productName))
     launch(installed)
+    step('passive-desktop-window')
+    const initial = await until(() => desktopProcess(installed))
+    const main = await windows.visible(initial.pid)
     step('desktop-connection')
-    const { page, browser, endpoint } = await connect(process.cwd(), root)
+    const { page, browser } = await connect(process.cwd(), root)
     desktop = page
-    await upgrade({ root, installed, first: { page, browser, endpoint }, current, version, build, proof, step, record, conversation, observe: active => { desktop = active } })
+    step('reactivate-desktop')
+    await windows.reactivate(main, installed, record)
+    assert.deepEqual(desktopProcess(installed), initial)
+    step('installed-version')
+    const card = await about(page, version)
+    await card.screenshot({ path: join(proof, 'installed.png') })
+    await page.getByRole('button', { name: '退出…', exact: true }).click()
+    await page.getByRole('button', { name: '结束并退出', exact: true }).click().catch(() => assert.ok(page.isClosed()))
+    await until(() => !browser.isConnected())
     record(phase, 'passed')
   } catch (error) {
     const details = failedAt(error)
@@ -387,6 +399,8 @@ async function run() {
     if (existsSync(log)) details.push(...installerSteps(readFileSync(log, 'utf8')))
     record(phase, 'failed', details)
     process.exitCode = 1
+  } finally {
+    await windows?.stop()
   }
 }
 

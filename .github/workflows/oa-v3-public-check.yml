@@ -1,23 +1,23 @@
-name: Verify published OpenAtelier Beta 0.1.3 to 0.1.4
+name: Check the OpenAtelier Beta 0.1.4 main window
 
 on:
   push:
-    branches: [oa-verify-beta-0.1.4]
+    branches: [oa-verify-beta-window]
 
 permissions:
   contents: read
 
 concurrency:
-  group: oa-verify-beta-0.1.4
+  group: oa-verify-beta-window
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: github.repository == 'WolffyCode/OpenAtelier' && github.ref == 'refs/heads/oa-verify-beta-0.1.4' && !github.event.deleted
+    if: github.repository == 'WolffyCode/OpenAtelier' && github.ref == 'refs/heads/oa-verify-beta-window' && !github.event.deleted
     strategy:
       fail-fast: false
       matrix:
-        scenario: [normal, cached, during, retry]
+        scenario: [window]
     runs-on: macos-15
     timeout-minutes: 35
     permissions:
@@ -36,13 +36,14 @@ jobs:
           test "$(uname -sm)" = "Darwin arm64"
           mkdir -m 700 "$RUNNER_TEMP/proof"
           swift openatelier/scripts/v3/update-drill/session.swift "$RUNNER_TEMP/proof/session.log"
+          swiftc openatelier/scripts/v3/update-drill/windows.swift -o "$RUNNER_TEMP/windows"
           cd packages/oa
           corepack pnpm install --frozen-lockfile --ignore-scripts
       - name: Install the public signed application and check its live Beta feed
         env:
           OA_SCENARIO: ${{ matrix.scenario }}
           OA_RUNNER_CLASS: ${{ runner.environment }}
-        run: node openatelier/scripts/v3/update-drill/public.mjs --released
+        run: node openatelier/scripts/v3/update-drill/public.mjs --window
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
