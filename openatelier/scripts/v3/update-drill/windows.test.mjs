@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import test from 'node:test'
+import { firstRelease, publishedUpdate, upgradePlan } from './versions.mjs'
 import { active, earlyOpen, passive, progress, stable, trace } from './observations.mjs'
 import { mainWindow } from './windows.mjs'
 
@@ -11,6 +13,9 @@ test('the GUI job cannot run from beta or publish a release', () => {
   assert.match(workflow, /persist-credentials: false/)
   assert.doesNotMatch(workflow, /secrets\b|\.token\b|GH_TOKEN|release\.mjs|id-token|write:|sudo\b|environment:/)
   assert.match(workflow, /runs-on: macos-15/)
+  const yaml = createRequire(new URL('../../../../packages/oa/package.json', import.meta.url))('yaml')
+  const plan = upgradePlan(firstRelease.version, publishedUpdate.version)
+  assert.deepEqual(yaml.parse(workflow).jobs.verify.strategy.matrix.scenario, plan.scenarios)
 })
 
 test('only a single large application window owned by the requested PID qualifies', () => {
@@ -23,6 +28,24 @@ test('only a single large application window owned by the requested PID qualifie
   assert.throws(() => mainWindow({ windows: [main, other] }, main.pid))
 })
 
+test('only the second upgrade checks a persistent panel, even when the first target is 0.1.6', () => {
+  for (const [from, to, panel] of [
+    ['0.1.4', '0.1.5', false], ['0.1.4', '0.1.6', false],
+    ['0.1.5', '0.1.6', true], ['0.1.6', '0.1.7', true],
+  ]) {
+    const plan = upgradePlan(from, to)
+    assert.equal(plan.hasPanel, panel)
+    assert.deepEqual(plan.scenarios, panel ? ['normal', 'cached', 'during', 'retry'] : ['normal'])
+    const row = { event: 'page-ready', at: 9000, pid: 101, version: to }
+    const proof = trace([row], [], plan)
+    assert.deepEqual([proof.from, proof.to, proof.events[0].version], [from, to, to])
+    assert.throws(() => trace([{ ...row, version: '0.1.8' }], [], plan))
+    assert.throws(() => trace([{ ...row, version: to === '0.1.7' ? '0.1.5' : '0.1.7' }], [], plan))
+  }
+  for (const pair of [['0.1.4', '0.1.7'], ['0.1.5', '0.1.7'], ['0.1.6', '0.1.5'], ['0.1.6', '0.1.6']]) {
+    assert.throws(() => upgradePlan(...pair))
+  }
+})
 
 const main = { pid: 100, layer: 0, width: 1200, height: 800, id: 55, front: true, panel: false }
 const snapshot = { windowId: 8, visible: true, onScreen: true, minimized: false, hidden: false, focused: true }
@@ -80,8 +103,8 @@ test('the same independent progress panel must appear and retire for this instal
   const late = [before, ...invisible, { at: 5900, desktops: [], windows: [panel] }, ...samples.map(s => ({ ...s, at: s.at + 5000 }))]
   assert.throws(() => progress(delayed, late, config))
   assert.throws(() => progress(delayed.map(r => r.event === 'progress-installing' ? { ...r, at: 5800 } : r), late, config))
-  const manual = { requested: 70, exited: 200, from: '0.1.5', build: 'a'.repeat(10) }
-  const release = { version: '0.1.5', commit: 'a'.repeat(40) }
+  const manual = { requested: 70, exited: 200, from: config.from, build: 'a'.repeat(10) }
+  const release = { version: config.from, commit: 'a'.repeat(40) }
   earlyOpen(rows, seen, manual, release)
   assert.throws(() => earlyOpen([...rows, { event: 'interrupted' }], seen, manual, release))
   assert.throws(() => earlyOpen(rows, [...seen, { at: 110, windows: [main] }], manual, release))
@@ -97,6 +120,6 @@ test('the same independent progress panel must appear and retire for this instal
   assert.throws(() => progress(rows, [...seen, { at: 200000, windows: [panel] }], config))
   assert.throws(() => progress(rows, seen, { ...config, attempt: attempt.replace('1', '2') }))
   assert.throws(() => progress(rows, seen.map((s, index) => index === 2 ? { ...s, windows: [] } : s), config))
-  const proof = JSON.stringify(trace(rows.map(r => ({ ...r, path: '/private/file' })), seen))
+  const proof = JSON.stringify(trace(rows.map(r => ({ ...r, path: '/private/file' })), seen, upgradePlan(config.from, target.version)))
   assert.ok(!proof.includes(attempt) && !proof.includes('/private/'))
 })

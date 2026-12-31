@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { monitor } from './windows.mjs'
 import { active, earlyOpen, passive, progress, stable, trace } from './observations.mjs'
-import { firstRelease, publishedUpdate } from './versions.mjs'
+import { baseVersion, firstRelease, publishedUpdate, upgradePlan } from './versions.mjs'
 import { createRequire } from 'node:module'
 import { alive, identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
 import { assertRunning, background, handedOver, serviceReady } from './background.mjs'
@@ -25,7 +25,8 @@ import { verifyOffer } from './offer.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
 const scenario = process.env.OA_SCENARIO
-const hasPanel = firstRelease.version === '0.1.5'
+const plan = upgradePlan(firstRelease.version, publishedUpdate.version)
+const { hasPanel } = plan
 const published = join(process.cwd(), 'published/openatelier/apps/desktop')
 const notes = version => readNotes(version, pathToFileURL(join(published, 'release-notes') + '/'))
 const product = JSON.parse(readFileSync(new URL('../../../apps/desktop/product.json', import.meta.url), 'utf8'))
@@ -36,12 +37,11 @@ function requireHosted(env) {
   assert.equal(env.GITHUB_ACTIONS, 'true')
   assert.equal(env.OA_RUNNER_CLASS, 'github-hosted')
   assert.equal(process.argv[2], '--released')
-  assert.ok(hasPanel ? ['normal', 'cached', 'during', 'retry'].includes(scenario) : scenario === 'normal')
+  assert.ok(plan.scenarios.includes(scenario))
   assert.equal(env.GITHUB_REPOSITORY, 'WolffyCode/OpenAtelier')
   assert.equal(env.GITHUB_EVENT_NAME, 'push')
   assert.equal(env.GITHUB_REF, 'refs/heads/oa-verify-beta-window')
-  assert.equal(betaVersion(), '0.1.4')
-  assert.deepEqual([firstRelease.version, publishedUpdate.version], hasPanel ? ['0.1.5', '0.1.6'] : ['0.1.4', '0.1.5'])
+  assert.equal(betaVersion(), baseVersion)
   for (const release of [firstRelease, publishedUpdate]) {
     assert.match(release.commit, /^[a-f0-9]{40}$/)
     assert.match(release.digest, /^[a-f0-9]{64}$/)
@@ -462,7 +462,7 @@ async function run() {
   } finally {
     if (windows) {
       try {
-        writeFileSync(join(proof, 'windows.json'), JSON.stringify({ timeline, ...trace(journal(), windows.samples()) }), { flag: 'wx', mode: 0o600 })
+        writeFileSync(join(proof, 'windows.json'), JSON.stringify({ timeline, ...trace(journal(), windows.samples(), plan) }), { flag: 'wx', mode: 0o600 })
       } finally { await windows.stop() }
     }
   }

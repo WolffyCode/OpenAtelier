@@ -144,11 +144,11 @@ export function active(rows, { pid, windowId, attempt, version, requested }) {
   assert.equal(ack.focused, true)
 }
 
-function sanitized(row) {
+function sanitized(row, plan) {
   const { at, nativeAt, pid, version, event, windowId, visible, minimized, hidden, focused, onScreen } = row
   assert.ok(Number.isSafeInteger(at) && Number.isSafeInteger(pid))
   if (nativeAt !== undefined) assert.ok(Number.isSafeInteger(nativeAt))
-  assert.match(version, /^0\.1\.[456]$/)
+  assert.ok(version === plan.from || version === plan.to)
   assert.match(event, /^[a-z-]{1,48}$/)
   if (windowId !== undefined) assert.ok(Number.isSafeInteger(windowId))
   for (const flag of [visible, minimized, hidden, focused, onScreen]) {
@@ -158,10 +158,10 @@ function sanitized(row) {
 }
 
 /** Publish only product events and geometry. Omit attempts, request contents, paths and window titles. */
-export function trace(rows, samples) {
+export function trace(rows, samples, plan) {
   const panels = new Set(rows.filter(r => r.event === 'progress-installing').map(r => r.pid))
   return {
-    events: rows.map(sanitized),
+    from: plan.from, to: plan.to, events: rows.map(row => sanitized(row, plan)),
     samples: samples.map(({ at, desktops, windows }) => ({
       at, desktops,
       windows: windows.filter(w => !w.panel || panels.has(w.pid)).map(({ pid, id, layer, width, height, panel, front }) => (
