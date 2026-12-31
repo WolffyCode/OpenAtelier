@@ -1,7 +1,7 @@
 /** Install a public, unmodified release in a disposable GitHub-hosted macOS account. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { alive, identity } from '../../../../packages/oa/backend-core/guard/src/index.ts'
 import { assertRunning, background, handedOver, serviceReady } from './background.mjs'
@@ -11,18 +11,24 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { deployment } from '../../../apps/web/tests/deployment.ts'
-import { betaVersion, readNotes, requireBetaPush, verifyAssets } from '../../../apps/desktop/scripts/assets.mjs'
+import { betaVersion, readNotes, verifyAssets } from '../../../apps/desktop/scripts/assets.mjs'
 import { verifyApp } from '../../../apps/desktop/scripts/sign.mjs'
 import { macUpdateConfig } from '../../../apps/desktop/scripts/packaged-update-feed.mjs'
 import { archiveName, feed, manifest, releaseUrl } from '../../../apps/desktop/src/updates/electron-updater/address.mjs'
-import { about, checkTerminal, connect, startTerminal } from './window.mjs'
+import { checkTerminal, connect, startTerminal } from './window.mjs'
 import { verifyOffer } from './offer.mjs'
 import { assertInstaller, failedAt, installerSteps, recorder, until } from './proof.mjs'
 
 const firstRelease = {
-  version: '0.1.0',
-  build: 'ad9126aced',
-  digest: '438c9b0b0c45dd155ae106e7b4808b0194eda42bc55fc383946c268a35f3730d',
+  version: '0.1.3',
+  build: '7fafe2a659',
+  digest: 'c6dcc48c8d6524603e963cd84db66e09771d3d528e060bb5a834d9abfa279dd3',
+}
+const scenario = process.env.OA_SCENARIO
+const publishedUpdate = {
+  version: '0.1.4',
+  build: '9cf21a75d8',
+  digest: 'bef51a18cf2f208dadd61f92630733ff46f5bbb1aa273f21b8238cd8a5ee8888',
 }
 const product = JSON.parse(readFileSync(new URL('../../../apps/desktop/product.json', import.meta.url), 'utf8'))
 
@@ -31,7 +37,12 @@ function requireHosted(env) {
   assert.equal(process.arch, 'arm64')
   assert.equal(env.GITHUB_ACTIONS, 'true')
   assert.equal(env.OA_RUNNER_CLASS, 'github-hosted')
-  requireBetaPush(env)
+  assert.equal(process.argv[2], '--released')
+  assert.ok(['normal', 'cached', 'during', 'retry'].includes(scenario))
+  assert.equal(env.GITHUB_REPOSITORY, 'WolffyCode/OpenAtelier')
+  assert.equal(env.GITHUB_EVENT_NAME, 'push')
+  assert.equal(env.GITHUB_REF, 'refs/heads/oa-verify-beta-0.1.4')
+  assert.equal(betaVersion(), publishedUpdate.version)
   assert.ok(!env.OA_MAC_SIGNING_P12 && !env.OA_MAC_SIGNING_P12_PASSWORD && !env.PASEO_HOME && !env.OA_DATA_ROOT)
   assert.equal(execFileSync('/usr/bin/git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), env.GITHUB_SHA)
 }
@@ -114,9 +125,48 @@ function desktopProcess(installed) {
   return matching.length ? identity(Number(matching[0][1])) : undefined
 }
 
-async function upgrade({ root, installed, first, current, version, build, proof, step, record, conversation }) {
-  const { page, browser } = first
-  const initial = await until(() => desktopProcess(installed))
+// The disposable account's real application profile is also used by LaunchServices after installation.
+const profile = join(homedir(), 'Library/Application Support', product.productName)
+const handoff = join(profile, 'install-handoff.json')
+
+function launch(installed) {
+  execFileSync('/usr/bin/open', ['-g', '-n', installed, '--args', '--use-mock-keychain', '--user-data-dir=' + profile,
+    '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', timeout: 30_000 })
+}
+
+function archiveIdentity(version, size) {
+  const file = join(homedir(), 'Library/Caches', product.identifier + '-updater', 'pending', archiveName(version))
+  const stats = statSync(file)
+  assert.ok(stats.isFile() && stats.size === size)
+  return { inode: stats.ino, modified: stats.mtimeMs, changed: stats.ctimeMs }
+}
+
+async function exerciseEarlyOpen(log, installed, version, record) {
+  await until(() => installerSteps(log()).includes('began'), 180_000)
+  assert.deepEqual(installerSteps(log()), ['began'])
+  const request = JSON.parse(readFileSync(handoff, 'utf8'))
+  assert.deepEqual([request.from, request.target, request.bundle], [firstRelease.version, version, installed])
+  const original = JSON.parse(readFileSync(join(installed, 'Contents/Resources/server/release.json'), 'utf8'))
+  assert.deepEqual(original, { version: firstRelease.version, build: firstRelease.build })
+  assert.deepEqual(installerSteps(log()), ['began'])
+  record('old-version-during-live-handoff', 'passed')
+  execFileSync('/usr/bin/open', ['-g', '-n', '-W', installed], { stdio: 'ignore', timeout: 15_000 })
+  record('manual-launch-exited', 'passed')
+  // An independent transient notice is issued only by the early exit path.
+  await until(() => {
+    try {
+      execFileSync('/usr/bin/pgrep', ['-f', '^(/usr/bin/)?osascript -e display dialog "更新正在安装'], { stdio: 'ignore' })
+      return true
+    } catch (error) {
+      if (error.status !== 1) throw error
+    }
+  }, 10_000)
+  record('old-desktop-deferred-to-installer', 'passed')
+}
+
+async function upgrade({ root, installed, first, current, version, build, proof, step, record, conversation, observe }) {
+  let { page, browser } = first
+  let initial = await until(() => desktopProcess(installed))
   const installer = join(homedir(), 'Library/Caches', product.identifier + '.ShipIt', 'ShipIt_stderr.log')
   assert.ok(!existsSync(installer))
   const log = () => existsSync(installer) ? readFileSync(installer, 'utf8') : ''
@@ -146,22 +196,69 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   await verifyOffer(card, version, current.size, readNotes(version))
   step('desktop-download')
   await button(card, '下载').click()
-  const ready = button(card, '重启并安装…')
+  let ready = button(card, '重启并更新')
   await ready.waitFor({ timeout: 450_000 })
+  if (scenario === 'cached' || scenario === 'retry') {
+    step('close-downloaded-version')
+    const archive = archiveIdentity(version, current.size)
+    assert.ok(!existsSync(handoff))
+    assert.ok(alive(initial))
+    process.kill(initial.pid, 'SIGTERM')
+    await until(() => !alive(initial) && !browser.isConnected())
+    assert.deepEqual(installerSteps(log()), [])
+    if (scenario === 'retry') {
+      // Model an earlier failed attempt without terminating or modifying the system installer.
+      writeFileSync(handoff, JSON.stringify({
+        from: firstRelease.version, target: version, bundle: installed, requested: Date.now(),
+      }), { flag: 'wx', mode: 0o600 })
+      record('simulated-interrupted-handoff', 'passed')
+    }
+    step('reopen-downloaded-version')
+    launch(installed)
+    const next = await connect(process.cwd(), root, first.endpoint)
+    page = next.page
+    observe(page)
+    browser = next.browser
+    const reopened = await until(() => desktopProcess(installed))
+    assert.notEqual(reopened.pid, initial.pid)
+    initial = reopened
+    assert.deepEqual(await background(root), before)
+    const restored = page.locator('[data-oa-update]')
+    if (!await restored.isVisible()) {
+      if (!await page.getByRole('treeitem', { name: '关于', exact: true }).isVisible()) {
+        await page.locator('[data-id="oa:app.settings"]').first().click()
+      }
+      await page.getByRole('treeitem', { name: '关于', exact: true }).click()
+    }
+    await restored.getByText(firstRelease.version + ' · Beta', { exact: true }).waitFor()
+    ready = button(restored, '重启并更新')
+    await ready.waitFor({ timeout: 120_000 })
+    assert.equal(await button(restored, '下载').count(), 0)
+    assert.equal(await restored.getByText('上次更新未完成，仍在使用原版本。可重新安装。', { exact: true }).count(), scenario === 'retry' ? 1 : 0)
+    assert.deepEqual(archiveIdentity(version, current.size), archive)
+    await restored.screenshot({ path: join(proof, 'restored.png') })
+    record('ready-with-unchanged-archive', 'passed')
+  }
   await ready.click()
   const dialog = page.getByRole('alertdialog')
-  await dialog.getByRole('heading', { name: '重启并安装 ' + version + '？', exact: true }).waitFor()
+  await dialog.getByRole('heading', { name: '重启并更新 ' + version + '？', exact: true }).waitFor()
+  await dialog.getByText('安装期间窗口会关闭，请等应用自动重开，先不要手动打开。', { exact: true }).waitFor()
   await dialog.screenshot({ path: join(proof, 'confirmation.png') })
   const sent = conversation.unfinished()
   step('native-installation')
-  await button(dialog, '重启并安装').click().catch(() => assert.ok(page.isClosed() || !browser.isConnected()))
+  await button(dialog, '重启并更新').click().catch(() => assert.ok(page.isClosed() || !browser.isConnected()))
   await until(() => !alive(initial) && !browser.isConnected(), 180_000)
+  if (scenario === 'during') {
+    step('attempt-early-launch')
+    await exerciseEarlyOpen(log, installed, version, record)
+  }
   step('installer-log')
   await until(() => installerSteps(log()).includes('launched'), 420_000)
   assertInstaller(log(), installed)
   step('automatic-relaunch', installerSteps(log()))
   const reopened = await until(() => desktopProcess(installed))
   assert.notEqual(reopened.pid, initial.pid)
+  record('new-desktop-at-original-path', 'passed')
   step('guard-handover')
   const after = await handedOver(root, before, {
     checkOriginal() {
@@ -172,6 +269,8 @@ async function upgrade({ root, installed, first, current, version, build, proof,
   })
   step('verify-installed-code')
   verifyInstalled(installed, version, build)
+  assert.ok(!existsSync(handoff))
+  record('signed-update-at-original-path', 'passed')
   const reference = join(root, 'reference')
   mkdirSync(reference)
   execFileSync('/usr/bin/ditto', ['-xk', current.zip, reference])
@@ -217,15 +316,13 @@ async function upgrade({ root, installed, first, current, version, build, proof,
 async function run() {
   requireHosted(process.env)
   process.umask(0o077)
-  const { GITHUB_SHA, RUNNER_TEMP, OA_ZIP_SHA256 } = process.env
-  const baseline = process.argv[2] === '--baseline'
-  if (baseline) assert.equal(betaVersion(), '0.1.1')
-  const version = baseline ? firstRelease.version : betaVersion()
-  const digest = baseline ? firstRelease.digest : OA_ZIP_SHA256
+  const { GITHUB_SHA, RUNNER_TEMP } = process.env
+  const { version, build, digest } = publishedUpdate
   assert.match(digest, /^[a-f0-9]{64}$/)
   const proof = join(RUNNER_TEMP, 'proof')
   assert.match(readFileSync(join(proof, 'session.log'), 'utf8'), /^console=true gui=true display=true /)
   const record = recorder(join(proof, 'events.jsonl'), GITHUB_SHA)
+  record('scenario', 'passed', [scenario])
   let phase = 'public-download'
   record(phase, 'started')
   function step(name, details = []) {
@@ -240,54 +337,39 @@ async function run() {
     step('public-feed')
     await confirmFeed(current.yaml)
     step('signed-installation')
-    const updating = version === '0.1.1'
-    const firstBeta = updating
-      ? await fetchPublished(root, firstRelease.version, firstRelease.digest)
-      : current
+    const firstBeta = await fetchPublished(root, firstRelease.version, firstRelease.digest)
     const apps = join(homedir(), 'Applications')
     mkdirSync(apps, { recursive: true })
     const installed = join(apps, product.productName + '.app')
     assert.ok(!existsSync(installed))
     execFileSync('/usr/bin/ditto', ['-xk', firstBeta.zip, apps])
-    verifyInstalled(installed, updating ? firstRelease.version : version, updating || baseline ? firstRelease.build : GITHUB_SHA.slice(0, 10))
+    verifyInstalled(installed, firstRelease.version, firstRelease.build)
     const { data, dataRoot, home } = configure(root, installed)
-    let conversation
-    if (updating) {
-      rmdirSync(dataRoot)
-      symlinkSync(data, dataRoot)
-      for (const file of ['received', 'sent', 'reply']) assert.ok(!existsSync(join(home, file)))
-      conversation = standIn(root, home, { total: 480, ms: 500 })
-    }
+    rmdirSync(dataRoot)
+    symlinkSync(data, dataRoot)
+    for (const file of ['received', 'sent', 'reply']) assert.ok(!existsSync(join(home, file)))
+    const conversation = standIn(root, home, { total: 480, ms: 500 })
     step('launch')
-    const profile = join(root, 'profile')
-    mkdirSync(profile)
-    execFileSync('/usr/bin/open', ['-g', '-n', '--env', 'OA_CLIENT_USER_DATA=' + profile, installed, '--args', '--use-mock-keychain', '--user-data-dir=' + profile,
-      '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', timeout: 30_000 })
+    assert.ok(!existsSync(profile))
+    mkdirSync(profile, { recursive: true })
+    symlinkSync(profile, join(root, 'profile'))
+    launch(installed)
     step('desktop-connection')
-    const { page, browser } = await connect(process.cwd(), root)
+    const { page, browser, endpoint } = await connect(process.cwd(), root)
     desktop = page
-    if (updating) {
-      const build = GITHUB_SHA.slice(0, 10)
-      await upgrade({ root, installed, first: { page, browser }, current, version, build, proof, step, record, conversation })
-      record(phase, 'passed')
-      return
-    }
-    step('installed-version')
-    const card = await about(page, version)
-    await card.screenshot({ path: join(proof, 'installed.png') })
-    await page.getByRole('button', { name: '退出…', exact: true }).click()
-    await page.getByRole('button', { name: '结束并退出', exact: true }).click().catch(() => assert.ok(page.isClosed()))
-    await until(() => !browser.isConnected())
+    await upgrade({ root, installed, first: { page, browser, endpoint }, current, version, build, proof, step, record, conversation, observe: active => { desktop = active } })
     record(phase, 'passed')
   } catch (error) {
     const details = failedAt(error)
     if (error?.name === 'TimeoutError' || error?.message === 'Deadline exceeded') details.push('timeout')
+    if (error?.code === 'ETIMEDOUT') details.push('process-timeout')
+    if (error?.code === 'ENOENT') details.push('file-missing')
     if (error?.code === 'ERR_ASSERTION') details.push('assertion')
     if (error?.message === 'Service failed during handover') details.push('service-failure')
     if (error?.message === 'Backend failed during handover') details.push('backend-failure')
-    if (['guard-handover', 'installer-log'].includes(phase)) {
+    if (['guard-handover', 'installer-log', 'attempt-early-launch'].includes(phase)) {
       try {
-        verifyInstalled(join(homedir(), 'Applications', product.productName + '.app'), version, GITHUB_SHA.slice(0, 10))
+        verifyInstalled(join(homedir(), 'Applications', product.productName + '.app'), publishedUpdate.version, publishedUpdate.build)
         details.push('installed-signature-and-version-match')
       } catch { details.push('installed-code-unverified') }
     }
