@@ -103,7 +103,7 @@ export async function download(page, feed, assets, proof, checkKept) {
   assert.equal(feed.counts.downloads, 2)
   await button(card, '重启并更新').click()
   const dialog = page.getByRole('alertdialog')
-  await capture(dialog, proof, 'confirmation', /^重启并更新0\.8\.1？终端和对话都不会停取消重启并更新$/)
+  await capture(dialog, proof, 'confirmation', /^重启并更新0\.8\.1？终端和对话都不会停安装期间窗口会关闭，请等应用自动重开，先不要手动打开。取消重启并更新$/)
   return button(dialog, '重启并更新')
 }
 

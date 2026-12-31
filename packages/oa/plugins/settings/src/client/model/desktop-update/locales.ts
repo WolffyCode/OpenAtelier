@@ -39,6 +39,8 @@ const zh = {
   'mark': '有新版本',
   'question': '重启并更新 {version}？',
   'question.confirm': '重启并更新',
+  'installInterrupted': '上次更新未完成，仍在使用原版本。可重新安装。',
+  'waitForRelaunch': '安装期间窗口会关闭，请等应用自动重开，先不要手动打开。',
   'interrupted.none': '终端和对话都不会停',
 }
 

@@ -30,7 +30,8 @@ export type UpdateState =
   | { readonly kind: 'checking' }
   | { readonly kind: 'check-failed'; readonly why: CheckFailure }
   | { readonly kind: 'current' }
-  | { readonly kind: 'available' | 'verifying' | 'ready' | 'restarting'; readonly offer: OfferedVersion }
+  | { readonly kind: 'ready'; readonly offer: OfferedVersion; readonly installInterrupted?: boolean }
+  | { readonly kind: 'available' | 'verifying' | 'restarting'; readonly offer: OfferedVersion }
   | { readonly kind: 'downloading'; readonly offer: OfferedVersion; readonly percent: number }
   | { readonly kind: 'download-failed'; readonly offer: OfferedVersion; readonly why: DownloadFailure }
   | { readonly kind: 'install-failed'; readonly offer: OfferedVersion; readonly why: InstallFailure }
@@ -81,8 +82,8 @@ export function desktopState(presentation: DesktopUpdateDetails, hasAnswer: bool
     case 'downloading': return { kind: 'downloading', offer, percent }
     case 'installing': return { kind: 'restarting', offer }
     case 'available':
-    case 'verifying':
-    case 'ready': return { kind: phase, offer }
+    case 'verifying': return { kind: phase, offer }
+    case 'ready': return { kind: phase, offer, ...(presentation.installInterrupted ? { installInterrupted: true } : {}) }
   }
 }
 

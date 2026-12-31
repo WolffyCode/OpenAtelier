@@ -8,5 +8,6 @@ export function RestartQuestion({ version, model }: { version: string; model: Up
   return <SettingsQuestion title={t('question', { version })} cancelLabel={t('cancel')} confirmLabel={t('question.confirm')} startsOn="confirm"
     onCancel={model.dismiss} onConfirm={model.confirm}>
     <p>{t('interrupted.none')}</p>
+    <p>{t('waitForRelaunch')}</p>
   </SettingsQuestion>
 }
