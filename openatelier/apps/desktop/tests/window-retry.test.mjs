@@ -236,3 +236,23 @@ test('a blocked update quit releases the closing window when native exit times o
   assert.equal(win.shows, 1)
   assert.equal(client.windows.length, 1)
 })
+
+test('a hidden main window stays hidden on first paint even while the application itself is visible', async () => {
+  const client = await open([ready], [], replaced([]))
+  const [win] = client.windows
+  win.visible = false
+  win.emit('hide')
+  win.emit('ready-to-show')
+  assert.equal(win.visible, false)
+  assert.equal(win.shows, 1)
+})
+
+test('a user opening a hidden application with no remaining window restores one visible window', async () => {
+  const client = await open([ready, ready], [], replaced([]))
+  client.windows[0].emit('closed')
+  client.app.hidden = true
+  await client.secondInstance()
+  assert.equal(client.windows.length, 2)
+  assert.equal(client.app.hidden, false)
+  assert.ok(client.windows[1].visible && client.windows[1].focused)
+})

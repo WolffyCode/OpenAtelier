@@ -177,7 +177,7 @@ const PAGE_READY = "!!document.querySelector('.stage') && document.querySelector
 /** Bring the window forward. A page that lost its backend gets a new address. */
 async function showWindow() {
   if (!updates || leaving() || closing) return
-  if (!win || win.isDestroyed()) return createWindow()
+  if (!win || win.isDestroyed()) return createWindow(false, true)
   const target = win
   present(target)
   const state = await target.webContents.executeJavaScript(
@@ -231,7 +231,7 @@ function loginProxy() {
   })
 }
 
-function createWindow(afterUpdate = false) {
+function createWindow(afterUpdate = false, explicit = false) {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 720, minHeight: 480, show: !HIDDEN && !afterUpdate, title: product,
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 15, y: 13 }, backgroundColor: '#26282c', paintWhenInitiallyHidden: true,
@@ -239,7 +239,7 @@ function createWindow(afterUpdate = false) {
   })
   const target = win
   const { webContents } = target
-  let autoShow = afterUpdate && !HIDDEN
+  let autoShow = (afterUpdate || explicit) && !HIDDEN
   const stopShow = () => { autoShow = false }
   observeWindow(target, 'window-created')
   for (const name of ['show', 'hide', 'focus', 'minimize', 'restore', 'close']) {
@@ -320,7 +320,7 @@ function createWindow(afterUpdate = false) {
   void win.loadURL(LOADING)
   if (autoShow) {
     present(target)
-    if (autoShow && !app.isHidden() && !target.isFocused()) app.focus({ steal: true })
+    if (afterUpdate && autoShow && !app.isHidden() && !target.isFocused()) app.focus({ steal: true })
   }
   openPage()
 }
