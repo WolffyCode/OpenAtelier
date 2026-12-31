@@ -1,4 +1,4 @@
-name: Exercise the macOS progress panel with disposable installer logs
+name: Check the OpenAtelier Beta 0.1.4 main window
 
 on:
   push:
@@ -8,14 +8,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: oa-verify-beta-window-panel
+  group: oa-verify-beta-window
   cancel-in-progress: false
 
 jobs:
   verify:
     if: github.repository == 'WolffyCode/OpenAtelier' && github.ref == 'refs/heads/oa-verify-beta-window' && !github.event.deleted
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [window]
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -26,34 +30,31 @@ jobs:
         with:
           node-version: '24.23.0'
           package-manager-cache: false
-      - name: Verify the login and exercise successful and interrupted installations
-        env:
-          OA_RUNNER_CLASS: ${{ runner.environment }}
+      - name: Check the disposable login and install the verification dependencies
         run: |
           set -euo pipefail
           test "$(uname -sm)" = "Darwin arm64"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$OA_RUNNER_CLASS" = github-hosted
-          umask 077
-          mkdir "$RUNNER_TEMP/proof"
+          mkdir -m 700 "$RUNNER_TEMP/proof"
           swift openatelier/scripts/v3/update-drill/session.swift "$RUNNER_TEMP/proof/session.log"
-          cd openatelier/apps/desktop
-          unset PASEO_HOME
-          export HOME="$(mktemp -d "$RUNNER_TEMP/home.XXXXXX")"
-          export OA_DATA_ROOT="$(mktemp -d "$RUNNER_TEMP/data.XXXXXX")"
-          export RUNNER_ENVIRONMENT="$OA_RUNNER_CLASS"
-          if ! node tests/progress-gui.mjs; then
-            echo 'Repeating the failure with osascript diagnostics enabled'
-            cat > "$RUNNER_TEMP/panel-errors.mjs" <<'JS'
-          import subprocess from 'node:child_process'
-          import { syncBuiltinESMExports } from 'node:module'
-          const spawn = subprocess.spawn
-          subprocess.spawn = (file, args, options) => {
-            if (file === '/usr/bin/osascript') options.stdio[2] = 'inherit'
-            return spawn(file, args, options)
-          }
-          syncBuiltinESMExports()
-          JS
-            node --import "$RUNNER_TEMP/panel-errors.mjs" tests/progress-gui.mjs
-            exit 1
-          fi
+          swiftc openatelier/scripts/v3/update-drill/windows.swift -o "$RUNNER_TEMP/windows"
+          cd packages/oa
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install the public signed application and check its live Beta feed
+        env:
+          OA_SCENARIO: ${{ matrix.scenario }}
+          OA_RUNNER_CLASS: ${{ runner.environment }}
+        run: node openatelier/scripts/v3/update-drill/public.mjs --window
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: beta-proof-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/proof/session.log
+            ${{ runner.temp }}/proof/events.jsonl
+            ${{ runner.temp }}/proof/installed.png
+            ${{ runner.temp }}/proof/offer.png
+            ${{ runner.temp }}/proof/confirmation.png
+            ${{ runner.temp }}/proof/failure.png
+            ${{ runner.temp }}/proof/restored.png

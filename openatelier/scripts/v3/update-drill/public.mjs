@@ -361,6 +361,14 @@ async function run() {
     step('desktop-connection')
     const { page, browser } = await connect(process.cwd(), root)
     desktop = page
+    // Only this preflight starts in the background. Record its original window before requesting focus.
+    step('bring-test-installation-forward')
+    execFileSync('/usr/bin/open', [installed], { stdio: 'ignore', timeout: 10_000 })
+    await until(async () => {
+      const visible = await windows.visible(initial.pid)
+      assert.equal(visible.id, main.id)
+      return visible.front
+    }, 15_000)
     step('reactivate-desktop')
     await windows.reactivate(main, installed, record)
     assert.deepEqual(desktopProcess(installed), initial)

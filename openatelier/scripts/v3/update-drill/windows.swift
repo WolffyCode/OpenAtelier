@@ -11,9 +11,16 @@ func pathOf(_ pid: pid_t) -> String? {
     return count > 0 ? String(cString: bytes) : nil
 }
 
+// Deliver Command-H to this PID only. Never request permissions or send a global key.
 if CommandLine.arguments.count == 3 {
-    guard let pid = pid_t(CommandLine.arguments[2]), pathOf(pid) == executable,
-          let app = NSRunningApplication(processIdentifier: pid), app.hide() else { exit(2) }
+    guard let pid = pid_t(CommandLine.arguments[2]), pathOf(pid) == executable else { exit(2) }
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(4) }
+    guard CGPreflightPostEventAccess() else { exit(5) }
+    for down in [true, false] {
+        guard let key = CGEvent(keyboardEventSource: nil, virtualKey: 4, keyDown: down) else { exit(6) }
+        key.flags = .maskCommand
+        key.postToPid(pid)
+    }
     exit(0)
 }
 

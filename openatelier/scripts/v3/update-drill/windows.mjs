@@ -39,12 +39,22 @@ export function monitor(root, executable) {
     },
     async reactivate(window, installed, record) {
       const start = Date.now()
-      execFileSync(binary, [executable, String(window.pid)], { stdio: 'ignore', timeout: 10_000 })
+      const previous = mainWindow(latest(), window.pid)
+      assert.ok(previous?.id === window.id && previous.front)
+      try {
+        execFileSync(binary, [executable, String(window.pid)], { stdio: 'ignore', timeout: 10_000 })
+      } catch (error) {
+        const reason = { 2: 'wrong-process', 4: 'lost-foreground', 5: 'no-post-access', 6: 'key-unavailable' }
+        record('command-hide', 'failed', [reason[error.status] ?? 'system-error'])
+        throw error
+      }
+      record('command-hide', 'passed')
       await until(() => {
         const sample = latest()
         return sample && sample.at > start && !mainWindow(sample, window.pid)
       }, 10_000)
       record('main-window-hidden-on-request', 'passed')
+      const requested = Date.now()
       execFileSync('/usr/bin/open', [installed], { stdio: 'ignore', timeout: 10_000 })
       await until(() => {
         const sample = latest()
@@ -53,6 +63,7 @@ export function monitor(root, executable) {
         return active?.front
       }, 15_000)
       record('same-main-window-foreground', 'passed')
+      return requested
     },
     async stop() {
       child.kill()
