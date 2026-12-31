@@ -17,7 +17,7 @@ const zh = {
   'cancel': '取消',
   'verifying': '正在核对 {version}',
   'ready': '{version} 下好了',
-  'restart': '重启并安装…',
+  'restart': '重启并更新',
   'restarting': '正在重启…',
   'downloadFailed.integrity': '下载的文件跟发布的不一致，请重新下载。',
   'downloadFailed': '没下成',
@@ -37,8 +37,8 @@ const zh = {
   'pageOld.page': '这个网页还是 {page}',
   'reload': '刷新',
   'mark': '有新版本',
-  'question': '重启并安装 {version}？',
-  'question.confirm': '重启并安装',
+  'question': '重启并更新 {version}？',
+  'question.confirm': '重启并更新',
   'interrupted.none': '终端和对话都不会停',
 }
 

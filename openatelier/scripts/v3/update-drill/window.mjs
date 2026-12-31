@@ -95,16 +95,16 @@ export async function download(page, feed, assets, proof, checkKept) {
   await button(card, '下载').click()
   await card.getByText('下载的文件跟发布的不一致，请重新下载。', { exact: true }).waitFor({ timeout: 180_000 })
   assert.equal(feed.counts.downloads, 1)
-  assert.equal(await button(card, '重启并安装…').count(), 0)
+  assert.equal(await button(card, '重启并更新').count(), 0)
   await checkKept()
   feed.offer(assets)
   await button(card, '再试一次').click()
-  await button(card, '重启并安装…').waitFor({ timeout: 180_000 })
+  await button(card, '重启并更新').waitFor({ timeout: 180_000 })
   assert.equal(feed.counts.downloads, 2)
-  await button(card, '重启并安装…').click()
+  await button(card, '重启并更新').click()
   const dialog = page.getByRole('alertdialog')
-  await capture(dialog, proof, 'confirmation', /^重启并安装0\.8\.1？终端和对话都不会停取消重启并安装$/)
-  return button(dialog, '重启并安装')
+  await capture(dialog, proof, 'confirmation', /^重启并更新0\.8\.1？终端和对话都不会停取消重启并更新$/)
+  return button(dialog, '重启并更新')
 }
 
 export async function finish(page, proof) {
