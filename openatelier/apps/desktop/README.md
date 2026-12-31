@@ -74,3 +74,7 @@ The driver opens 0.8.0 once. It starts a terminal counter and a conversation wit
 The original terminal must keep counting and accept another command. The old guard and backend must exit while the original service finishes the answer. The replacement service must handle a follow-up in the same conversation. Each prompt must reach its CLI once. Quitting the new version must stop the remaining processes.
 
 The run artifact retains the session checks, stage results in `events.jsonl` and screenshots of the update card and confirmation for seven days. It contains no application bundle. For local checks, run Node 24 with `node --test --test-timeout=60000 ../../openatelier/scripts/v3/update-drill/drill.test.mjs` from an installed `packages/oa` workspace. The full driver refuses local execution.
+
+## Update diagnostics
+
+After a confirmed installation request or a matching updated launch, the desktop records local milestones in the Electron profile under `logs/update.jsonl`. The journal contains timestamps, desktop versions, a random installation ID when available, process and window IDs, event names and window visibility flags. Display intersection alone does not establish that the window is unobscured. A ready page requires the workspace and a hidden disconnect notice in that desktop window. The journal is private to the user, is never uploaded, and starts over at 256 KiB. Delete it with the desktop closed to clear it.

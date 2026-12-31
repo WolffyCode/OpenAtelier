@@ -1,6 +1,8 @@
 // Adapted from OpenAtelier 7875abbc, apps/desktop/src/main.ts.
 // Copyright (c) 2026 DeepSeek and WolffyCode. MIT, see LICENSE.
 import { app, autoUpdater, ipcMain, powerMonitor, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { recordEvent } from './update-journal.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -56,6 +58,13 @@ export function startUpdates(desktop: Desktop) {
     if (process.env.OA_CLIENT_HIDDEN !== '1') showInstallProgress()
     return null
   }
+  const launch = startup?.launch
+  let attempt: string | undefined = launch?.attempt
+  let tracking = !!launch
+  function trace(event: string, state?: Parameters<typeof recordEvent>[3]) {
+    if (tracking && install) recordEvent(install, attempt, event, state)
+  }
+  if (launch) trace('launch-after-update')
   const interrupted = startup?.interrupted
   function presentation(state: DesktopUpdateState) {
     const details = presentDesktopUpdate(state, kind)
@@ -67,6 +76,7 @@ export function startUpdates(desktop: Desktop) {
   function publish(state: DesktopUpdateState) {
     if (state.phase === 'error' && state.failedOperation === 'install') {
       clearTimeout(deadline)
+      trace('install-error')
       quittingForUpdate = false
       desktop.log('本次安装未能完成，保留客户端窗口。')
     }
@@ -84,6 +94,7 @@ export function startUpdates(desktop: Desktop) {
       desktop.log('窗口没有存好改动，已取消安装。')
       throw new Error('Window not saved')
     }
+    trace('saved')
     return true
   }, undefined, () => kind === 'feed', undefined, url => refreshProxy(url, desktop.loginProxy), () => {
     onInstall()
@@ -109,7 +120,15 @@ export function startUpdates(desktop: Desktop) {
   handle(updateChannels.check, async () => presentation(await schedule.check(true)))
   handle(updateChannels.download, async value => { await updates.download(target(value)) })
   handle(updateChannels.cancel, async () => { await updates.cancelDownload() })
-  handle(updateChannels.install, async value => { await updates.install(target(value)) })
+  handle(updateChannels.install, async value => {
+    const version = target(value)
+    if (updates.state.phase !== 'installing') {
+      attempt = randomUUID()
+      tracking = true
+      trace('install-confirmed')
+    }
+    await updates.install(version)
+  })
   handle(updateChannels.reveal, () => {
     if (kind === 'misplaced') shell.showItemInFolder(applicationBundlePath())
   }, true)
@@ -118,10 +137,12 @@ export function startUpdates(desktop: Desktop) {
     if (kind === 'feed') void schedule.check().catch(() => desktop.log('自动检查更新未完成。'))
   }
   function onInstall() {
+    if (quittingForUpdate) return
     updates.acceptingExit()
+    trace('accepted')
     quittingForUpdate = true
     if (install) {
-      try { recordHandoff(install, updates.state.version) } catch {
+      try { recordHandoff(install, updates.state.version, attempt) } catch {
         // The native installer already accepted this request. Never prevent its required quit.
         console.warn('未能记录更新交接。')
       }
@@ -136,6 +157,7 @@ export function startUpdates(desktop: Desktop) {
   app.on('browser-window-focus', automaticCheck)
   autoUpdater.on('before-quit-for-update', onInstall)
   app.once('will-quit', () => {
+    trace('will-quit')
     clearTimeout(deadline)
     powerMonitor.off('resume', automaticCheck)
     app.off('browser-window-focus', automaticCheck)
@@ -145,5 +167,5 @@ export function startUpdates(desktop: Desktop) {
     updates.dispose()
   })
   automaticCheck()
-  return { installing: () => quittingForUpdate }
+  return { installing: () => quittingForUpdate, afterUpdate: !!launch, tracking: () => tracking, trace }
 }

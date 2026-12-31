@@ -1,5 +1,5 @@
 /** OpenAtelier desktop client: one window over the unmodified v3 web build. The guard keeps the backend and the terminals, so they outlive it. */
-const { app, BrowserWindow, Menu, dialog, nativeTheme, powerMonitor, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, dialog, nativeTheme, powerMonitor, screen, session, shell } = require('electron')
 const { spawn, fork } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -95,6 +95,7 @@ function askForPage(allowUnresponsive = false) {
 
 function failed({ code, message: reason, title = `${product} 打不开` }) {
   if (leaving()) return
+  updates?.trace?.('startup-error')
   const detail = startupDetail(code, reason, () => {
     const file = logFile()
     fs.appendFileSync(file, reason + '\n', { mode: 0o600 })
@@ -124,6 +125,7 @@ const leaving = () => quitting || updates?.installing()
 async function loadPage(allowUnresponsive) {
   const url = await askForPage(allowUnresponsive)
   if (!win || leaving()) return
+  updates.trace?.('backend-ready')
   origin = new URL(url).origin
   lastLogin = Date.now()
   nextUrl = url
@@ -144,15 +146,45 @@ function openPage(allowUnresponsive = false) {
   opening ??= loadPage(allowUnresponsive).catch(failed).finally(() => { opening = undefined })
 }
 
+function intersectsDisplay(target) {
+  const bounds = target.getBounds()
+  return screen.getAllDisplays().some(({ workArea: display }) =>
+    bounds.x < display.x + display.width && display.x < bounds.x + bounds.width &&
+    bounds.y < display.y + display.height && display.y < bounds.y + bounds.height)
+}
+
+function observeWindow(target, event) {
+  if (!updates?.trace || !updates.tracking()) return
+  if (target.isDestroyed()) return updates.trace(event, { windowId: target.id })
+  const onScreen = intersectsDisplay(target)
+  const state = { windowId: target.id, visible: target.isVisible(), focused: target.isFocused(),
+    hidden: app.isHidden(), minimized: target.isMinimized(), onScreen }
+  updates.trace(event, state)
+}
+
+/** Only an explicit open or the first window after replacement may request focus. */
+function present(target) {
+  if (HIDDEN || leaving() || closing || win !== target || target.isDestroyed()) return
+  if (app.isHidden()) app.show()
+  if (target.isMinimized()) target.restore()
+  if (!intersectsDisplay(target)) target.center()
+  target.show()
+  target.focus()
+}
+
+const PAGE_READY = "!!document.querySelector('.stage') && document.querySelector('.oa-disconnect')?.hidden === true"
+
 /** Bring the window forward. A page that lost its backend gets a new address. */
 async function showWindow() {
-  if (!updates || leaving()) return
-  if (!win) return createWindow()
-  if (win.isMinimized()) win.restore()
-  if (!HIDDEN) win.focus()
-  const isCut = await win.webContents.executeJavaScript(
-    "!!document.querySelector('.oa-disconnect:not([hidden])')").catch(() => true)
-  if (isCut && win) openPage()
+  if (!updates || leaving() || closing) return
+  if (!win || win.isDestroyed()) return createWindow()
+  const target = win
+  present(target)
+  const state = await target.webContents.executeJavaScript(
+    "(" + PAGE_READY + ") ? 'ready' : !!document.querySelector('.oa-disconnect:not([hidden])')").catch(() => true)
+  if (target !== win || target.isDestroyed() || closing || leaving()) return
+  if (state === 'ready') observeWindow(target, 'page-active')
+  else if (state) openPage()
 }
 
 const isBackendUp = () => fetch(origin, { redirect: 'manual' }).then(() => true, () => false)
@@ -199,13 +231,43 @@ function loginProxy() {
   })
 }
 
-function createWindow() {
+function createWindow(afterUpdate = false) {
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 720, minHeight: 480, show: !HIDDEN, title: product,
+    width: 1440, height: 900, minWidth: 720, minHeight: 480, show: !HIDDEN && !afterUpdate, title: product,
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 15, y: 13 }, backgroundColor: '#26282c', paintWhenInitiallyHidden: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), session: clientSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
-  const { webContents } = win
+  const target = win
+  const { webContents } = target
+  let autoShow = afterUpdate && !HIDDEN
+  const stopShow = () => { autoShow = false }
+  observeWindow(target, 'window-created')
+  for (const name of ['show', 'hide', 'focus', 'minimize', 'restore', 'close']) {
+    target.on(name, () => {
+      if (name === 'hide' || name === 'minimize' || name === 'close') stopShow()
+      observeWindow(target, 'window-' + name)
+    })
+  }
+  target.once('ready-to-show', () => {
+    if (autoShow && !app.isHidden() && !target.isMinimized() && !target.isVisible()) present(target)
+    stopShow()
+    observeWindow(target, 'window-ready')
+  })
+  if (afterUpdate) {
+    webContents.on('did-finish-load', () => {
+      if (!origin || new URL(webContents.getURL()).origin !== origin) return
+      void webContents.executeJavaScript(`new Promise(resolve => {
+        const observer = new MutationObserver(check)
+        const timeout = setTimeout(() => finish(false), 120000)
+        function finish(value) { observer.disconnect(); clearTimeout(timeout); resolve(value) }
+        function check() { if (${PAGE_READY}) finish(true) }
+        observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] })
+        check()
+      })`).then(ready => {
+        if (target === win && !target.isDestroyed() && !leaving()) observeWindow(target, ready ? 'page-ready' : 'page-timeout')
+      }).catch(() => {}) // Navigation or closing destroys the old document.
+    })
+  }
   webContents.session.setPermissionRequestHandler((_contents, permission, reply) =>
     reply(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)))
   webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
@@ -245,6 +307,8 @@ function createWindow() {
     }
   })
   win.on('closed', () => {
+    updates.trace?.('window-closed', { windowId: target.id })
+    if (target !== win) return
     win = undefined
     origin = undefined
     nextUrl = undefined
@@ -253,6 +317,10 @@ function createWindow() {
     if (quitting) app.quit()
   })
   void win.loadURL(LOADING)
+  if (autoShow) {
+    present(target)
+    if (autoShow && !app.isHidden() && !target.isFocused()) app.focus({ steal: true })
+  }
   openPage()
 }
 
@@ -305,7 +373,7 @@ app.whenReady().then(() => {
     return
   }
   menu()
-  createWindow()
+  createWindow(updates.afterUpdate)
   setInterval(() => void renewLogin(), LOGIN_CHECK_MS)
   powerMonitor.on('resume', () => void renewLogin())
 })

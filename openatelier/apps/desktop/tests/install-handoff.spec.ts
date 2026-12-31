@@ -51,8 +51,8 @@ darwin('a matching installation rejects an old launch and allows the native rela
   expect(installationState(app, active)).toEqual({ action: 'start' })
   expect(active).not.toHaveBeenCalled()
   recordHandoff(app, '0.1.1')
-  for (let i = 0; i < 2; i++) expect(installationState(app, active)).toEqual({ action: 'leave' })
-  expect(installationState({ ...app, version: '0.1.1' }, active)).toEqual({ action: 'start' })
+  for (let i = 0; i < 2; i++) expect(installationState(app, active)).toEqual({ action: 'leave', attempt: expect.any(String) })
+  expect(installationState({ ...app, version: '0.1.1' }, active)).toEqual({ action: 'start', launch: { attempt: expect.any(String) } })
   expect(active).toHaveBeenCalledTimes(2)
   expect(existsSync(marker)).toBe(false)
 })
@@ -67,7 +67,7 @@ darwin('a cancelled installation admits the old version and a later retry replac
   expect(JSON.parse(readFileSync(marker, 'utf8')).target).toBe('0.1.1')
   product(staged, '0.1.2')
   recordHandoff(app, '0.1.2')
-  expect(installationState(app, () => true)).toEqual({ action: 'leave' })
+  expect(installationState(app, () => true)).toEqual({ action: 'leave', attempt: expect.any(String) })
 })
 
 darwin('an old or future receipt and a different account or app can never block startup', () => {
@@ -136,7 +136,7 @@ darwin.each(['unrelated', 'current', 'canonical', 'helper', 'alias'] as const)('
     expect(installationState({ ...app, bundle: join(app.home, 'Other.app') })).toEqual({ action: 'start' })
     expect(installationState({ ...app, uid: app.uid + 1 })).toEqual({ action: 'start' })
     expect(runningInstaller(app)).toBe(kind !== 'unrelated')
-    expect(installationState(app)).toEqual(kind === 'unrelated' ? retry : { action: 'leave' })
+    expect(installationState(app)).toEqual(kind === 'unrelated' ? retry : { action: 'leave', attempt: expect.any(String) })
   } finally {
     child.kill('SIGTERM')
     await done
@@ -149,14 +149,14 @@ darwin('the native destination and the reopened app can name the same physical b
   const alias = join(app.home, 'Alias.app')
   symlinkSync(app.bundle, alias)
   recordHandoff(app, '0.1.1')
-  expect(installationState({ ...app, bundle: alias }, () => true)).toEqual({ action: 'leave' })
+  expect(installationState({ ...app, bundle: alias }, () => true)).toEqual({ action: 'leave', attempt: expect.any(String) })
   const linkedHome = join(app.home, 'LinkedHome')
   symlinkSync(app.home, linkedHome)
   binary(plist, {
     ...request, targetBundleURL: pathToFileURL(alias).href,
     updateBundleURL: pathToFileURL(staged.replace(app.home, linkedHome)).href,
   })
-  expect(installationState(app, () => true)).toEqual({ action: 'leave' })
+  expect(installationState(app, () => true)).toEqual({ action: 'leave', attempt: expect.any(String) })
 })
 
 darwin('a user-renamed current application still matches its original signed product name in staging', () => {
@@ -165,5 +165,18 @@ darwin('a user-renamed current application still matches its original signed pro
   const original = join(dirname(staged), 'Original.app')
   product(original, '0.1.1')
   binary(plist, { ...request, updateBundleURL: pathToFileURL(original).href })
-  expect(installationState(app, () => true)).toEqual({ action: 'leave' })
+  expect(installationState(app, () => true)).toEqual({ action: 'leave', attempt: expect.any(String) })
+})
+
+darwin('a legacy handoff identifies only the fresh target launch, once', () => {
+  const { app, marker } = fixture()
+  const next = { ...app, version: '0.1.1' }
+  const request = { bundle: app.bundle, from: app.version, target: next.version, requested: Date.now() }
+  for (const diff of [{ requested: Date.now() - 16 * 60000 }, { requested: Date.now() + 60000 }, { target: '0.1.2' }, { attempt: '../' }]) {
+    writeFileSync(marker, JSON.stringify({ ...request, ...diff }), { mode: 0o600 })
+    expect(installationState(next)).toEqual({ action: 'start' })
+  }
+  writeFileSync(marker, JSON.stringify(request), { mode: 0o600 })
+  expect(installationState(next)).toEqual({ action: 'start', launch: {} })
+  expect(installationState(next)).toEqual({ action: 'start' })
 })

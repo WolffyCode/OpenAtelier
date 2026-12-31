@@ -13,33 +13,44 @@ const timedOut = { type: 'failed', code: 'oa:launch.unresponsive',
   message: '后台没有回应，先不换新版。等一会儿再试一次；一直这样，可以仍然换新版，还没存的改动可能会丢，终端不受影响。' }
 const refused = { type: 'failed', code: 'oa:launch.unsaved', message: '有一个客户端窗口的改动没存上，先不换新版。到那个窗口存好，再试一次。' }
 
-async function open(replies, answers, startUpdates = () => ({ installing: () => false })) {
+async function open(replies, answers, startUpdates = () => ({ installing: () => false }), env = {}) {
   const windows = []
   const requests = []
   const dialogs = []
   const exits = []
   const idle = () => {}
   const app = Object.assign(new EventEmitter(), {
-    isReady: () => true, whenReady: async () => {}, commandLine: { appendSwitch: idle },
+    setActivationPolicy: idle, isReady: () => true, whenReady: async () => {}, commandLine: { appendSwitch: idle },
     getName: () => 'OpenAtelier', getPath: () => '/unused', requestSingleInstanceLock: () => true,
-    exit: code => exits.push(code),
+    exit: code => exits.push(code), hidden: false,
+    isHidden() { return this.hidden }, show() { this.hidden = false },
   })
   class Window extends EventEmitter {
-    constructor() {
+    constructor({ show }) {
       super()
-      windows.push(this)
+      this.visible = show
+      this.shows = 0
+      this.id = windows.push(this)
       this.webContents = Object.assign(new EventEmitter(), {
         session: { setPermissionRequestHandler: idle }, setWindowOpenHandler: idle,
         getURL: () => this.url, loadURL: url => this.loadURL(url), executeJavaScript: async () => true,
       })
     }
-    isMinimized() { return false }
-    focus() {}
+    isMinimized() { return this.minimized ?? false }
+    isDestroyed() { return this.destroyed ?? false }
+    isVisible() { return this.visible }
+    isFocused() { return this.focused ?? false }
+    restore() { this.minimized = false }
+    getBounds() { return { x: this.x ?? 0, y: 0, width: 1440, height: 900 } }
+    center() { this.x = 0 }
+    show() { this.shows++; this.visible = true; this.emit('show') }
+    focus() { this.focused = true; this.emit('focus') }
     async loadURL(url) { this.url = url }
   }
   const modules = {
     electron: {
-      app, BrowserWindow: Window, nativeTheme: {}, powerMonitor: new EventEmitter(),
+      app, BrowserWindow: Window, screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1280, height: 800 } }] },
+      nativeTheme: {}, powerMonitor: new EventEmitter(),
       Menu: { setApplicationMenu: idle, buildFromTemplate: idle },
       session: { fromPartition: () => ({ getUserAgent: () => '', setUserAgent: idle }) },
       dialog: { showMessageBoxSync(options) {
@@ -62,12 +73,12 @@ async function open(replies, answers, startUpdates = () => ({ installing: () => 
     } },
   }
   runInNewContext(source, {
-    require: name => modules[name], process: { env: {}, resourcesPath: '/unused', umask: idle, on: idle },
+    require: name => modules[name], process: { env, resourcesPath: '/unused', umask: idle, on: idle },
     __dirname: '/unused', URL, setImmediate, setInterval: idle,
   })
   await tick()
   await tick()
-  return { windows, exits, dialogs, requests, async secondInstance() {
+  return { app, windows, exits, dialogs, requests, async secondInstance() {
     app.emit('second-instance')
     await tick()
   }, async activate() {
@@ -144,4 +155,64 @@ test('activation and a second instance cannot reopen a window being handed to th
   await client.secondInstance()
   assert.equal(client.windows.length, 1)
   assert.equal(client.requests.length, 1)
+})
+
+function replaced(events) {
+  return () => ({ installing: () => false, afterUpdate: true, tracking: () => true,
+    trace: (name, state) => events.push({ name, state }) })
+}
+
+test('automatic relaunch presents the main window before the backend and observes its actual document', async () => {
+  const events = []
+  const client = await open([ready], [], replaced(events))
+  const [win] = client.windows
+  assert.ok(win.visible && win.focused)
+  assert.equal(win.shows, 1)
+  assert.ok(events.findIndex(e => e.name === 'window-show') < events.findIndex(e => e.name === 'backend-ready'))
+  win.emit('ready-to-show')
+  assert.equal(win.shows, 1)
+  win.webContents.emit('did-finish-load')
+  await tick()
+  assert.deepEqual({ ...events.at(-1).state }, { windowId: 1, visible: true, focused: true, hidden: false, minimized: false, onScreen: true })
+  assert.equal(events.at(-1).name, 'page-ready')
+})
+
+for (const event of ['hide', 'minimize', 'close']) {
+  test(event + ' suppresses pending automatic presentation until explicitly reopened', async () => {
+    const events = []
+    const client = await open([ready, ready], [], replaced(events))
+    const [win] = client.windows
+    win.visible = win.focused = false
+    win.x = 4000
+    win.minimized = event === 'minimize'
+    client.app.hidden = event === 'hide'
+    win.emit(event)
+    if (event === 'close') {
+      win.destroyed = true
+      win.emit('closed')
+    }
+    win.emit('ready-to-show')
+    assert.equal(win.shows, 1)
+    assert.equal(client.windows.length, 1)
+    win.webContents.executeJavaScript = async () => 'ready'
+    await client.activate()
+    if (event === 'close') {
+      assert.equal(client.windows.length, 2)
+      assert.ok(client.windows[1].visible)
+    } else {
+      assert.equal(client.windows.length, 1)
+      assert.ok(win.visible && win.focused && !client.app.hidden && !win.minimized)
+      assert.equal(win.x, 0)
+      assert.equal(events.at(-1).name, 'page-active')
+    }
+  })
+}
+
+test('the hidden client never becomes visible even on a second launch', async () => {
+  const client = await open([ready, ready], [], replaced([]), { OA_CLIENT_HIDDEN: '1' })
+  const [win] = client.windows
+  win.emit('ready-to-show')
+  await client.secondInstance()
+  assert.equal(win.shows, 0)
+  assert.equal(win.visible, false)
 })

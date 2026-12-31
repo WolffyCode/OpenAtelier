@@ -19,7 +19,7 @@ const host = vi.hoisted(() => ({
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   return {
-    app: Object.assign(new EventEmitter(), { getPath: () => '/unused', getVersion: () => '0.1.0', quit: host.quit }),
+    app: Object.assign(new EventEmitter(), { getPath: () => process.resourcesPath, getVersion: () => '0.1.0', quit: host.quit }),
     autoUpdater: new EventEmitter(), powerMonitor: new EventEmitter(), shell: {},
     ipcMain: {
       handle: (name: string, handler: (event: object) => unknown) => host.handlers.set(name, handler),
@@ -105,7 +105,7 @@ it('records the accepted version only at native handoff and retries a stalled qu
   expect(host.record).not.toHaveBeenCalled()
   host.state = { phase: 'installing', version: '0.1.1' }
   autoUpdater.emit('before-quit-for-update')
-  expect(host.record).toHaveBeenCalledWith(expect.objectContaining({ uid: 501, version: '0.1.0' }), '0.1.1')
+  expect(host.record).toHaveBeenCalledWith(expect.objectContaining({ uid: 501, version: '0.1.0' }), '0.1.1', undefined)
   expect(client?.installing()).toBe(true)
   host.changed({ phase: 'error', failedOperation: 'install', version: '0.1.1' })
   expect(client?.installing()).toBe(false)

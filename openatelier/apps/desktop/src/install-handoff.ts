@@ -19,9 +19,12 @@ interface Request {
   readonly from: string
   readonly target: string
   readonly requested: number
+  readonly attempt?: string
 }
 
-export type InstallationState = { action: 'start'; interrupted?: string } | { action: 'leave' }
+export type InstallationState =
+  | { action: 'start'; interrupted?: string; launch?: { attempt?: string } }
+  | { action: 'leave'; attempt?: string }
 
 const handoffFile = 'install-handoff.json'
 // A stalled installer must not permanently lock the owner out of the previous version.
@@ -46,14 +49,15 @@ function ownFile(file: string, uid: number) {
 
 function isRequest(value: unknown): value is Request {
   if (!value || typeof value !== 'object') return false
-  const { bundle, from, target, requested } = value as Partial<Request>
+  const { bundle, from, target, requested, attempt } = value as Partial<Request>
   return typeof bundle === 'string' && typeof from === 'string' && typeof target === 'string' &&
+    (attempt === undefined || (typeof attempt === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(attempt))) &&
     valid(from) === from && valid(target) === target && gt(target, from) && Number.isSafeInteger(requested)
 }
 
 /** Record only a version that Electron has accepted for a native quit and install. */
-export function recordHandoff(app: Installation, version: string | undefined) {
-  const value = { bundle: realpathSync(app.bundle), from: app.version, target: version, requested: Date.now() }
+export function recordHandoff(app: Installation, version: string | undefined, attempt: string = randomUUID()) {
+  const value = { bundle: realpathSync(app.bundle), from: app.version, target: version, requested: Date.now(), attempt }
   if (!isRequest(value)) throw new Error('Invalid installation version')
   const file = join(app.profile, handoffFile)
   const candidate = file + '.' + randomUUID()
@@ -124,16 +128,18 @@ export function installationState(app: Installation, active = runningInstaller):
     // No record, an unsafe file or an inaccessible bundle does not establish a handoff.
     return { action: 'start' }
   }
+  const age = Date.now() - request.requested
+  const fresh = age >= 0 && age <= maxAge
   if (request.from !== app.version) {
     try { unlinkSync(file) } catch {
       console.warn('无法清理上次更新记录。')
     }
+    if (fresh && request.target === app.version) return { action: 'start', launch: { attempt: request.attempt } }
     return { action: 'start' }
   }
-  const age = Date.now() - request.requested
-  if (age >= 0 && age <= maxAge) {
+  if (fresh) {
     try {
-      if (nativeRequestMatches(app, request) && active(app)) return { action: 'leave' }
+      if (nativeRequestMatches(app, request) && active(app)) return { action: 'leave', attempt: request.attempt }
     } catch {
       // No matching live installer. Keep the old application usable and offer a verified retry.
     }
