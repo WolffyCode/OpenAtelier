@@ -19,7 +19,7 @@ export const firstRelease = {
   digest: 'bef51a18cf2f208dadd61f92630733ff46f5bbb1aa273f21b8238cd8a5ee8888',
 }
 export const publishedUpdate = {
-  version: '0.1.5',
-  commit: process.env.OA_UPDATE_BUILD,
-  digest: process.env.OA_UPDATE_DIGEST,
+  version: '0.1.6',
+  commit: 'a4e3d38159d62b48e7198f21e1c6ab7bc7e4b7fa',
+  digest: '1787b0a202af29aa27d50b95b4be7a35db5c86395bb4b93817cca29c11d5c193',
 }
