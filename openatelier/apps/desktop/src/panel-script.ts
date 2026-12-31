@@ -11,8 +11,8 @@ function run(argv) {
   app.setActivationPolicy(1)
   app.finishLaunching
 
-  function log(event) {
-    const line = JSON.stringify({ event, pid, at: Date.now(), attempt: job.attempt, version: job.version })
+  function log(event, nativeAt) {
+    const line = JSON.stringify({ event, pid, at: Date.now(), nativeAt, attempt: job.attempt, version: job.version })
     output.writeData($(line + '\n').dataUsingEncoding($.NSUTF8StringEncoding))
   }
   function read(handle, offset, size) {
@@ -25,6 +25,7 @@ function run(argv) {
   let done = false
   let error = ''
   let began = false
+  let moving = false
   let cursor = job.cursor
   let offset = job.offset
   function desktop() {
@@ -70,16 +71,22 @@ function run(argv) {
       const match = /ShipIt\[\d+:\d+\]\s+(.+)/.exec(line)
       if (!match) continue
       const message = match[1]
+      const stamp = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d{3}) ShipIt\[/.exec(line)
+      const time = stamp ? Date.parse(stamp[1] + 'T' + stamp[2]) : NaN
+      const nativeAt = Number.isFinite(time) ? time : undefined
       if (message.startsWith('Beginning installation')) {
         began = true
-        log('native-began-observed')
+        log('native-began-observed', nativeAt)
       }
       if (!began) continue
-      if (message.startsWith('Installation completed successfully')) {
-        log('native-installed-observed')
+      if (!moving && message.startsWith('Moving bundle from ')) {
+        moving = true
+        log('native-replacing-observed', nativeAt)
+      } else if (message.startsWith('Installation completed successfully')) {
+        log('native-installed-observed', nativeAt)
         started = true
       } else if (message.startsWith('Successfully launched application at ')) {
-        log('native-launched-observed')
+        log('native-launched-observed', nativeAt)
       } else if (message.startsWith('Could not launch application at ')) {
         error = '新版已安装，但系统未能打开应用'
       } else if (message.startsWith('Installation cancelled')) {

@@ -63,11 +63,15 @@ async function exercise(failure) {
     const { pid } = await event('progress-installing')
     await waitFor(() => visible(pid))
     assert.ok(!records().some(e => e.event === 'progress-error'))
-    appendFileSync(native, line('Beginning installation') +
+    const move = '2026-01-01 01:02:03.456 ' + line('Moving bundle from sample')
+    appendFileSync(native, move + line('Beginning installation') + (failure ? '' : move + move) +
       line(failure ? 'Installation cancelled' : 'Installation completed successfully'))
     await event('native-began-observed')
     await event(failure ? 'progress-error' : 'progress-starting')
     assert.ok(visible(pid))
+    const moves = records().filter(entry => entry.event === 'native-replacing-observed')
+    assert.equal(moves.length, failure ? 0 : 1)
+    if (!failure) assert.equal(moves[0].nativeAt, Date.parse('2026-01-01T01:02:03.456'))
     recordEvent(app, randomUUID(), 'window-close')
     await delay(500)
     assert.ok(visible(pid))

@@ -121,3 +121,9 @@ for (const identifier of ['example.test', 'example.other']) {
     assert.deepEqual(opens, identifier === 'example.test' ? ['/Sample.app'] : [])
   })
 }
+
+test('the first move after installation begins marks replacement once', () => {
+  const move = '2026-01-01 01:02:03.456 ShipIt[23:41] Moving bundle from sample\n'
+  const { events } = exercise({ native: move + began + move + move, step({ write }) { write('window-close') } })
+  assert.deepEqual(events.filter(e => e.startsWith('native-')), ['native-began-observed', 'native-replacing-observed'])
+})
