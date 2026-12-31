@@ -102,7 +102,11 @@ async function speak(run, chunks, ms, count) {
     else notify('item/agentMessage/delta', { turnId: run.id, itemId: id, delta })
     text += delta
     if (count) note('sent', index + 1)
-    if (ms) await delay(ms)
+    const pacing = count && config.countPacing
+    if (pacing && index >= 4) {
+      const resumed = existsSync(join(home, 'accelerate'))
+      await delay(resumed ? pacing.resumedMs : pacing.pendingMs)
+    } else if (ms) await delay(ms)
   }
   if (run !== current) return
   if (claude) {

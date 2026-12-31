@@ -16,7 +16,7 @@ function lines(file) {
  * Replace the provider command in `root`, which must come from `deployment`.
  * The answer counts to `total` and then stays open until `finish`, so a slow installation cannot outlast it.
  */
-export function standIn(root, home, { total, ms }) {
+export function standIn(root, home, { total, ms, countPacing }) {
   const bin = join(root, 'bin')
   const script = join(bin, 'cli.mjs')
   const source = readFileSync(new URL('../../../../packages/oa/backend-core/paseo-bridge/tests/provider.mjs', import.meta.url), 'utf8')
@@ -24,7 +24,7 @@ export function standIn(root, home, { total, ms }) {
   const numbers = Array.from({ length: total }, (_, index) => index + 1).join(' ')
   writeFileSync(script, source)
   writeFileSync(script + '.json', JSON.stringify({
-    home, family: 'claude', model, countReceipts: true,
+    home, family: 'claude', model, countReceipts: true, countPacing,
     turns: [{ prompt: 'count', steps: [
       { type: 'text', count: true, ms, chunks: numbers.split(' ').map((value, i) => (i ? ' ' : '') + value) },
       { type: 'hold', timeout: releaseMs },
@@ -121,6 +121,10 @@ export function standIn(root, home, { total, ms }) {
     async finish(page, before) {
       assertOriginal()
       assert.ok(sent() > before)
+      if (countPacing) {
+        assert.ok(sent() < total)
+        writeFileSync(join(home, 'accelerate'), '', { mode: 0o600, flag: 'wx' })
+      }
       await until(() => sent() >= total, total * ms * 2)
       assertOriginal()
       writeFileSync(join(home, 'reply'), '')
