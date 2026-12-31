@@ -112,3 +112,15 @@ test('a browser compares only known versions, including source versions without 
     { kind: 'page-old', page: '0.1.0', host: '0.1.1' })
   assert.deepEqual(browserState({ ...source, version: null }, source), { kind: 'web' })
 })
+
+test('a fresh page reads the prepared version without downloading or checking again', async () => {
+  const { model, calls, stop } = fixture(async () => ready)
+  await settle()
+  model.open()
+  await settle()
+  assert.deepEqual(model.getSnapshot().state, { kind: 'ready', offer })
+  model.restart()
+  model.confirm()
+  stop()
+  assert.deepEqual(calls, ['install 0.8.1', 'release'])
+})

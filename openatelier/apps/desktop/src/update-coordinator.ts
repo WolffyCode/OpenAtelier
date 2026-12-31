@@ -7,6 +7,7 @@ import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, t
 import { CancellationToken } from 'electron-updater/out/types.js'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
+import { cachedArchive, restoreCachedUpdate } from './updates/electron-updater/cache.ts'
 import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
 import { installDesktopUpdateProvider } from './updates/electron-updater/provider.ts'
 import { downloadFailureDetails } from './update-error.ts'
@@ -31,10 +32,11 @@ function releaseDetails(info: UpdateInfo): ReleaseDetails {
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
-  private downloadUrl?: string
+  private archive?: UpdateInfo['files'][number]
   private details: ReleaseDetails = {}
   private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
-  private disposed = false
+  private readonly lifetime = new AbortController()
+  private get disposed() { return this.lifetime.signal.aborted }
   private nativeAccepted = false
   private cancellation: UpdateCheckResult['cancellationToken']
   private isCancelled = false
@@ -49,7 +51,7 @@ export class DesktopUpdateCoordinator {
   }
 
   private readonly onDownloaded = (info: UpdateInfo): void => {
-    if (this.downloadOperation === undefined || info.version !== this.candidate) return
+    if (this.downloadOperation === undefined || this.checkOperation !== undefined || info.version !== this.candidate) return
     this.release = { kind: 'downloaded', version: info.version }
   }
 
@@ -96,7 +98,7 @@ export class DesktopUpdateCoordinator {
     this.checkOperation ??= Promise.resolve().then(() => this.doCheck())
       .finally(() => { this.checkOperation = undefined })
     const result = await this.checkOperation
-    if (manual && result.phase === 'error') this.setState(result)
+    if (manual && result.phase === 'error' && this.current !== result) this.setState(result)
     return result
   }
 
@@ -112,10 +114,14 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
+      if (this.downloaded) return this.current
       this.isCancelled = false
       this.setState({ phase: 'downloading', ...this.target(), percent: 0 })
       try {
-        if (this.route && this.downloadUrl) await this.route(this.downloadUrl)
+        if (this.archive) {
+          if (this.route) await this.route(this.archive.url)
+          await cachedArchive(this.updater, this.archive)
+        }
         this.assertLive()
         await this.updater.downloadUpdate(this.cancellation)
         if (this.disposed) return this.current
@@ -189,7 +195,7 @@ export class DesktopUpdateCoordinator {
 
   /** Remove owned listeners and prevent pending library operations from publishing into closed UI. */
   dispose(): void {
-    this.disposed = true
+    this.lifetime.abort()
     this.updater.off('download-progress', this.onProgress)
     this.updater.off('update-downloaded', this.onDownloaded)
     // Pending updater promises can still emit EventEmitter errors during shutdown.
@@ -239,12 +245,19 @@ export class DesktopUpdateCoordinator {
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
-      this.downloadUrl = result.updateInfo.files?.find(file => file.url.endsWith('.zip'))?.url
+      this.archive = result.updateInfo.files?.find(file => file.url.endsWith('.zip'))
       this.details = releaseDetails(result.updateInfo)
-      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', ...this.target() })
+      if (this.candidate === undefined) return this.setState({ phase: 'idle' })
+      const restored = await restoreCachedUpdate(this.updater, result.updateInfo, () => {
+        this.setState({ phase: 'verifying', ...this.target() })
+      }, this.lifetime.signal)
+      if (this.disposed) return this.current
+      if (restored) this.release = { kind: 'downloaded', version }
+      return this.setState({ phase: restored ? 'ready' : 'available', ...this.target() })
     } catch (error) {
       if (this.disposed) return this.current
-      return this.failure(error, 'check')
+      const failure = this.failure(error, 'check')
+      return this.current.phase === 'verifying' ? this.setState(failure) : failure
     }
   }
 }

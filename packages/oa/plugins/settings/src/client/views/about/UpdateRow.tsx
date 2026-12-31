@@ -72,7 +72,8 @@ export function UpdateRow({ state, model, reload }: {
       <SettingsButton onClick={model.cancelDownload}>{t('cancel')}</SettingsButton>
     </Row>
     case 'verifying': return <Row title={t('verifying', { version: state.offer.version })} progress="busy" lines={state.offer.notes} />
-    case 'ready': return <Row title={t('ready', { version: state.offer.version })} lines={state.offer.notes}>
+    case 'ready': return <Row title={t('ready', { version: state.offer.version })} isWarning={state.installInterrupted}
+      lines={state.installInterrupted ? [t('installInterrupted'), ...state.offer.notes] : state.offer.notes}>
       <SettingsButton isPrimary onClick={model.restart}>{t('restart')}</SettingsButton>
     </Row>
     case 'restarting': return <Row title={t('restarting')} progress="busy" lines={state.offer.notes} />

@@ -15,6 +15,8 @@ export interface DesktopUpdateDetails {
   readonly bytes?: number
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
+  /** A previous installation of this prepared version left the old app in place. */
+  readonly installInterrupted?: boolean
 }
 
 /** The shell selects the package. A page can only confirm a version it has been shown. */
