@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -170,8 +170,10 @@ darwin('a user-renamed current application still matches its original signed pro
 
 darwin('a legacy handoff identifies only the fresh target launch, once', () => {
   const { app, marker } = fixture()
-  const next = { ...app, version: '0.1.1' }
-  const request = { bundle: app.bundle, from: app.version, target: next.version, requested: Date.now() }
+  const alias = join(app.home, 'Reopened.app')
+  symlinkSync(app.bundle, alias)
+  const next = { ...app, bundle: alias, version: '0.1.1' }
+  const request = { bundle: realpathSync(app.bundle), from: app.version, target: next.version, requested: Date.now() }
   for (const diff of [{ requested: Date.now() - 16 * 60000 }, { requested: Date.now() + 60000 }, { target: '0.1.2' }, { attempt: '../' }]) {
     writeFileSync(marker, JSON.stringify({ ...request, ...diff }), { mode: 0o600 })
     expect(installationState(next)).toEqual({ action: 'start' })
