@@ -13,7 +13,7 @@ const timedOut = { type: 'failed', code: 'oa:launch.unresponsive',
   message: '后台没有回应，先不换新版。等一会儿再试一次；一直这样，可以仍然换新版，还没存的改动可能会丢，终端不受影响。' }
 const refused = { type: 'failed', code: 'oa:launch.unsaved', message: '有一个客户端窗口的改动没存上，先不换新版。到那个窗口存好，再试一次。' }
 
-async function open(replies, answers) {
+async function open(replies, answers, startUpdates = () => ({ installing: () => false })) {
   const windows = []
   const requests = []
   const dialogs = []
@@ -49,7 +49,7 @@ async function open(replies, answers) {
       } },
     },
     './startup-dialog.cjs': require('../src/startup-dialog.cjs'),
-    './updates.cjs': { startUpdates: () => ({ installing: () => false }) },
+    './updates.cjs': { startUpdates },
     'node:fs': { mkdirSync: idle, openSync: () => 1, closeSync: idle },
     'node:path': require('node:path'),
     'node:child_process': { spawn(_node, args) {
@@ -67,7 +67,10 @@ async function open(replies, answers) {
   })
   await tick()
   await tick()
-  return { windows, exits, dialogs, requests, async activate() {
+  return { windows, exits, dialogs, requests, async secondInstance() {
+    app.emit('second-instance')
+    await tick()
+  }, async activate() {
     app.emit('activate')
     await tick()
     await tick()
@@ -121,4 +124,24 @@ test('Return retries normally and Escape declines even if the backend does not r
   await tick()
   assert.deepEqual(client.requests, [false, false])
   assert.deepEqual(client.exits, [0])
+})
+
+test('a second launch during native replacement exits without ever opening a page or backend', async () => {
+  const client = await open([], [], () => null)
+  await client.activate()
+  await client.secondInstance()
+  assert.deepEqual(client.exits, [0])
+  assert.deepEqual(client.windows, [])
+  assert.deepEqual(client.requests, [])
+})
+
+test('activation and a second instance cannot reopen a window being handed to the installer', async () => {
+  let installing = false
+  const client = await open([ready], [], () => ({ installing: () => installing }))
+  installing = true
+  client.windows[0].emit('closed')
+  await client.activate()
+  await client.secondInstance()
+  assert.equal(client.windows.length, 1)
+  assert.equal(client.requests.length, 1)
 })

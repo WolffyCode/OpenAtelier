@@ -1,0 +1,145 @@
+/** ShipIt can finish the replacement only while the previous desktop is absent. */
+import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gt, valid } from 'semver'
+
+interface Installation {
+  readonly home: string
+  readonly profile: string
+  readonly bundle: string
+  readonly version: string
+  readonly uid: number
+}
+
+interface Request {
+  readonly bundle: string
+  readonly from: string
+  readonly target: string
+  readonly requested: number
+}
+
+export type InstallationState = { action: 'start'; interrupted?: string } | { action: 'leave' }
+
+const handoffFile = 'install-handoff.json'
+// A stalled installer must not permanently lock the owner out of the previous version.
+const maxAge = 15 * 60_000
+const nativeWriteWindow = 60_000
+const maxFileBytes = 64 * 1024
+const commandOptions = {
+  env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, encoding: 'utf8', timeout: 1000,
+  maxBuffer: maxFileBytes, stdio: 'pipe',
+} as const
+
+function ownFile(file: string, uid: number) {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const stat = fstatSync(fd)
+    if (!stat.isFile() || stat.uid !== uid || stat.nlink !== 1 || stat.size > maxFileBytes || (stat.mode & 0o077)) {
+      throw new Error('Unexpected update metadata')
+    }
+    return { bytes: readFileSync(fd), modified: stat.mtimeMs }
+  } finally { closeSync(fd) }
+}
+
+function isRequest(value: unknown): value is Request {
+  if (!value || typeof value !== 'object') return false
+  const { bundle, from, target, requested } = value as Partial<Request>
+  return typeof bundle === 'string' && typeof from === 'string' && typeof target === 'string' &&
+    valid(from) === from && valid(target) === target && gt(target, from) && Number.isSafeInteger(requested)
+}
+
+/** Record only a version that Electron has accepted for a native quit and install. */
+export function recordHandoff(app: Installation, version: string | undefined) {
+  const value = { bundle: app.bundle, from: app.version, target: version, requested: Date.now() }
+  if (!isRequest(value)) throw new Error('Invalid installation version')
+  const file = join(app.profile, handoffFile)
+  const candidate = file + '.' + randomUUID()
+  writeFileSync(candidate, JSON.stringify(value), { mode: 0o600, flag: 'wx' })
+  try { renameSync(candidate, file) } catch (error) {
+    unlinkSync(candidate)
+    throw error
+  }
+}
+
+function plistString(bundle: string, key: string) {
+  return execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', join(bundle, 'Contents/Info.plist')], commandOptions).trim()
+}
+
+/** Read executable names only, never arguments or environment variables. */
+export function runningInstaller(app: Installation) {
+  const ids = execFileSync('/usr/bin/pgrep', ['-u', String(app.uid), '-x', 'ShipIt'], commandOptions).trim().split(/\s+/)
+  if (!ids.every(id => /^[1-9]\d*$/.test(id))) return false
+  const rows = execFileSync('/bin/ps', ['-ww', '-p', ids.join(','), '-o', 'uid=,stat=,comm='], commandOptions)
+  const expected = join(app.bundle, 'Contents/Frameworks/Squirrel.framework/Resources/ShipIt')
+  const actual = realpathSync(expected)
+  return rows.split('\n').some(line => {
+    const match = /^\s*(\d+)\s+(\S+)\s+(.+)$/.exec(line)
+    return match && Number(match[1]) === app.uid && !/^[ZTX]/.test(match[2]!) && (match[3] === expected || match[3] === actual)
+  })
+}
+
+function localBundle(url: string) {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'file:' || parsed.host || parsed.search || parsed.hash) throw new Error('Unexpected bundle URL')
+  return resolve(fileURLToPath(parsed))
+}
+
+function nativeRequestMatches(app: Installation, request: Request) {
+  const identifier = plistString(app.bundle, 'CFBundleIdentifier')
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9.-]+$/.test(identifier)) return false
+  const location = join(app.home, 'Library/Caches', identifier + '.ShipIt')
+  const { bytes, modified } = ownFile(join(location, 'ShipItState.plist'), app.uid)
+  if (Math.abs(modified - request.requested) > nativeWriteWindow) return false
+  const state = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], { ...commandOptions, input: bytes }))
+  if (state.bundleIdentifier !== identifier || state.launchAfterInstallation !== true || localBundle(state.targetBundleURL) !== app.bundle) return false
+  const staged = localBundle(state.updateBundleURL)
+  const folder = dirname(staged)
+  if (dirname(folder) !== location || !/^update\.[a-zA-Z0-9]+$/.test(basename(folder)) || !basename(staged).endsWith('.app')) return false
+  for (const dir of [location, folder, staged]) {
+    const stat = lstatSync(dir)
+    if (!stat.isDirectory() || stat.uid !== app.uid || (stat.mode & 0o022)) return false
+  }
+  return plistString(staged, 'CFBundleIdentifier') === identifier && plistString(staged, 'CFBundleShortVersionString') === request.target
+}
+
+/** Never hold an application open to watch its own installer. Uncertain evidence allows startup. */
+export function installationState(app: Installation, active = runningInstaller): InstallationState {
+  const file = join(app.profile, handoffFile)
+  let request: unknown
+  try { request = JSON.parse(ownFile(file, app.uid).bytes.toString('utf8')) } catch {
+    // No record, malformed data or an unsafe file does not establish a handoff.
+    return { action: 'start' }
+  }
+  if (!isRequest(request) || request.bundle !== app.bundle) return { action: 'start' }
+  if (request.from !== app.version) {
+    try { unlinkSync(file) } catch {
+      console.warn('无法清理上次更新记录。')
+    }
+    return { action: 'start' }
+  }
+  const age = Date.now() - request.requested
+  if (age >= 0 && age <= maxAge) {
+    try {
+      if (nativeRequestMatches(app, request) && active(app)) return { action: 'leave' }
+    } catch {
+      // No matching live installer. Keep the old application usable and offer a verified retry.
+    }
+  }
+  return { action: 'start', interrupted: request.target }
+}
+
+/** The feedback must not keep a process with the target app identifier alive. */
+export function showInstallProgress() {
+  const message = 'display dialog "更新正在安装，完成后会自动打开。请稍候。" with title "OpenAtelier" buttons {"好"} default button 1 giving up after 4'
+  const unavailable = () => console.warn('更新提示未能显示。')
+  try {
+    const child = spawn('/usr/bin/osascript', ['-e', message], {
+      cwd: '/', env: { PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore',
+    })
+    child.on('error', unavailable)
+    child.unref()
+  } catch { unavailable() }
+}

@@ -94,7 +94,7 @@ function askForPage(allowUnresponsive = false) {
 }
 
 function failed({ code, message: reason, title = `${product} 打不开` }) {
-  if (quitting) return
+  if (leaving()) return
   const detail = startupDetail(code, reason, () => {
     const file = logFile()
     fs.appendFileSync(file, reason + '\n', { mode: 0o600 })
@@ -119,9 +119,11 @@ function failed({ code, message: reason, title = `${product} 打不开` }) {
   app.exit(answer === 'keep' ? 0 : 1)
 }
 
+const leaving = () => quitting || updates?.installing()
+
 async function loadPage(allowUnresponsive) {
   const url = await askForPage(allowUnresponsive)
-  if (!win) return
+  if (!win || leaving()) return
   origin = new URL(url).origin
   lastLogin = Date.now()
   nextUrl = url
@@ -138,11 +140,13 @@ function goToNext() {
 
 /** Clicking twice asks once. */
 function openPage(allowUnresponsive = false) {
+  if (leaving()) return
   opening ??= loadPage(allowUnresponsive).catch(failed).finally(() => { opening = undefined })
 }
 
 /** Bring the window forward. A page that lost its backend gets a new address. */
 async function showWindow() {
+  if (!updates || leaving()) return
   if (!win) return createWindow()
   if (win.isMinimized()) win.restore()
   if (!HIDDEN) win.focus()
@@ -155,12 +159,12 @@ const isBackendUp = () => fetch(origin, { redirect: 'manual' }).then(() => true,
 
 /** The gateway session lasts 12 hours. Renew the shared cookie without reloading the owner's page. */
 async function renewLogin() {
-  if (!origin || !win || Date.now() - lastLogin < LOGIN_REFRESH_MS) return
+  if (!origin || !win || leaving() || Date.now() - lastLogin < LOGIN_REFRESH_MS) return
   // Asking for an address would start again what the owner has quit.
-  if (!await isBackendUp() || !win) return
+  if (!await isBackendUp() || !win || leaving()) return
   lastLogin = Date.now()
   const url = await askForPage().catch(() => undefined)
-  if (!url || !win) return
+  if (!url || !win || leaving()) return
   const helper = new BrowserWindow({ show: false, webPreferences: { session: win.webContents.session, sandbox: true } })
   const { cookies } = win.webContents.session
   const release = () => { cookies.off('changed', onCookie); if (!helper.isDestroyed()) helper.destroy() }
@@ -291,11 +295,16 @@ app.on('before-quit', (event) => {
 })
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => app.quit())
 app.whenReady().then(() => {
-  menu()
   updates = require('./updates.cjs').startUpdates({
     window: () => win, origin: () => origin, loginProxy,
     log: message => fs.appendFileSync(logFile(), message + '\n', { mode: 0o600 }),
   })
+  if (!updates) {
+    quitting = true
+    app.exit(0)
+    return
+  }
+  menu()
   createWindow()
   setInterval(() => void renewLogin(), LOGIN_CHECK_MS)
   powerMonitor.on('resume', () => void renewLogin())

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { valid } from 'semver'
+import { installationState, recordHandoff, showInstallProgress } from './install-handoff.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateSource, applicationBundlePath } from './update-source.ts'
@@ -46,6 +47,21 @@ async function saved(win: BrowserWindow) {
 
 export function startUpdates(desktop: Desktop) {
   const kind = source()
+  const install = kind === 'feed' && process.platform === 'darwin' && process.getuid ? {
+    home: app.getPath('home'), profile: app.getPath('userData'), uid: process.getuid(),
+    bundle: applicationBundlePath(), version: app.getVersion(),
+  } : undefined
+  const startup = install && installationState(install)
+  if (startup?.action === 'leave') {
+    if (process.env.OA_CLIENT_HIDDEN !== '1') showInstallProgress()
+    return null
+  }
+  const interrupted = startup?.interrupted
+  function presentation(state: DesktopUpdateState) {
+    const details = presentDesktopUpdate(state, kind)
+    if (interrupted && state.version === interrupted && state.phase === 'ready') return { ...details, installInterrupted: true }
+    return details
+  }
   let quittingForUpdate = false
   let deadline: ReturnType<typeof setTimeout> | undefined
   function publish(state: DesktopUpdateState) {
@@ -56,7 +72,7 @@ export function startUpdates(desktop: Desktop) {
     }
     const window = desktop.window()
     if (window && !window.isDestroyed() && desktop.origin()) {
-      window.webContents.send(updateChannels.changed, presentDesktopUpdate(state, kind))
+      window.webContents.send(updateChannels.changed, presentation(state))
     }
     return state
   }
@@ -71,7 +87,7 @@ export function startUpdates(desktop: Desktop) {
     return true
   }, undefined, () => kind === 'feed', undefined, url => refreshProxy(url, desktop.loginProxy), () => {
     onInstall()
-    desktop.window()?.close()
+    app.quit()
   })
   const schedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
   function handle(channel: string, run: (value?: unknown) => unknown, readOnly = false) {
@@ -89,8 +105,8 @@ export function startUpdates(desktop: Desktop) {
     if (typeof value !== 'string' || value !== updates.state.version) throw new Error('Stale update')
     return value
   }
-  handle(updateChannels.status, () => presentDesktopUpdate(updates.state, kind), true)
-  handle(updateChannels.check, async () => presentDesktopUpdate(await schedule.check(true), kind))
+  handle(updateChannels.status, () => presentation(updates.state), true)
+  handle(updateChannels.check, async () => presentation(await schedule.check(true)))
   handle(updateChannels.download, async value => { await updates.download(target(value)) })
   handle(updateChannels.cancel, async () => { await updates.cancelDownload() })
   handle(updateChannels.install, async value => { await updates.install(target(value)) })
@@ -104,6 +120,12 @@ export function startUpdates(desktop: Desktop) {
   function onInstall() {
     updates.acceptingExit()
     quittingForUpdate = true
+    if (install) {
+      try { recordHandoff(install, updates.state.version) } catch {
+        // The native installer already accepted this request. Never prevent its required quit.
+        console.warn('未能记录更新交接。')
+      }
+    }
     clearTimeout(deadline)
     deadline = setTimeout(() => {
       desktop.log('等待窗口退出超过 12 秒，请先保存改动再试。')

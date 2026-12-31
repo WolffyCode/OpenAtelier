@@ -47,6 +47,8 @@ The desktop uses a separate frozen pnpm project. Run `pnpm install --frozen-lock
 
 Signed beta builds read `stable-mac.yml` from the `oa-v3-beta-feed` branch on raw.githubusercontent.com with a cache-busting query. Each entry names the absolute GitHub release URL for the matching version tag. Download and installation are separate actions. The shell never requests a server shutdown. A test certificate has no update source unless the builder receives `OA_TEST_FEED`, an HTTP directory on 127.0.0.1 ending in a slash. Release builds reject this override. Feed selection happens at packaging time.
 
+On macOS the desktop records the accepted handoff in its private profile when the native updater starts quitting. During installation a second launch of the old version checks the pending version, destination, private native request and running installer for this user. On a match it exits before opening a window or starting a backend. A separate short-lived notice lets the installer finish even if nobody responds. A missing record, expired request, unavailable installer or different version permits startup. If an attempted update left the previous version installed, the matching prepared version can be retried in About. A successful new launch removes the old handoff record.
+
 ## Publish a Beta
 
 Commit a new three-part `betaVersion` in `product.json` with `release-notes/X.Y.Z.md`. Each line of the UTF-8 notes is a Markdown bullet starting with `- `. The updater and the public prerelease page share the same notes. From a clean checkout of that commit, the authorized maintainer runs this command at the repository root.
