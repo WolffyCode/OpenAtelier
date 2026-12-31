@@ -1,7 +1,7 @@
 {
   "name": "openatelier-v3-beta",
   "channel": "beta",
-  "betaVersion": "0.1.4",
+  "betaVersion": "0.1.5",
   "productName": "OpenAtelier v3 Beta",
   "identifier": "com.wolffycode.openatelier.v3.beta",
   "certificateSha1": "CD5FE12AB3E08F2B0ED2B26D4A6350E7DDFD04FB"
