@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: oa-verify-beta-window
+  group: oa-verify-beta-window-panel
   cancel-in-progress: false
 
 jobs:
