@@ -255,7 +255,8 @@ function createWindow(afterUpdate = false) {
   })
   if (afterUpdate) {
     webContents.on('did-finish-load', () => {
-      if (!origin || new URL(webContents.getURL()).origin !== origin) return
+      const url = webContents.getURL()
+      if (!origin || !url || new URL(url).origin !== origin) return
       void webContents.executeJavaScript(`new Promise(resolve => {
         const observer = new MutationObserver(check)
         const timeout = setTimeout(() => finish(false), 120000)
@@ -292,7 +293,7 @@ function createWindow(afterUpdate = false) {
   webContents.on('did-navigate-in-page', (_event, url) => { if (url === nextUrl) goToNext() })
   webContents.on('will-prevent-unload', (event) => {
     // The page blocks unloading while its last canvas change is still being written.
-    const again = closing ? () => win?.close() : nextUrl && goToNext
+    const again = closing ? () => { if (closing && target === win) target.close() } : nextUrl && goToNext
     if (!again) return
     if (saveTries++ < SAVE_RETRIES) { setTimeout(again, SAVE_RETRY_MS); return }
     if (updates?.installing()) return
@@ -365,6 +366,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => app.quit())
 app.whenReady().then(() => {
   updates = require('./updates.cjs').startUpdates({
     window: () => win, origin: () => origin, loginProxy,
+    exitFailed() {
+      closing = false
+      saveTries = 0
+    },
     log: message => fs.appendFileSync(logFile(), message + '\n', { mode: 0o600 }),
   })
   if (!updates) {

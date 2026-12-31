@@ -10,7 +10,7 @@ const host = vi.hoisted(() => ({
   state: { phase: 'ready', version: '0.1.1' } as DesktopUpdateState,
   changed: (_state: DesktopUpdateState) => {},
   retry: () => {},
-  progress: vi.fn(),
+  progress: vi.fn(), panel: vi.fn(),
   quit: vi.fn(),
   recovery: vi.fn(),
   record: vi.fn(),
@@ -27,6 +27,7 @@ vi.mock('electron', async () => {
     },
   }
 })
+vi.mock('../src/install-progress.ts', () => ({ startPanel: host.panel }))
 vi.mock('../src/install-handoff.ts', () => ({
   installationState: host.recovery, recordHandoff: host.record, showInstallProgress: host.progress,
 }))
@@ -42,6 +43,7 @@ vi.mock('../src/update-coordinator.ts', () => ({
     get state() { return host.state }
     check() { host.check(); return Promise.resolve(host.state) }
     acceptingExit() {}
+    exitTimedOut() { host.changed({ phase: 'error', failedOperation: 'install', version: '0.1.1' }) }
     dispose() {}
   },
 }))
@@ -53,7 +55,7 @@ let resources = ''
 const frame = { url: 'http://127.0.0.1:23456/' }
 const sender = { mainFrame: frame, send: vi.fn() }
 const win = { webContents: sender, isDestroyed: () => false } as object as BrowserWindow
-const desktop = { window: () => win, log: vi.fn(), loginProxy: async () => ({}), origin: () => 'http://127.0.0.1:23456' }
+const desktop = { exitFailed: vi.fn(), window: () => win, log: vi.fn(), loginProxy: async () => ({}), origin: () => 'http://127.0.0.1:23456' }
 const read = (name: string) => host.handlers.get(name)!({ sender, senderFrame: frame })
 
 beforeEach(() => {
@@ -62,11 +64,13 @@ beforeEach(() => {
   writeFileSync(join(resources, 'server/release.json'), JSON.stringify({ version: '0.1.0', build: 'sample' }))
   vi.stubGlobal('process', { ...process, resourcesPath: resources, platform: 'darwin', getuid: () => 501 })
   vi.stubEnv('OA_CLIENT_HIDDEN', '0')
+  host.record.mockReturnValue({ attempt: 'test', expires: 123 })
   host.state = { phase: 'ready', version: '0.1.1' }
   host.recovery.mockReturnValue({ action: 'start', interrupted: '0.1.1' })
 })
 afterEach(() => {
   app.emit('will-quit')
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -112,4 +116,32 @@ it('records the accepted version only at native handoff and retries a stalled qu
   host.retry()
   expect(host.quit).toHaveBeenCalledOnce()
   expect(client?.installing()).toBe(true)
+})
+
+it('rejects a second panel while the accepted update owns the desktop', () => {
+  host.recovery.mockReturnValue({ action: 'leave', attempt: 'test' })
+  expect(startUpdates(desktop)).toBeNull()
+  expect(host.panel).not.toHaveBeenCalled()
+  expect(host.progress).not.toHaveBeenCalled()
+})
+
+it('only a committed quit starts a single independent panel', () => {
+  startUpdates(desktop)
+  autoUpdater.emit('before-quit-for-update')
+  autoUpdater.emit('before-quit-for-update')
+  expect(host.record).toHaveBeenCalledOnce()
+  expect(host.panel).not.toHaveBeenCalled()
+  app.emit('will-quit')
+  expect(host.panel).toHaveBeenCalledExactlyOnceWith(expect.any(Object), 'test', undefined, 123)
+})
+
+it('timeout releases the closing window and a later ordinary quit displays no progress', () => {
+  vi.useFakeTimers()
+  const client = startUpdates(desktop)
+  autoUpdater.emit('before-quit-for-update')
+  vi.advanceTimersByTime(12000)
+  expect(desktop.exitFailed).toHaveBeenCalledOnce()
+  expect(client?.installing()).toBe(false)
+  app.emit('will-quit')
+  expect(host.panel).not.toHaveBeenCalled()
 })

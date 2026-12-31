@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { recordEvent } from './update-journal.ts'
 import { gt, valid } from 'semver'
 
 interface Installation {
@@ -66,6 +67,7 @@ export function recordHandoff(app: Installation, version: string | undefined, at
     unlinkSync(candidate)
     throw error
   }
+  return { attempt, expires: value.requested + maxAge }
 }
 
 function plistString(bundle: string, key: string) {
@@ -144,6 +146,7 @@ export function installationState(app: Installation, active = runningInstaller):
       // No matching live installer. Keep the old application usable and offer a verified retry.
     }
   }
+  if (request.attempt) recordEvent(app, request.attempt, 'interrupted')
   return { action: 'start', interrupted: request.target }
 }
 

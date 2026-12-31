@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DeepSeek and WolffyCode. MIT, see LICENSE.
 import { app, autoUpdater, ipcMain, powerMonitor, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { installerCursor, startPanel } from './install-progress.ts'
 import { recordEvent } from './update-journal.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +21,7 @@ interface Desktop {
   origin(): string | undefined
   loginProxy(): Promise<LoginProxy>
   log(message: string): void
+  exitFailed(): void
 }
 
 function source() {
@@ -55,7 +57,7 @@ export function startUpdates(desktop: Desktop) {
   } : undefined
   const startup = install && installationState(install)
   if (startup?.action === 'leave') {
-    if (process.env.OA_CLIENT_HIDDEN !== '1') showInstallProgress()
+    if (!startup.attempt && process.env.OA_CLIENT_HIDDEN !== '1') showInstallProgress()
     return null
   }
   const launch = startup?.launch
@@ -72,12 +74,16 @@ export function startUpdates(desktop: Desktop) {
     return details
   }
   let quittingForUpdate = false
+  let cursor: ReturnType<typeof installerCursor>
+  let panel: { attempt: string; expires: number } | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   function publish(state: DesktopUpdateState) {
     if (state.phase === 'error' && state.failedOperation === 'install') {
       clearTimeout(deadline)
       trace('install-error')
+      if (quittingForUpdate) desktop.exitFailed()
       quittingForUpdate = false
+      panel = undefined
       desktop.log('本次安装未能完成，保留客户端窗口。')
     }
     const window = desktop.window()
@@ -95,6 +101,7 @@ export function startUpdates(desktop: Desktop) {
       throw new Error('Window not saved')
     }
     trace('saved')
+    if (install) cursor = installerCursor(install)
     return true
   }, undefined, () => kind === 'feed', undefined, url => refreshProxy(url, desktop.loginProxy), () => {
     onInstall()
@@ -142,7 +149,9 @@ export function startUpdates(desktop: Desktop) {
     trace('accepted')
     quittingForUpdate = true
     if (install) {
-      try { recordHandoff(install, updates.state.version, attempt) } catch {
+      try {
+        panel = recordHandoff(install, updates.state.version, attempt)
+      } catch {
         // The native installer already accepted this request. Never prevent its required quit.
         console.warn('未能记录更新交接。')
       }
@@ -158,6 +167,9 @@ export function startUpdates(desktop: Desktop) {
   autoUpdater.on('before-quit-for-update', onInstall)
   app.once('will-quit', () => {
     trace('will-quit')
+    if (install && panel && quittingForUpdate && process.env.OA_CLIENT_HIDDEN !== '1') {
+      startPanel(install, panel.attempt, cursor, panel.expires)
+    }
     clearTimeout(deadline)
     powerMonitor.off('resume', automaticCheck)
     app.off('browser-window-focus', automaticCheck)

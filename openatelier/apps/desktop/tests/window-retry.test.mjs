@@ -40,6 +40,7 @@ async function open(replies, answers, startUpdates = () => ({ installing: () => 
     isDestroyed() { return this.destroyed ?? false }
     isVisible() { return this.visible }
     isFocused() { return this.focused ?? false }
+    close() { this.emit('close'); this.webContents.emit('will-prevent-unload', {}) }
     restore() { this.minimized = false }
     getBounds() { return { x: this.x ?? 0, y: 0, width: 1440, height: 900 } }
     center() { this.x = 0 }
@@ -74,7 +75,7 @@ async function open(replies, answers, startUpdates = () => ({ installing: () => 
   }
   runInNewContext(source, {
     require: name => modules[name], process: { env, resourcesPath: '/unused', umask: idle, on: idle },
-    __dirname: '/unused', URL, setImmediate, setInterval: idle,
+    __dirname: '/unused', URL, setImmediate, setTimeout: callback => callback(), setInterval: idle,
   })
   await tick()
   await tick()
@@ -215,4 +216,23 @@ test('the hidden client never becomes visible even on a second launch', async ()
   await client.secondInstance()
   assert.equal(win.shows, 0)
   assert.equal(win.visible, false)
+})
+
+test('a blocked update quit releases the closing window when native exit times out', async () => {
+  let installing = false
+  let timeout
+  const client = await open([ready], [], desktop => {
+    timeout = () => { desktop.exitFailed(); installing = false }
+    return { installing: () => installing }
+  })
+  const [win] = client.windows
+  win.webContents.executeJavaScript = async () => 'ready'
+  installing = true
+  win.close()
+  await client.activate()
+  assert.equal(win.shows, 0)
+  timeout()
+  await client.secondInstance()
+  assert.equal(win.shows, 1)
+  assert.equal(client.windows.length, 1)
 })

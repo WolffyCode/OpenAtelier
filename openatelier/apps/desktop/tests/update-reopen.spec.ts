@@ -63,7 +63,7 @@ it.runIf(process.platform === 'darwin')('a failed install restores the same veri
       nativeUpdater: Object.assign(new EventEmitter(), { setFeedURL: state.proxy, checkForUpdates: state.native }),
       checkForUpdates: state.check, downloadUpdate: state.download,
     })
-    return startUpdates({ window: () => win, origin: () => 'http://127.0.0.1:3210', loginProxy: async () => ({}), log: vi.fn() })
+    return startUpdates({ exitFailed: vi.fn(), window: () => win, origin: () => 'http://127.0.0.1:3210', loginProxy: async () => ({}), log: vi.fn() })
   }
   const close = () => {
     app.emit('will-quit')
