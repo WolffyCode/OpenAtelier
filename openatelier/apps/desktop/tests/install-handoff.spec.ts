@@ -114,7 +114,7 @@ darwin('a running helper for an unrelated task or an unsafe request is insuffici
   expect(active).not.toHaveBeenCalled()
 })
 
-darwin('the installer must be from this application and still alive, even with a matching request on disk', async () => {
+darwin.each(['unrelated', 'current', 'canonical', 'helper', 'alias'] as const)('match only the live installer belonging to this app (%s)', async kind => {
   const { app, helper } = fixture()
   recordHandoff(app, '0.1.1')
   const framework = dirname(dirname(helper))
@@ -123,18 +123,40 @@ darwin('the installer must be from this application and still alive, even with a
   symlinkSync('A', join(framework, 'Versions/Current'))
   symlinkSync('Versions/Current/Resources', join(framework, 'Resources'))
   copyFileSync('/bin/sleep', helper)
-  const child = spawn(canonical, ['20'], { stdio: 'ignore', env: {} })
+  const unrelated = join(app.home, 'Other.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt')
+  mkdirSync(dirname(unrelated), { recursive: true })
+  copyFileSync('/bin/sleep', unrelated)
+  const current = join(framework, 'Versions/Current/Resources/ShipIt')
+  symlinkSync(app.bundle, join(app.home, 'Alias.app'))
+  const alias = join(app.home, 'Alias.app/Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt')
+  const child = spawn({ unrelated, current, canonical, helper, alias }[kind], ['20'], { stdio: 'ignore', env: {} })
   const done = once(child, 'exit')
   try {
     await once(child, 'spawn')
-    expect(installationState({ ...app, bundle: app.bundle + '.other' })).toEqual({ action: 'start' })
-    expect(runningInstaller(app)).toBe(true)
-    expect(installationState(app)).toEqual({ action: 'leave' })
+    expect(installationState({ ...app, bundle: join(app.home, 'Other.app') })).toEqual({ action: 'start' })
+    expect(installationState({ ...app, uid: app.uid + 1 })).toEqual({ action: 'start' })
+    expect(runningInstaller(app)).toBe(kind !== 'unrelated')
+    expect(installationState(app)).toEqual(kind === 'unrelated' ? retry : { action: 'leave' })
   } finally {
     child.kill('SIGTERM')
     await done
   }
   expect(installationState(app)).toEqual(retry)
+})
+
+darwin('the native destination and the reopened app can name the same physical bundle through aliases', () => {
+  const { app, binary, plist, request, staged } = fixture()
+  const alias = join(app.home, 'Alias.app')
+  symlinkSync(app.bundle, alias)
+  recordHandoff(app, '0.1.1')
+  expect(installationState({ ...app, bundle: alias }, () => true)).toEqual({ action: 'leave' })
+  const linkedHome = join(app.home, 'LinkedHome')
+  symlinkSync(app.home, linkedHome)
+  binary(plist, {
+    ...request, targetBundleURL: pathToFileURL(alias).href,
+    updateBundleURL: pathToFileURL(staged.replace(app.home, linkedHome)).href,
+  })
+  expect(installationState(app, () => true)).toEqual({ action: 'leave' })
 })
 
 darwin('a user-renamed current application still matches its original signed product name in staging', () => {

@@ -53,7 +53,7 @@ function isRequest(value: unknown): value is Request {
 
 /** Record only a version that Electron has accepted for a native quit and install. */
 export function recordHandoff(app: Installation, version: string | undefined) {
-  const value = { bundle: app.bundle, from: app.version, target: version, requested: Date.now() }
+  const value = { bundle: realpathSync(app.bundle), from: app.version, target: version, requested: Date.now() }
   if (!isRequest(value)) throw new Error('Invalid installation version')
   const file = join(app.profile, handoffFile)
   const candidate = file + '.' + randomUUID()
@@ -77,7 +77,14 @@ export function runningInstaller(app: Installation) {
   const actual = realpathSync(expected)
   return rows.split('\n').some(line => {
     const match = /^\s*(\d+)\s+(\S+)\s+(.+)$/.exec(line)
-    return match && Number(match[1]) === app.uid && !/^[ZTX]/.test(match[2]!) && (match[3] === expected || match[3] === actual)
+    if (!match || Number(match[1]) !== app.uid || /^[ZTX]/.test(match[2]!)) return false
+    const executable = match[3]!
+    if (!executable.startsWith('/') || !executable.endsWith('/ShipIt')) return false
+    // ps can retain both the launch path and Framework aliases. Compare the two physical paths.
+    try { return realpathSync(executable) === actual } catch {
+      // A candidate can disappear before its path is resolved. Check the other matching processes.
+      return false
+    }
   })
 }
 
@@ -94,10 +101,11 @@ function nativeRequestMatches(app: Installation, request: Request) {
   const { bytes, modified } = ownFile(join(location, 'ShipItState.plist'), app.uid)
   if (Math.abs(modified - request.requested) > nativeWriteWindow) return false
   const state = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], { ...commandOptions, input: bytes }))
-  if (state.bundleIdentifier !== identifier || state.launchAfterInstallation !== true || localBundle(state.targetBundleURL) !== app.bundle) return false
+  if (state.bundleIdentifier !== identifier || state.launchAfterInstallation !== true || realpathSync(localBundle(state.targetBundleURL)) !== request.bundle) return false
   const staged = localBundle(state.updateBundleURL)
   const folder = dirname(staged)
-  if (dirname(folder) !== location || !/^update\.[a-zA-Z0-9]+$/.test(basename(folder)) || !basename(staged).endsWith('.app')) return false
+  if (!/^update\.[a-zA-Z0-9]+$/.test(basename(folder)) || !basename(staged).endsWith('.app')) return false
+  if (realpathSync(dirname(folder)) !== realpathSync(location)) return false
   for (const dir of [location, folder, staged]) {
     const stat = lstatSync(dir)
     if (!stat.isDirectory() || stat.uid !== app.uid || (stat.mode & 0o022)) return false
@@ -109,11 +117,13 @@ function nativeRequestMatches(app: Installation, request: Request) {
 export function installationState(app: Installation, active = runningInstaller): InstallationState {
   const file = join(app.profile, handoffFile)
   let request: unknown
-  try { request = JSON.parse(ownFile(file, app.uid).bytes.toString('utf8')) } catch {
-    // No record, malformed data or an unsafe file does not establish a handoff.
+  try {
+    request = JSON.parse(ownFile(file, app.uid).bytes.toString('utf8'))
+    if (!isRequest(request) || request.bundle !== realpathSync(app.bundle)) return { action: 'start' }
+  } catch {
+    // No record, an unsafe file or an inaccessible bundle does not establish a handoff.
     return { action: 'start' }
   }
-  if (!isRequest(request) || request.bundle !== app.bundle) return { action: 'start' }
   if (request.from !== app.version) {
     try { unlinkSync(file) } catch {
       console.warn('无法清理上次更新记录。')

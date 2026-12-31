@@ -45,7 +45,7 @@ it.runIf(process.platform === 'darwin')('a failed install restores the same veri
   const archive = join(cache, 'pending', name)
   const marker = join(home, 'profile/install-handoff.json')
   state.home = home
-  for (const dir of ['profile', 'server', 'updater/pending']) mkdirSync(join(home, dir), { recursive: true })
+  for (const dir of ['profile', 'server', 'updater/pending', 'Test.app/Contents/MacOS']) mkdirSync(join(home, dir), { recursive: true })
   writeFileSync(join(home, 'app-update.yml'), 'fixture')
   writeFileSync(archive, zip)
   await new DownloadedUpdateHelper(cache).setDownloadedFile(archive, null, info, { url: new URL(file.url), info: file }, name, true)
